@@ -100,22 +100,34 @@ curl -fsS -i http://127.0.0.1:8080/healthz
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/es/
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/en/
-curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/playground.wasm
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/es/ruta
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/es/lab
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/es/playground
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/styles.css
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/fonts/Anton-400.woff2
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/playground.wasm
 ```
 
-Resultados esperados: `/healthz` → `200` con cuerpo `ok`; `/` → `302` a `/es/`; `/es/` y
-`/en/` → `200` HTML; `/assets/playground.wasm` → `200` con `Content-Type: application/wasm`;
-assets inexistentes → `404` localizada. Para probar el playground en navegador abre
-`/es/playground` o `/es/syntax`, pulsa **Ejecutar** y comprueba que aparece la salida del
-motor (`ok ...` / `summary`).
+Resultados esperados: `/healthz` → `200` con cuerpo `ok
+`; `/` → `302` a `/es/`; `/es/`,
+`/en/`, `/es/ruta`, `/es/lab` y `/es/playground` → `200` HTML; `/assets/styles.css` → `200`
+`text/css`; `/assets/fonts/Anton-400.woff2` → `200` `font/woff2`;
+`/assets/playground.wasm` → `200` con `Content-Type: application/wasm`; assets inexistentes o
+rutas sin idioma como `/ruta` o `/lab` → `404` localizada. Los assets anidados de
+`web/assets/` (`fonts/`, `media/` cuando existan) se copian completos en `/app/web`.
+
+Para probar el playground en navegador abre `/es/lab` o `/es/playground`, pulsa **Ejecutar**
+y comprueba que aparece la salida del motor (`ok ...` / `summary`).
 
 ## Tamaño y limpieza
 
 - La etapa builder incluye Node, Clang/LLVM y la toolchain Blood, por lo que es grande; la
   imagen final parte de `debian:bookworm-slim` y solo conserva binario, `web/` y `content/`.
-- Consulta el tamaño real con `docker image ls bloody-manual:local` y libera espacio con
-  `docker image rm bloody-manual:local` o `docker builder prune`.
+- Medición de referencia del build v2 sin medios Bloodshot todavía (`docker image ls` con
+  Docker 29): **~141 MB de uso en disco** (~36 MB de contenido), y crecerá ligeramente al
+  incorporar `web/assets/media/`. Consulta el valor actual con
+  `docker image ls bloody-manual:local` y libera espacio con `docker image rm
+  bloody-manual:local` o `docker builder prune`.
 
 ## Troubleshooting
 
