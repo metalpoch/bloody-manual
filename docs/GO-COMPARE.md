@@ -8,7 +8,12 @@ Los ejemplos Go y Blood deben ser idiomáticos y verificados (Blood con `blood c
 
 ## Ruta y navegación
 
-- `GET /es/go` y `GET /en/go` → página `data-page="go"` (sin contador de lecciones).
+- `GET /es/go` y `GET /en/go` → página `data-page="go"` (sin contador de lecciones). Esta
+  página **extiende** `docs/CONTRACTS.md` §3-§4 y `docs/REDESIGN.md` §1-§2: añade `go` a
+  `data-page`, un enlace `Go` en topbar y la ruta estática `/{lang}/go` (el router da prioridad
+  a rutas estáticas sobre `/{lang}/{slug}`; `go` no es slug del catálogo). La sincronización de
+  `docs/CONTRACTS.md` y `docs/REDESIGN.md` la hace el workstream docs/release al cerrar la
+  iteración; backend/frontend no editan esos dos documentos.
 - Topbar: añadir enlace `<a class="topbar__link" href="/{lang}/go">Go</a>` entre Ruta y
   Laboratorio; con `aria-current="page"` cuando `data-page="go"`. El selector de idioma en `/go`
   enlaza `/es/go` ↔ `/en/go`.
@@ -99,16 +104,17 @@ Los ejemplos Go y Blood deben ser idiomáticos y verificados (Blood con `blood c
 
 ## Estilos (frontend)
 
-- `.compare-page`: contenedor centrado ~1120px, fondo negro/grid Blood, sin sidebar.
+- `.compare-page`: contenedor centrado con el token de ancho de lectura/compare de `docs/DESIGN.md`
+  (sin px mágicos; añade token si hace falta), fondo negro/grid Blood, sin sidebar.
 - `.compare-hero`: display Anton grande (clamp), kicker, lead mono, nota con borde rojo.
 - `.compare-index`: chips/botones mono con número rojo, flex wrap; sticky opcional bajo topbar
   en desktop; `aria-current="true"` en la sección activa (JS IntersectionObserver).
 - `.compare`: sección con borde superior 1px, número display enorme, tag mono rojo, resumen;
-  `.compare__grid` 2 columnas 1fr 1fr (Go izquierda, Blood derecha), gap 16px; `compare__side`
+  `.compare__grid` 2 columnas 1fr 1fr (Go izquierda, Blood derecha) con tokens de gap; `compare__side`
   borde 1px, cabecera con badge `.compare__lang` (Go: gris/neutro, Blood: rojo), codeblocks
   existentes adaptados a ancho completo, nota mono pequeña; `.compare__verdict` línea inferior
   con borde izquierdo rojo.
-- Responsive: <=900px apilar grid en 1 columna; index no sticky; sin overflow 390–1440;
+- Responsive: por debajo del breakpoint de stack (token en `docs/DESIGN.md`), apilar grid en 1 columna; index no sticky; sin overflow 390–1440;
   `prefers-reduced-motion` sin animaciones; foco visible; contraste AA.
 - `.go-banner` en ruta: banda 1px con CTA a `/go`, responsive.
 - Landing `.closing-band` acepta dos acciones.

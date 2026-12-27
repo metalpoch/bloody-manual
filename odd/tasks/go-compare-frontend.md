@@ -25,8 +25,8 @@ NO toques: `app/**`, `content/**`, `docs/**` salvo DESIGN, `engine/**`, `motion/
 3. Verificación visual real: cuando el PR backend esté disponible (o usando fixture HTML del
    contrato), levanta servidor real (`./scripts/build.sh && ./target/bloody-manual --port 18090`),
    captura con Playwright/Chromium `/es/go`, `/en/go`, móvil 390, `/es/ruta` (banner) y landing
-   (CTA Go) en `/home/poch/.tmp/go-shots`, revísalas con `read` e itera hasta que se vean
+   (CTA Go) en `$HOME/.tmp/go-shots`, revísalas con `read` e itera hasta que se vean
    editoriales y coherentes con Blood (comparación 1 a 1 clara, sin apretujar el código). No
    subas capturas al repo (las oficiales son de QA).
-4. `./scripts/odd.sh validate all` verde (TMPDIR=/home/poch/.tmp). Commit(s) `feat(frontend): ...`,
+4. `./scripts/odd.sh validate all` verde (TMPDIR=$HOME/.tmp). Commit(s) `feat(frontend): ...`,
    push, PR a `dev`, reporte `hc send t10x "resumen + URL PR"`. No subagentes.
