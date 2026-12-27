@@ -1021,7 +1021,8 @@ test("app v2: initCompareIndex marca aria-current con IntersectionObserver y gua
   assert.ok(controller);
   assert.equal(observers.length, 1);
   assert.equal(observers[0].observed.length, 2);
-  assert.equal(observers[0].options.rootMargin, "-15% 0px -60% 0px");
+  assert.equal(observers[0].options.rootMargin, "0px");
+  assert.deepEqual(observers[0].options.threshold, [0, 0.25, 0.5, 0.75, 1]);
   assert.equal(item1.getAttribute("aria-current"), "true");
   assert.equal(item2.getAttribute("aria-current"), null);
   assert.equal(item1.classList.contains("is-active"), true);
@@ -1062,6 +1063,95 @@ test("app v2: initCompareIndex marca aria-current con IntersectionObserver y gua
   assert.equal(f1.getAttribute("aria-current"), "true");
   f2.dispatch("click");
   assert.equal(fallback.getActive(), "b");
+});
+
+test("app v2: initCompareIndex elige por top geométrico con secciones altas y mapa 1:1 en 14 casos", () => {
+  const doc = createFakeDocument({ page: "go", lang: "es" });
+  doc.documentElement.scrollHeight = 9000;
+  const win = createFakeWindow();
+  win.innerHeight = 900;
+  win.scrollY = 0;
+  const observers = [];
+  class FakeIO {
+    constructor(callback, options) {
+      this.callback = callback;
+      this.options = options;
+      this.observed = [];
+      observers.push(this);
+    }
+    observe(target) { this.observed.push(target); }
+    disconnect() {}
+  }
+  win.IntersectionObserver = FakeIO;
+  const items = [];
+  const sections = [];
+  for (let i = 0; i < 14; i += 1) {
+    const id = "caso-" + i;
+    const item = makeElement(doc, "a", { className: "compare-index__item", attrs: { "data-compare-link": id } });
+    const section = makeElement(doc, "article", { className: "compare", attrs: { "data-compare": id } });
+    doc.body.appendChild(item);
+    doc.body.appendChild(section);
+    items.push(item);
+    sections.push(section);
+  }
+  let tops = sections.map((_, i) => 400 + i * 500);
+  sections.forEach((section, i) => {
+    section.getBoundingClientRect = () => ({ top: tops[i], height: 800 });
+  });
+
+  const controller = app.initCompareIndex(doc, win, app.getLabels(doc));
+  assert.ok(controller);
+  assert.equal(observers[0].observed.length, 14);
+  assert.equal(controller.getActive(), "caso-0");
+  assert.equal(items[0].getAttribute("aria-current"), "true");
+
+  // Dos secciones altas visibles: elige la última con top <= 120 (caso-1), no la primera del DOM.
+  tops = sections.map((_, i) => (i === 0 ? -700 : i === 1 ? 60 : 600 + i * 500));
+  observers[0].callback([
+    { target: sections[0], isIntersecting: true, intersectionRatio: 0.55 },
+    { target: sections[1], isIntersecting: true, intersectionRatio: 0.9 }
+  ]);
+  assert.equal(controller.getActive(), "caso-1");
+  assert.equal(items[1].getAttribute("aria-current"), "true");
+  assert.equal(items[0].getAttribute("aria-current"), null);
+
+  // Si la siguiente sección aún no cruza el umbral (top 200 > 120), gana la anterior aunque su ratio sea menor.
+  tops[0] = -100;
+  tops[1] = 200;
+  observers[0].callback([
+    { target: sections[0], isIntersecting: true, intersectionRatio: 0.2 },
+    { target: sections[1], isIntersecting: true, intersectionRatio: 0.95 }
+  ]);
+  assert.equal(controller.getActive(), "caso-0");
+
+  // Al final del scroll se garantiza la última sección aunque su top no haya cruzado el umbral.
+  win.scrollY = 8100;
+  tops = sections.map((_, i) => 500 + i * 100);
+  observers[0].callback([{ target: sections[13], isIntersecting: true, intersectionRatio: 0.8 }]);
+  assert.equal(controller.getActive(), "caso-13");
+  assert.equal(items[13].getAttribute("aria-current"), "true");
+
+  // Click en cada uno de los 14 chips: mapa 1:1 exacto y target fijado.
+  win.scrollY = 0;
+  tops = sections.map((_, i) => 400 + i * 500);
+  for (let i = 0; i < items.length; i += 1) {
+    items[i].dispatch("click");
+    assert.equal(controller.getActive(), "caso-" + i);
+    assert.equal(items[i].getAttribute("aria-current"), "true");
+    const activeCount = items.filter((node) => node.getAttribute("aria-current") === "true").length;
+    assert.equal(activeCount, 1);
+  }
+
+  // Un observer inmediato con layout viejo no pisa el target del click hasta que el layout lo alcanza.
+  items[9].dispatch("click");
+  assert.equal(controller.getActive(), "caso-9");
+  tops = sections.map((_, i) => (i === 2 ? 80 : 700 + i * 500));
+  observers[0].callback([{ target: sections[2], isIntersecting: true, intersectionRatio: 0.9 }]);
+  assert.equal(controller.getActive(), "caso-9");
+  assert.equal(items[9].getAttribute("aria-current"), "true");
+  tops = sections.map((_, i) => (i === 9 ? 90 : i < 9 ? -800 : 700 + i * 500));
+  observers[0].callback([{ target: sections[9], isIntersecting: true, intersectionRatio: 0.6 }]);
+  assert.equal(controller.getActive(), "caso-9");
 });
 
 test("app v2: comparador Go/Blood copia ambos y solo Blood abre laboratorio, sin editores", async () => {
@@ -1335,6 +1425,7 @@ test("assets: sin eval/innerHTML/URLs externas/@import y fuentes locales present
   assert.match(cssSource, /\.compare__side--blood\s*\{/);
   assert.match(cssSource, /\.go-banner\s*\{/);
   assert.match(cssSource, /\.closing-band__actions\s*\{/);
+  assert.match(cssSource, /\.closing-band > \.btn\s*\{[^}]*width:\s*100%/);
   assert.match(cssSource, /@media \(max-width: 960px\)\s*\{/);
 
   const fonts = [

@@ -10,6 +10,10 @@
   var FEEDBACK_MS = 1500;
   var DRAFT_DEBOUNCE_MS = 300;
   var MAX_STEP_NUMBER = 999;
+  var COMPARE_ACTIVE_OFFSET_PX = 120;
+  var COMPARE_TOP_GAP_PX = 24;
+  var COMPARE_BOTTOM_EPSILON_PX = 2;
+  var COMPARE_CLICK_LOCK_MS = 900;
   var MOBILE_QUERY = "(max-width: 768px)";
   var REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
@@ -880,6 +884,11 @@
     if (!items.length || !sections.length) return null;
 
     var currentId = "";
+    var clickTargetId = "";
+    var clickTargetTime = 0;
+    var visibleRatios = {};
+    var ticking = false;
+
     function setActive(id) {
       if (!id || !itemById[id]) return;
       currentId = id;
@@ -892,9 +901,90 @@
       }
     }
 
+    function hasLayout() {
+      return typeof sections[0].node.getBoundingClientRect === "function";
+    }
+
+    function getThreshold() {
+      var topbar = doc.querySelector(".topbar");
+      var topbarHeight = topbar && typeof topbar.getBoundingClientRect === "function" ? topbar.getBoundingClientRect().height || 0 : 0;
+      return Math.max(COMPARE_ACTIVE_OFFSET_PX, topbarHeight + COMPARE_TOP_GAP_PX);
+    }
+
+    function computeFromLayout() {
+      if (!hasLayout()) return "";
+      var threshold = getThreshold();
+      var chosen = sections[0].id;
+      for (var s = 0; s < sections.length; s += 1) {
+        var rect = sections[s].node.getBoundingClientRect();
+        if (rect && rect.top <= threshold) chosen = sections[s].id;
+        else break;
+      }
+      var docEl = doc.documentElement;
+      var scrollTop = typeof win.scrollY === "number" ? win.scrollY : docEl && typeof docEl.scrollTop === "number" ? docEl.scrollTop : 0;
+      var viewportHeight = typeof win.innerHeight === "number" ? win.innerHeight : docEl && typeof docEl.clientHeight === "number" ? docEl.clientHeight : 0;
+      var scrollHeight = docEl ? Math.max(docEl.scrollHeight || 0, doc.body && doc.body.scrollHeight || 0) : 0;
+      if (viewportHeight > 0 && scrollHeight > 0 && scrollTop + viewportHeight >= scrollHeight - COMPARE_BOTTOM_EPSILON_PX) {
+        chosen = sections[sections.length - 1].id;
+      }
+      return chosen;
+    }
+
+    function computeFromVisible() {
+      var bestId = "";
+      var bestRatio = 0;
+      for (var s = 0; s < sections.length; s += 1) {
+        var ratio = visibleRatios[sections[s].id] || 0;
+        if (ratio > bestRatio) {
+          bestRatio = ratio;
+          bestId = sections[s].id;
+        }
+      }
+      return bestId;
+    }
+
+    function applyCandidate(chosen) {
+      if (!chosen) return;
+      if (clickTargetId) {
+        var reached = chosen === clickTargetId;
+        var expired = Date.now() - clickTargetTime > COMPARE_CLICK_LOCK_MS;
+        if (reached || expired) {
+          clickTargetId = "";
+          setActive(chosen);
+        }
+        return;
+      }
+      setActive(chosen);
+    }
+
+    function handleViewportChange() {
+      var chosen = computeFromLayout();
+      if (!chosen) chosen = computeFromVisible();
+      if (!chosen && clickTargetId) chosen = clickTargetId;
+      applyCandidate(chosen);
+    }
+
+    function requestViewportUpdate() {
+      if (ticking) return;
+      ticking = true;
+      var raf = typeof win.requestAnimationFrame === "function"
+        ? win.requestAnimationFrame.bind(win)
+        : function (cb) { return win.setTimeout(cb, 16); };
+      raf(function () {
+        ticking = false;
+        handleViewportChange();
+      });
+    }
+
+    function releaseClickTarget() {
+      clickTargetId = "";
+    }
+
     for (var n = 0; n < items.length; n += 1) {
       (function (entry) {
         entry.node.addEventListener("click", function () {
+          clickTargetId = entry.id;
+          clickTargetTime = Date.now();
           setActive(entry.id);
         });
       })(items[n]);
@@ -904,7 +994,6 @@
 
     var observer = null;
     if (typeof win.IntersectionObserver === "function") {
-      var visible = {};
       observer = new win.IntersectionObserver(function (entries) {
         if (!entries || !entries.length) return;
         for (var e = 0; e < entries.length; e += 1) {
@@ -913,24 +1002,32 @@
           var target = entry.target;
           var id = typeof target.getAttribute === "function" ? cleanText(target.getAttribute("data-compare")) : "";
           if (!id) continue;
-          if (entry.isIntersecting) visible[id] = true;
-          else delete visible[id];
+          visibleRatios[id] = entry.isIntersecting ? (entry.intersectionRatio || 1) : 0;
         }
-        for (var k = 0; k < sections.length; k += 1) {
-          if (visible[sections[k].id]) {
-            setActive(sections[k].id);
-            return;
-          }
-        }
-      }, { root: null, rootMargin: "-15% 0px -60% 0px", threshold: 0 });
+        handleViewportChange();
+      }, { root: null, rootMargin: "0px", threshold: [0, 0.25, 0.5, 0.75, 1] });
       for (var o = 0; o < sections.length; o += 1) observer.observe(sections[o].node);
     }
+
+    if (typeof win.addEventListener === "function") {
+      win.addEventListener("scroll", requestViewportUpdate, { passive: true });
+      win.addEventListener("resize", requestViewportUpdate, { passive: true });
+      win.addEventListener("wheel", releaseClickTarget, { passive: true });
+      win.addEventListener("touchstart", releaseClickTarget, { passive: true });
+      win.addEventListener("pointerdown", releaseClickTarget, { passive: true });
+    }
+    if (typeof doc.addEventListener === "function") {
+      doc.addEventListener("keydown", releaseClickTarget);
+    }
+
+    if (hasLayout()) handleViewportChange();
 
     void labels;
     return {
       getActive: function () { return currentId; },
       setActive: setActive,
       observer: observer,
+      update: handleViewportChange,
       disconnect: function () {
         if (observer && typeof observer.disconnect === "function") observer.disconnect();
       }

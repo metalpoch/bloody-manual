@@ -264,7 +264,7 @@ Los media queries no admiten custom properties; se documentan aquí y se usan li
 | Breakpoint lógico | Valor | Comportamiento |
 |-------------------|-------|----------------|
 | `bp-lg` | `max-width: 1024px` | Hero 1 columna y arte 16/9; manifiesto 1 columna; level-strip 2 columnas; stage 1 columna con rail horizontal scroll; lab 1 columna (rail → editor → consola); se oculta arte de cabecera de nivel |
-| `bp-compare` | `max-width: 960px` | Comparador Go ↔ Blood: `.compare__grid` pasa de 2 columnas a 1, `.compare-index` deja de ser sticky, cabecera y banner se compactan |
+| `bp-compare` | `max-width: 960px` | Comparador Go ↔ Blood: `.compare__grid` pasa de 2 columnas a 1; `.compare-index` es estático por defecto (no sticky) y se compacta; cabecera y banner se compactan |
 | `bp-md` | `max-width: 768px` | Topbar compacta (`--topbar-height-sm`); nav móvil con toggle opcional y backdrop; bandas y level-strip 1 columna; filas de lección en 3 áreas; acciones de lab apiladas; footer en columna |
 | `bp-sm` | `max-width: 520px` | Displays escalan (`--text-display-*`); padding táctil compacto; gutter y editor/consola compactos (`--lab-gutter-sm: 2.5rem`, `--lab-editor-height-sm: 22rem`, `--lab-console-min: 9rem`); acciones hero a ancho completo; editor/consola/código a `--text-xs` |
 | `max-width` | `1280px` / `1440px` | Sin media propia: layout fluido con `--page-max`/`--page-wide` y `clamp()` |
@@ -379,9 +379,12 @@ ABI `blood_run(src_ptr, src_len, out_ptr, out_cap)`.
 - `.compare-hero`: cabecera editorial con kicker rojo, `.compare-hero__title.display`
   (`--text-display-lg`), lead mono `--color-muted` y `.compare-hero__note` con borde izquierdo
   de acento rojo (honestidad Go vs Blood pre-alpha).
-- `.compare-index`: índice de chips mono en flex wrap; `.compare-index__item` con borde 1px,
-  número rojo `.compare-index__num`, hover y estado activo `[aria-current="true"]` con borde
-  y fondo `--color-blood-soft`; `app.js` mantiene el activo con `IntersectionObserver`.
+- `.compare-index`: índice de chips mono en flex wrap; **base no es sticky** (el contrato lo
+  deja opcional; se mantiene estático en todos los tamaños). `.compare-index__item` con borde
+  1px, número rojo `.compare-index__num`, hover y estado activo `[aria-current="true"]` con
+  borde y fondo `--color-blood-soft`; `app.js` mantiene el activo con `IntersectionObserver`
+  y cálculo geométrico (última sección con `top <= umbral` y override de última sección al
+  final del scroll), más click directo en cada chip.
 - `.compare-list`: lista de 14 `.compare` (uno por caso, ancla `#go-<slug>`). Cada `.compare`
   tiene borde inferior 1px, `scroll-margin-top` bajo la topbar, `.compare__head` con número
   display rojo `.compare__num`, tag de categoría `.compare__tag`, título display
@@ -397,10 +400,11 @@ ABI `blood_run(src_ptr, src_len, out_ptr, out_cap)`.
   rojo y `.compare__verdict-text` mono en `--text-md`.
 - `.go-banner`: banda 1px en `/{lang}/ruta` con borde izquierdo rojo, texto muted/strong y CTA
   flexible (`.btn`), se apila y ocupa ancho completo en móvil.
-- Breakpoint `bp-compare` (`max-width: 960px`): `.compare__grid` pasa a 1 columna, el índice
-  deja de ser sticky, `.compare__head` reduce gap y el banner se alinea al inicio; en
-  `<=520px` la cabecera del caso se apila y los botones del cierre de landing pasan a ancho
-  completo.
+- Breakpoint `bp-compare` (`max-width: 960px`): `.compare__grid` pasa a 1 columna,
+  `.compare-index` (ya estático por defecto) se compacta, `.compare__head` reduce gap y el
+  banner se alinea al inicio; en `<=520px` la cabecera del caso se apila y los botones del
+  cierre de landing (`.closing-band__actions .btn` y hermanos directos `.closing-band > .btn`)
+  pasan a ancho completo con `display: flex; width: 100%; margin-left: 0`.
 
 ### 5.7 404 y utilidades
 
