@@ -1,6 +1,6 @@
 Package {
     name: "bloody_manual"
-    version: "2.1.0"
+    version: "2.1.1"
     entry: "bloody_manual.main"
     deps: [
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
