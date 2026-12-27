@@ -1154,6 +1154,75 @@ test("app v2: initCompareIndex elige por top geométrico con secciones altas y m
   assert.equal(controller.getActive(), "caso-9");
 });
 
+test("app v2: initCompareIndex usa umbral combinado scroll-padding+scroll-margin y closest al expirar", () => {
+  const doc = createFakeDocument({ page: "go", lang: "es" });
+  doc.documentElement.scrollHeight = 9000;
+  const win = createFakeWindow();
+  win.innerHeight = 900;
+  win.scrollY = 0;
+  const observers = [];
+  class FakeIO {
+    constructor(callback, options) {
+      this.callback = callback;
+      this.options = options;
+      this.observed = [];
+      observers.push(this);
+    }
+    observe(target) { this.observed.push(target); }
+    disconnect() {}
+  }
+  win.IntersectionObserver = FakeIO;
+  const items = [];
+  const sections = [];
+  for (let i = 0; i < 3; i += 1) {
+    const id = "caso-" + i;
+    const item = makeElement(doc, "a", { className: "compare-index__item", attrs: { "data-compare-link": id } });
+    const section = makeElement(doc, "article", { className: "compare", attrs: { "data-compare": id } });
+    doc.body.appendChild(item);
+    doc.body.appendChild(section);
+    items.push(item);
+    sections.push(section);
+  }
+  let tops = [-300, 176, 1200];
+  sections.forEach((section, i) => {
+    section.getBoundingClientRect = () => ({ top: tops[i], height: 700 });
+  });
+  let offsets = { padding: 84, margin: 92 };
+  win.getComputedStyle = (node) => node === doc.documentElement
+    ? { scrollPaddingTop: offsets.padding + "px", scrollMarginTop: "0px" }
+    : { scrollPaddingTop: "0px", scrollMarginTop: offsets.margin + "px" };
+
+  const controller = app.initCompareIndex(doc, win, app.getLabels(doc));
+  // 1440: scroll-padding 84 + scroll-margin 92 + 24 = 200 -> top 176 sí cruza el umbral.
+  assert.equal(controller.getActive(), "caso-1");
+  assert.equal(items[1].getAttribute("aria-current"), "true");
+
+  // 390: scroll-padding 72 + scroll-margin 80 + 24 = 176 -> top 152 también cruza.
+  offsets = { padding: 72, margin: 80 };
+  tops = [-300, 152, 1200];
+  controller.update();
+  assert.equal(controller.getActive(), "caso-1");
+
+  // Sin offset combinado (umbral 120) y top 176: el click fija el target; al expirar, closest elige caso-1.
+  win.getComputedStyle = undefined;
+  tops = [-300, 176, 1200];
+  const realNow = Date.now;
+  let now = 10000;
+  Date.now = () => now;
+  try {
+    items[1].dispatch("click");
+    assert.equal(controller.getActive(), "caso-1");
+    observers[0].callback([{ target: sections[0], isIntersecting: true, intersectionRatio: 0.5 }]);
+    assert.equal(controller.getActive(), "caso-1");
+    now = 12000;
+    observers[0].callback([{ target: sections[0], isIntersecting: true, intersectionRatio: 0.5 }]);
+    assert.equal(controller.getActive(), "caso-1");
+    assert.equal(items[1].getAttribute("aria-current"), "true");
+  } finally {
+    Date.now = realNow;
+  }
+});
+
 test("app v2: comparador Go/Blood copia ambos y solo Blood abre laboratorio, sin editores", async () => {
   const storage = createMapStorage();
   const doc = createFakeDocument({ page: "go", lang: "es", title: "Go ↔ Blood · Bloody Manual" });
@@ -1426,6 +1495,7 @@ test("assets: sin eval/innerHTML/URLs externas/@import y fuentes locales present
   assert.match(cssSource, /\.go-banner\s*\{/);
   assert.match(cssSource, /\.closing-band__actions\s*\{/);
   assert.match(cssSource, /\.closing-band > \.btn\s*\{[^}]*width:\s*100%/);
+  assert.doesNotMatch(cssSource, /\.compare\s*\{[^}]*scroll-margin-top/);
   assert.match(cssSource, /@media \(max-width: 960px\)\s*\{/);
 
   const fonts = [

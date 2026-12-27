@@ -908,25 +908,60 @@
     function getThreshold() {
       var topbar = doc.querySelector(".topbar");
       var topbarHeight = topbar && typeof topbar.getBoundingClientRect === "function" ? topbar.getBoundingClientRect().height || 0 : 0;
-      return Math.max(COMPARE_ACTIVE_OFFSET_PX, topbarHeight + COMPARE_TOP_GAP_PX);
+      var threshold = Math.max(COMPARE_ACTIVE_OFFSET_PX, topbarHeight + COMPARE_TOP_GAP_PX);
+      if (typeof win.getComputedStyle === "function") {
+        var scrollPaddingTop = 0;
+        var scrollMarginTop = 0;
+        try {
+          var htmlStyle = win.getComputedStyle(doc.documentElement);
+          if (htmlStyle) scrollPaddingTop = parseFloat(htmlStyle.scrollPaddingTop) || 0;
+        } catch (_err) {
+          scrollPaddingTop = 0;
+        }
+        try {
+          var sectionStyle = win.getComputedStyle(sections[0].node);
+          if (sectionStyle) scrollMarginTop = parseFloat(sectionStyle.scrollMarginTop) || 0;
+        } catch (_err) {
+          scrollMarginTop = 0;
+        }
+        if (scrollPaddingTop > 0 || scrollMarginTop > 0) {
+          threshold = Math.max(threshold, scrollPaddingTop + scrollMarginTop + COMPARE_TOP_GAP_PX);
+        }
+      }
+      return threshold;
     }
 
-    function computeFromLayout() {
-      if (!hasLayout()) return "";
-      var threshold = getThreshold();
-      var chosen = sections[0].id;
-      for (var s = 0; s < sections.length; s += 1) {
-        var rect = sections[s].node.getBoundingClientRect();
-        if (rect && rect.top <= threshold) chosen = sections[s].id;
-        else break;
-      }
+    function bottomOverride() {
       var docEl = doc.documentElement;
       var scrollTop = typeof win.scrollY === "number" ? win.scrollY : docEl && typeof docEl.scrollTop === "number" ? docEl.scrollTop : 0;
       var viewportHeight = typeof win.innerHeight === "number" ? win.innerHeight : docEl && typeof docEl.clientHeight === "number" ? docEl.clientHeight : 0;
       var scrollHeight = docEl ? Math.max(docEl.scrollHeight || 0, doc.body && doc.body.scrollHeight || 0) : 0;
-      if (viewportHeight > 0 && scrollHeight > 0 && scrollTop + viewportHeight >= scrollHeight - COMPARE_BOTTOM_EPSILON_PX) {
-        chosen = sections[sections.length - 1].id;
+      return viewportHeight > 0 && scrollHeight > 0 && scrollTop + viewportHeight >= scrollHeight - COMPARE_BOTTOM_EPSILON_PX;
+    }
+
+    function computeFromLayout(closestMode) {
+      if (!hasLayout()) return "";
+      var threshold = getThreshold();
+      var chosen = sections[0].id;
+      if (closestMode) {
+        var bestDistance = Number.POSITIVE_INFINITY;
+        for (var c = 0; c < sections.length; c += 1) {
+          var rectC = sections[c].node.getBoundingClientRect();
+          var topC = rectC && typeof rectC.top === "number" ? rectC.top : 0;
+          var distance = Math.abs(topC - threshold);
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            chosen = sections[c].id;
+          }
+        }
+      } else {
+        for (var s = 0; s < sections.length; s += 1) {
+          var rect = sections[s].node.getBoundingClientRect();
+          if (rect && rect.top <= threshold) chosen = sections[s].id;
+          else break;
+        }
       }
+      if (bottomOverride()) chosen = sections[sections.length - 1].id;
       return chosen;
     }
 
@@ -946,11 +981,18 @@
     function applyCandidate(chosen) {
       if (!chosen) return;
       if (clickTargetId) {
-        var reached = chosen === clickTargetId;
+        var targetId = clickTargetId;
+        var reached = chosen === targetId;
         var expired = Date.now() - clickTargetTime > COMPARE_CLICK_LOCK_MS;
-        if (reached || expired) {
+        if (reached) {
           clickTargetId = "";
-          setActive(chosen);
+          setActive(targetId);
+          return;
+        }
+        if (expired) {
+          clickTargetId = "";
+          var closest = computeFromLayout(true);
+          setActive(closest || targetId || chosen);
         }
         return;
       }
@@ -958,7 +1000,7 @@
     }
 
     function handleViewportChange() {
-      var chosen = computeFromLayout();
+      var chosen = computeFromLayout(false);
       if (!chosen) chosen = computeFromVisible();
       if (!chosen && clickTargetId) chosen = clickTargetId;
       applyCandidate(chosen);

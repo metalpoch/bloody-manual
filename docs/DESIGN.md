@@ -383,12 +383,16 @@ ABI `blood_run(src_ptr, src_len, out_ptr, out_cap)`.
   deja opcional; se mantiene estático en todos los tamaños). `.compare-index__item` con borde
   1px, número rojo `.compare-index__num`, hover y estado activo `[aria-current="true"]` con
   borde y fondo `--color-blood-soft`; `app.js` mantiene el activo con `IntersectionObserver`
-  y cálculo geométrico (última sección con `top <= umbral` y override de última sección al
-  final del scroll), más click directo en cada chip.
+  y cálculo geométrico: umbral combinado de `scroll-padding-top` (global en `html`) +
+  `scroll-margin-top` de la sección + margen de seguridad, última sección con
+  `top <= umbral`, override de la última sección al final del scroll, fallback de mayor
+  intersección normalizada y click directo con target fijado hasta que el layout lo alcanza
+  (al expirar, sección con `top` más cercano al umbral).
 - `.compare-list`: lista de 14 `.compare` (uno por caso, ancla `#go-<slug>`). Cada `.compare`
-  tiene borde inferior 1px, `scroll-margin-top` bajo la topbar, `.compare__head` con número
+  tiene borde inferior 1px, `.compare__head` con número
   display rojo `.compare__num`, tag de categoría `.compare__tag`, título display
-  `.compare__title` y resumen `.compare__summary`.
+  `.compare__title` y resumen `.compare__summary`. Las anclas usan únicamente el
+  `scroll-padding-top` global de `html` (sin `scroll-margin-top` duplicado en `.compare`).
 - `.compare__grid`: grid de 2 columnas iguales (`repeat(2, minmax(0, 1fr))`) con gap de tokens.
   `.compare__side` es panel con borde 1px, `min-width: 0` y overflow contenido; cabecera
   `.compare__side-head` con badge `.compare__lang` (Go: neutro hueso sobre `--color-panel-2`;
