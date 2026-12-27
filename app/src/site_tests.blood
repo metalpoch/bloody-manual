@@ -116,6 +116,7 @@ priv fn assert_topbar_footer(body: str, lang_code: str) {
     assert body.contains("class=\"topbar__nav\"")
     assert body.contains("class=\"brand\" href=\"/${lang_code}/\"")
     assert body.contains("class=\"topbar__link\" href=\"/${lang_code}/ruta\"")
+    assert body.contains("class=\"topbar__link\" href=\"/${lang_code}/go\"")
     assert body.contains("class=\"topbar__link\" href=\"/${lang_code}/lab\"")
     assert body.contains("class=\"lang-switch\"")
     assert body.contains("class=\"lang-switch__sep\" aria-hidden=\"true\">/</span>")
@@ -131,6 +132,7 @@ priv fn assert_topbar_footer(body: str, lang_code: str) {
 
 priv fn assert_no_topbar_current(body: str, lang_code: str) {
     assert !body.contains("href=\"/${lang_code}/ruta\" aria-current")
+    assert !body.contains("href=\"/${lang_code}/go\" aria-current")
     assert !body.contains("href=\"/${lang_code}/lab\" aria-current")
 }
 
@@ -308,6 +310,7 @@ test "site: Spanish landing follows the v2 contract without overview Markdown" {
             assert body.contains("class=\"closing-band\" data-reveal")
             assert body.contains("Tu código.<br>Un sandbox.")
             assert body.contains("class=\"btn btn--blood\" href=\"/es/lab\">Abrir el laboratorio</a>")
+            assert body.contains("class=\"btn btn--ghost\" href=\"/es/go\">Comparar con Go</a>")
             assert !body.contains("OVERVIEW_MARKER_SHOULD_NOT_APPEAR")
             assert !body.contains("{{lang}}")
             assert_no_topbar_current(body, "es")
@@ -341,6 +344,7 @@ test "site: English landing is localized" {
             assert body.contains("3 lessons")
             assert body.contains("5 lessons")
             assert body.contains("Your code.<br>One sandbox.")
+            assert body.contains("class=\"btn btn--ghost\" href=\"/en/go\">Compare with Go</a>")
             assert !body.contains("OVERVIEW_MARKER_SHOULD_NOT_APPEAR")
             assert_no_topbar_current(body, "en")
             assert_no_sidebar_toc(body)
@@ -373,8 +377,10 @@ test "site: course map lists four levels and sixteen lesson rows" {
             assert body.contains("href=\"/es/ruta\" lang=\"es\" aria-current=\"true\">ES</a>")
             assert body.contains("href=\"/en/ruta\" lang=\"en\" aria-current=\"false\">EN</a>")
             assert body.contains("class=\"topbar__link\" href=\"/es/ruta\" aria-current=\"page\">")
+            assert !body.contains("class=\"topbar__link\" href=\"/es/go\" aria-current")
             assert !body.contains("class=\"topbar__link\" href=\"/es/lab\" aria-current")
             assert body.contains("<main class=\"map-page\" id=\"main\">")
+            assert body.contains("class=\"go-banner\" href=\"/es/go\">¿Vienes de Go? Compara 1 a 1")
             assert body.contains("class=\"page-head\"")
             assert count_occ(body, "class=\"level-block\"") == 4u64
             assert body.contains("id=\"nivel-0\" data-level=\"0\"")
@@ -406,7 +412,9 @@ test "site: course map lists four levels and sixteen lesson rows" {
             assert en_body.contains("href=\"/en/ruta\" lang=\"en\" aria-current=\"true\">EN</a>")
             assert en_body.contains("href=\"/es/ruta\" lang=\"es\" aria-current=\"false\">ES</a>")
             assert en_body.contains("class=\"topbar__link\" href=\"/en/ruta\" aria-current=\"page\">")
+            assert !en_body.contains("class=\"topbar__link\" href=\"/en/go\" aria-current")
             assert !en_body.contains("class=\"topbar__link\" href=\"/en/lab\" aria-current")
+            assert en_body.contains("class=\"go-banner\" href=\"/en/go\">Coming from Go? Compare one to one")
             assert en_body.contains("Foundations")
             assert en_body.contains("Discover Blood")
             assert_all_labels(en_body, "en")
@@ -433,6 +441,7 @@ test "site: lab page has editor, presets, console and localized labels" {
             assert body.contains("href=\"/en/lab\" lang=\"en\" aria-current=\"false\">EN</a>")
             assert body.contains("class=\"topbar__link\" href=\"/es/lab\" aria-current=\"page\">")
             assert !body.contains("class=\"topbar__link\" href=\"/es/ruta\" aria-current")
+            assert !body.contains("class=\"topbar__link\" href=\"/es/go\" aria-current")
             assert body.contains("<main class=\"lab\" id=\"main\" data-lab-lang=\"es\">")
             assert body.contains("class=\"lab__head\"")
             assert body.contains("class=\"lab__title display\">Escribe Blood.<br>Ejecútalo aislado.</h1>")
@@ -467,6 +476,7 @@ test "site: lab page has editor, presets, console and localized labels" {
             assert en_body.contains("href=\"/es/lab\" lang=\"es\" aria-current=\"false\">ES</a>")
             assert en_body.contains("class=\"topbar__link\" href=\"/en/lab\" aria-current=\"page\">")
             assert !en_body.contains("class=\"topbar__link\" href=\"/en/ruta\" aria-current")
+            assert !en_body.contains("class=\"topbar__link\" href=\"/en/go\" aria-current")
             assert en_body.contains("data-lab-file>example.blood</span>")
             assert en_body.contains("data-lab-status>Ready</span>")
             assert_all_labels(en_body, "en")
@@ -664,6 +674,10 @@ test "site: non-GET methods are rejected with 405 or controlled 404" {
             assert p2.status == 405u16
             assert_security_headers(p2, "no-store")
 
+            let p2b: http.TestRes = post_res("/es/go")
+            assert p2b.status == 405u16
+            assert_security_headers(p2b, "no-store")
+
             let p3: http.TestRes = post_res("/assets/app.js")
             assert p3.status == 405u16
             assert_security_headers(p3, "no-store")
@@ -800,6 +814,160 @@ test "site: nested assets have MIME, cache headers, HEAD support and traversal r
             let t6: http.TestRes = get_res("/assets/secret.txt")
             assert t6.status == 404u16
             assert !t6.body_text()?.contains("TOP-SECRET")
+        }
+    }
+}
+
+test "site: Spanish Go comparison page has 14 escaped cases and active topbar" {
+    provide { std.sys.MemFs() } {
+        seed_all()?
+        let cdir: str = "/content"
+        let wdir: str = "/web"
+        provide { Site(move cdir, move wdir) } {
+            let res: http.TestRes = get_res("/es/go")
+            assert res.status == 200u16
+            assert header_val(res, "Content-Type") == "text/html; charset=utf-8"
+            assert_security_headers(res, "no-store")
+            let body: str = res.body_text()?
+            assert body.starts_with("<!doctype html>\n<html lang=\"es\" data-lang=\"es\" data-page=\"go\" data-slug=\"\">")
+            assert body.contains("<title>Go ↔ Blood · Bloody Manual</title>")
+            assert_topbar_footer(body, "es")
+            assert_all_labels(body, "es")
+            assert body.contains("class=\"topbar__link\" href=\"/es/go\" aria-current=\"page\">Go</a>")
+            assert !body.contains("class=\"topbar__link\" href=\"/es/ruta\" aria-current")
+            assert !body.contains("class=\"topbar__link\" href=\"/es/lab\" aria-current")
+            assert body.contains("href=\"/es/go\" lang=\"es\" aria-current=\"true\">ES</a>")
+            assert body.contains("href=\"/en/go\" lang=\"en\" aria-current=\"false\">EN</a>")
+            assert body.contains("<main class=\"compare-page\" id=\"main\">")
+            assert body.contains("class=\"compare-hero\"")
+            assert body.contains("class=\"compare-hero__title display\">Vienes de Go.<br>Aprende Blood.</h1>")
+            assert body.contains("class=\"compare-hero__lead\">")
+            assert body.contains("class=\"compare-hero__note\">")
+            assert body.contains("class=\"compare-index\" aria-label=\"Comparaciones\"")
+            assert count_occ(body, "class=\"compare-index__item\"") == 14u64
+            assert body.contains("href=\"#go-hola-mundo\" data-compare-link=\"hola-mundo\"")
+            assert body.contains("href=\"#go-build\" data-compare-link=\"build\"")
+            assert body.contains("<span class=\"compare-index__num\">01</span>")
+            assert body.contains("<span class=\"compare-index__num\">14</span>")
+            assert body.contains("<section class=\"compare-list\" aria-label=\"Comparaciones 1 a 1\">")
+            assert count_occ(body, "class=\"compare\" id=\"go-") == 14u64
+            let slugs: [str; 14] = [
+                "hola-mundo", "variables", "funciones", "errores", "structs", "interfaces",
+                "colecciones", "nil-ownership", "defer", "concurrencia", "tests", "modulos",
+                "genericos", "build",
+            ]
+            for i in 0..14u64 {
+                assert body.contains("class=\"compare\" id=\"go-${slugs[i]}\" data-compare=\"${slugs[i]}\"")
+                assert body.contains("href=\"#go-${slugs[i]}\" data-compare-link=\"${slugs[i]}\"")
+            }
+            let titles: [str; 14] = [
+                "Hola mundo y main", "Variables y constantes", "Funciones y retornos", "Errores explícitos",
+                "Structs y métodos", "Interfaces y traits", "Slices, arrays y mapas",
+                "nil, punteros y ownership", "defer y limpieza", "Goroutines, canales y tareas",
+                "Tests y aserciones", "Paquetes, módulos y dependencias", "Genéricos y traits",
+                "Compilar, ejecutar y desplegar",
+            ]
+            for i in 0..14u64 {
+                assert body.contains(titles[i])
+            }
+            assert body.contains("class=\"compare__num display\">01</span>")
+            assert body.contains("class=\"compare__num display\">14</span>")
+            assert body.contains("class=\"compare__tag\">Sintaxis</p>")
+            assert body.contains("class=\"compare__tag\">Tipos</p>")
+            assert body.contains("class=\"compare__tag\">Errores</p>")
+            assert body.contains("class=\"compare__tag\">Datos</p>")
+            assert body.contains("class=\"compare__tag\">Memoria</p>")
+            assert body.contains("class=\"compare__tag\">Concurrencia</p>")
+            assert body.contains("class=\"compare__tag\">Tooling</p>")
+            assert body.contains("class=\"compare__summary\">")
+            assert count_occ(body, "class=\"compare__side compare__side--go\" aria-label=\"Go\"") == 14u64
+            assert count_occ(body, "class=\"compare__side compare__side--blood\" aria-label=\"Blood\"") == 14u64
+            assert body.contains("class=\"compare__lang\">Go</span>")
+            assert body.contains("class=\"compare__lang\">Blood</span>")
+            assert count_occ(body, "class=\"language-go\"") == 14u64
+            assert count_occ(body, "class=\"language-blood\"") + count_occ(body, "class=\"language-bloodrun\"") == 14u64
+            assert body.contains("class=\"language-bloodrun\"")
+            assert body.contains("class=\"compare__note\">")
+            assert count_occ(body, "class=\"compare__verdict\"") == 14u64
+            assert body.contains("<p class=\"kicker\">En una frase</p>")
+            assert body.contains("class=\"compare__verdict-text\">")
+
+            // Escapado de <, >, & y " en los bloques de código.
+            assert body.contains("fmt.Println(&quot;Hola, mundo&quot;)")
+            assert body.contains("if err != nil")
+            assert body.contains("for i := 0; i &lt; 2; i++")
+            assert body.contains("s == 100 &amp;&amp; m == 150")
+            assert body.contains("PI &gt; 3.0")
+            assert body.contains("&amp;n")
+            assert !body.contains("fmt.Println(\"Hola, mundo\")")
+            assert !body.contains("for i := 0; i < 2; i++")
+            assert !body.contains("s == 100 && m == 150")
+            assert !body.contains("<textarea")
+            assert !body.contains("data-lab-editor")
+            assert !body.contains("data-lab-presets")
+            assert !body.contains("playground-worker")
+            assert_no_sidebar_toc(body)
+            assert_clean_html(body)
+
+            let head: http.TestRes = head_res("/es/go")
+            assert head.status == 200u16
+            assert head.body.len() == 0u64
+            assert_security_headers(head, "no-store")
+        }
+    }
+}
+
+test "site: English Go comparison page is localized and keeps /go in language switch" {
+    provide { std.sys.MemFs() } {
+        seed_all()?
+        let cdir: str = "/content"
+        let wdir: str = "/web"
+        provide { Site(move cdir, move wdir) } {
+            let res: http.TestRes = get_res("/en/go")
+            assert res.status == 200u16
+            assert header_val(res, "Content-Type") == "text/html; charset=utf-8"
+            assert_security_headers(res, "no-store")
+            let body: str = res.body_text()?
+            assert body.starts_with("<!doctype html>\n<html lang=\"en\" data-lang=\"en\" data-page=\"go\" data-slug=\"\">")
+            assert body.contains("<title>Go ↔ Blood · Bloody Manual</title>")
+            assert_topbar_footer(body, "en")
+            assert_all_labels(body, "en")
+            assert body.contains("class=\"topbar__link\" href=\"/en/go\" aria-current=\"page\">Go</a>")
+            assert !body.contains("class=\"topbar__link\" href=\"/en/ruta\" aria-current")
+            assert !body.contains("class=\"topbar__link\" href=\"/en/lab\" aria-current")
+            assert body.contains("href=\"/en/go\" lang=\"en\" aria-current=\"true\">EN</a>")
+            assert body.contains("href=\"/es/go\" lang=\"es\" aria-current=\"false\">ES</a>")
+            assert body.contains("You come from Go.<br>Learn Blood.")
+            assert body.contains("14 one-to-one comparisons")
+            assert body.contains("aria-label=\"Comparisons\"")
+            assert body.contains("aria-label=\"One-to-one comparisons\"")
+            assert body.contains("Hello world and main")
+            assert body.contains("Variables and constants")
+            assert body.contains("Functions and returns")
+            assert body.contains("Explicit errors")
+            assert body.contains("Structs and methods")
+            assert body.contains("Interfaces and traits")
+            assert body.contains("Slices, arrays and maps")
+            assert body.contains("nil, pointers and ownership")
+            assert body.contains("defer and cleanup")
+            assert body.contains("Goroutines, channels and tasks")
+            assert body.contains("Tests and assertions")
+            assert body.contains("Packages, modules and dependencies")
+            assert body.contains("Generics and traits")
+            assert body.contains("Build, run and deploy")
+            assert body.contains("class=\"compare__tag\">Syntax</p>")
+            assert body.contains("class=\"compare__tag\">Types</p>")
+            assert body.contains("class=\"compare__tag\">Errors</p>")
+            assert body.contains("class=\"compare__tag\">Data</p>")
+            assert body.contains("class=\"compare__tag\">Memory</p>")
+            assert body.contains("class=\"compare__tag\">Concurrency</p>")
+            assert body.contains("<p class=\"kicker\">In one sentence</p>")
+            assert body.contains("fmt.Println(&quot;Hola, mundo&quot;)")
+            assert !body.contains("<p class=\"kicker\">En una frase</p>")
+            assert !body.contains("Hola mundo y main")
+            assert !body.contains("<textarea")
+            assert_no_sidebar_toc(body)
+            assert_clean_html(body)
         }
     }
 }
