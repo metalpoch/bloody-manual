@@ -34,5 +34,8 @@ jobs:
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
           "$HOME/.blood/bin/blood" --version
 
+      - name: Verificar dependencias Blood
+        run: blood pkg fetch
+
       - name: Validar proyecto
         run: ./scripts/odd.sh validate all
