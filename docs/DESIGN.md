@@ -125,6 +125,8 @@ Declarados en `web/assets/styles.css` `:root`. El color scheme es oscuro por def
 | `--text-md` | `1.0625rem` | Lead y marca |
 | `--text-lg` | `1.25rem` | Subtítulos de prose |
 | `--text-xl` | `1.5rem` | Títulos de tarjeta de nivel |
+| `--hero-marker-size` | `0.28em` | Tamaño relativo del marcador dentro del título hero |
+| `--inline-code-size` | `0.9em` | Tamaño relativo del código inline en prose |
 | `--text-display-sm` | `clamp(2rem, 4vw, 3.25rem)` | Cabeceras de nivel/paso y prose `h2` |
 | `--text-display-md` | `clamp(2.75rem, 5.4vw, 4.75rem)` | Bandas, título de lección y lab |
 | `--text-display-lg` | `clamp(3.5rem, 8vw, 7rem)` | Manifiesto/cierre y cabecera de página |
@@ -185,6 +187,7 @@ Mono; números y contadores con `font-variant-numeric: tabular-nums`; sin fuente
 | `--page-max` | `1200px` | Ancho máximo editorial de landing/map/stage |
 | `--page-wide` | `1320px` | Ancho máximo del laboratorio |
 | `--page-pad` | `clamp(1rem, 4vw, 2.5rem)` | Padding horizontal fluido |
+| `--hero-min-height` | `46rem` | Altura mínima del hero en escritorio (78vh como límite fluido) |
 | `--topbar-height` | `4.25rem` | Altura de topbar sticky |
 | `--topbar-height-sm` | `3.5rem` | Altura compacta `<=768px` |
 | `--brand-mark-size` | `28px` | Logo de marca en topbar |
@@ -195,14 +198,22 @@ Mono; números y contadores con `font-variant-numeric: tabular-nums`; sin fuente
 | `--stage-body-max` | `820px` | Ancho máximo del cuerpo de lección |
 | `--stage-gap` | `clamp(1.5rem, 4vw, 4rem)` | Separación rail/contenido |
 | `--lab-rail` | `240px` | Columna de retos del lab |
-| `--lab-gutter` | `3rem` | Ancho de gutter de números de línea (`2.5rem` en `<=520px`) |
-| `--lab-editor-height` | `31rem` | Altura mínima del editor |
+| `--lab-console-col-min` | `17rem` | Ancho mínimo de la columna de consola del lab en escritorio |
+| `--lab-gutter` | `3rem` | Ancho de gutter de números de línea (`--lab-gutter-sm` en `<=520px`) |
+| `--lab-editor-height` | `31rem` | Altura mínima del editor (`--lab-editor-height-sm` en `<=520px`) |
 | `--lab-console-min` | `12rem` | Altura mínima de consola |
 | `--band-media-ratio` | `16 / 10` | Proporción de medios en bandas |
 | `--card-media-ratio` | `16 / 10` | Proporción de medios en tarjetas de nivel |
 | `--level-card-min` | `13rem` | Reserva de ancho mínimo de level-card |
 | `--progress-height` | `0.375rem` | Grosor de la barra de progreso de pasos |
 | `--step-nav-width` | `10rem` | Ancho mínimo de botón previo |
+| `--lab-gutter-sm` | `2.5rem` | Gutter compacto de números de línea en `<=520px` |
+| `--lab-editor-height-sm` | `22rem` | Altura compacta del editor en `<=520px` |
+| `--lesson-row-num-width` | `3rem` | Columna de número en `.lesson-row` de escritorio |
+| `--lesson-row-num-width-sm` | `2.5rem` | Columna de número en `.lesson-row` móvil (`<=768px`) |
+| `--step-link-min-width` | `11rem` | Ancho mínimo de `.step-link` en rail horizontal (`<=1024px`) |
+| `--media-max-height` | `32rem` | Altura máxima de medios de lección en escritorio |
+| `--media-max-height-sm` | `22rem` | Altura máxima de medios de lección en móvil (`<=768px`) |
 
 ### 3.7 Efectos de fondo
 
@@ -249,7 +260,7 @@ Los media queries no admiten custom properties; se documentan aquí y se usan li
 |-------------------|-------|----------------|
 | `bp-lg` | `max-width: 1024px` | Hero 1 columna y arte 16/10; manifiesto 1 columna; level-strip 2 columnas; stage 1 columna con rail horizontal scroll; lab 1 columna (rail → editor → consola); se oculta arte de cabecera de nivel |
 | `bp-md` | `max-width: 768px` | Topbar compacta (`--topbar-height-sm`); nav móvil con toggle opcional y backdrop; bandas y level-strip 1 columna; filas de lección en 3 áreas; acciones de lab apiladas; footer en columna |
-| `bp-sm` | `max-width: 520px` | Displays escalan (`--text-display-*`); padding táctil compacto; gutter `2.5rem` y editor/consola compactos (`--lab-editor-height: 22rem`, `--lab-console-min: 9rem`); acciones hero a ancho completo; editor/consola/código a `--text-xs` |
+| `bp-sm` | `max-width: 520px` | Displays escalan (`--text-display-*`); padding táctil compacto; gutter y editor/consola compactos (`--lab-gutter-sm: 2.5rem`, `--lab-editor-height-sm: 22rem`, `--lab-console-min: 9rem`); acciones hero a ancho completo; editor/consola/código a `--text-xs` |
 | `max-width` | `1280px` / `1440px` | Sin media propia: layout fluido con `--page-max`/`--page-wide` y `clamp()` |
 | `prefers-reduced-motion` | `reduce` | Duraciones pasan a `--reduced-motion-duration`; reveal visible sin transformación; scroll automático; video sin autoplay |
 | `print` | `@media print` | Oculta topbar, footer, rails, navegación y acciones; fondo/tinta de impresión; bloques sin cortes |
@@ -389,8 +400,12 @@ ABI `blood_run(src_ptr, src_len, out_ptr, out_cap)`.
 ## 8. Accesibilidad
 
 - **Contraste AA**: bone/muted/faint sobre `--color-ink`/`--color-panel` cumplen >= 4.5:1;
-  acentos de texto usan `--color-blood-bright` (más claro que `--color-blood`) sobre oscuro;
-  botones primarios usan blanco sobre `--color-blood`/`--color-blood-hover`.
+  los textos pequeños de acento (`.brand__accent`, `.manifesto__num`, `.level-card__num`,
+  `.site-footer__accent`, marcadores de lista, navegación activa) usan `--color-blood-bright`
+  (`#ff4d66`, >= 5.3:1 sobre todas las superficies oscuras) en lugar de `--color-blood`;
+  `--color-blood` (`#dc1f3a`, >= 3.5:1) se reserva para fondos de botón/marcador y displays
+  grandes (>= 3:1 en texto grande). Botones primarios usan blanco sobre `--color-blood` /
+  `--color-blood-hover` (>= 4.5:1).
 - **Foco visible**: `:focus-visible` global con outline `--outline-width` (`2px`) sólido
   `--color-focus` y `--outline-offset` (`2px`).
 - **Teclado**: skip-link al main; topbar móvil con `aria-expanded` y cierre con `Escape` +
@@ -408,10 +423,11 @@ ABI `blood_run(src_ptr, src_len, out_ptr, out_cap)`.
 - Enlaces externos permitidos (solo footer/backend): `https://blood-lang.org/`,
   `https://github.com/anomalyco/blood`, `https://keiberup.dev/` y
   `https://github.com/metalpoch/bloody-manual`.
-- Referencias visuales de diseño (no enlazadas desde el sitio): `https://blood-lang.org/`,
-  `https://blood-rite.org/` y capturas en `/home/poch/.tmp/ref` durante desarrollo.
+- Referencias visuales de diseño (no enlazadas desde el sitio): `https://blood-lang.org/` y
+  `https://blood-rite.org/` (identidad Blood: negro/rojo, tipografía editorial y composición
+  por bandas).
 - Capturas reales de QA en `docs/screenshots/` (ver `docs/QA.md`). Nombres descriptivos; nunca
-  rutas temporales en documentación.
+  rutas locales o temporales en documentación.
 
 ## 10. Checklist de diseño para PRs
 

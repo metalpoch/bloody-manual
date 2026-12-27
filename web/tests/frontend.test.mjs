@@ -1177,6 +1177,37 @@ test("assets: sin eval/innerHTML/URLs externas/@import y fuentes locales present
   }
 });
 
+test("assets: contraste AA de --color-blood-bright y textos pequeños de acento", () => {
+  const css = readFileSync(path.join(assetsDir, "styles.css"), "utf8");
+  const tokenValue = (name) => {
+    const match = new RegExp("^\\s*" + name + "\\s*:\\s*([^;]+);", "m").exec(css);
+    assert.ok(match, "token no definido: " + name);
+    return match[1].trim();
+  };
+  const luminance = (hex) => {
+    const clean = hex.replace("#", "");
+    const channels = [0, 2, 4].map((i) => parseInt(clean.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  };
+  const ratio = (a, b) => {
+    const la = luminance(a);
+    const lb = luminance(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  };
+  const bright = tokenValue("--color-blood-bright");
+  for (const bgToken of ["--color-ink", "--color-ink-2", "--color-panel", "--color-panel-2", "--color-panel-3"]) {
+    const bg = tokenValue(bgToken);
+    assert.ok(ratio(bright, bg) >= 4.5, `${bright} sobre ${bgToken} (${bg}) no alcanza AA: ${ratio(bright, bg).toFixed(2)}`);
+  }
+  for (const selector of [".brand__accent", ".manifesto__num", ".level-card__num", ".site-footer__accent"]) {
+    const start = css.indexOf(selector + " {");
+    assert.ok(start >= 0, "selector ausente: " + selector);
+    const block = css.slice(start, css.indexOf("}", start));
+    assert.match(block, /color:\s*var\(--color-blood-bright\)/, selector + " debe usar --color-blood-bright");
+    assert.doesNotMatch(block, /color:\s*var\(--color-blood\)/, selector + " usa --color-blood en texto pequeño");
+  }
+});
+
 test("docs/DESIGN.md documenta todos los tokens usados por styles.css", () => {
   const css = readFileSync(path.join(assetsDir, "styles.css"), "utf8");
   const design = readFileSync(path.resolve(assetsDir, "../../docs/DESIGN.md"), "utf8");
