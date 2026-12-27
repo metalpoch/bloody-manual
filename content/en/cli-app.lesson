@@ -93,7 +93,7 @@ test "prints each greeting" {
 }
 ```
 
-Key points:
+## How the program works
 
 - `@derive(cli.Command)` generates the parser, help text and validation from the struct
   fields and the `@cli.Command(...)` attributes.

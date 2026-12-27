@@ -61,7 +61,11 @@ The service has three endpoints:
 | GET | `/notes/{id}` | One note, or 404 when missing |
 | POST | `/notes` | Creates a note from `{ "text": "..." }` with status 201 |
 
-## The application (`src/main.blood`)
+```still /assets/media/level-3.jpg
+Three routes, one typed service and a loopback test: a complete HTTP JSON app in Blood.
+```
+
+## The application code (`src/main.blood`)
 
 ```blood
 namespace notes
@@ -128,7 +132,7 @@ test "a new note can be read back" {
 }
 ```
 
-How the pieces fit together:
+## How the pieces fit together
 
 - `@derive(http.Api)` on `service Notes` generates a router, request handlers and a typed
   client. The annotations describe HTTP routes:

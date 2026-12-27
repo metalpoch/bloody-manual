@@ -44,6 +44,10 @@ hello/
 Blood discovers all `.blood` files in the package, so both layouts work. The package name
 and namespace are what matter, not the folder depth.
 
+```still /assets/media/level-0.jpg
+Foundations: a manifest, a namespace and a main function are all you need to begin.
+```
+
 ## Read `package.blood`
 
 `package.blood` is the manifest. A minimal version looks like this:
@@ -140,6 +144,9 @@ test "functions and interpolation" {
     assert shown == 10
 }
 ```
+
+Practice this example in the [lab](/{{lang}}/lab): open it, edit the code and run it in
+the isolated WebAssembly sandbox.
 
 ## Test, run and build
 

@@ -14,6 +14,10 @@ and `??` propagate or replace them, how `try`/`catch` handles them, how function
 `fails { ... }` and `needs { ... }`, how `provide` wires services, and how `defer` and
 `errdefer` manage cleanup.
 
+```video /assets/media/effects-loop.mp4 /assets/media/effects-poster.jpg
+Failures and services stay visible: every effect is part of the function signature.
+```
+
 ## `Option` and `Result`
 
 Blood does not have exceptions. Recoverable failures are ordinary values:
