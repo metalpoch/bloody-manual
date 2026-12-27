@@ -54,7 +54,7 @@ pub fn classify(n: i64) -> str {
 - `1 | 2 | 3` combines patterns.
 - `_` matches anything without binding it.
 - Guards such as `x if x < 0` can only read values; they cannot mutate, move or fail.
-- `match` arms do not use commas; separate them with newlines.
+- `match` arms are separated by commas; a trailing comma is allowed.
 
 For enums, destructure payloads in the pattern:
 

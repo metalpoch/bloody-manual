@@ -200,7 +200,7 @@ assert count == 7
 
 - `if x is .Some(v) { ... }` binds `v` when the variant matches; an `else` branch is
   optional.
-- `match` must be exhaustive. Arms are separated by newlines, not commas.
+- `match` must be exhaustive. Separate arms with commas; a trailing comma is allowed.
 - Guards are written after the pattern: `.Some(v) if v > 0 => ...`.
 - A single-case destructuring can use `let .Some(v) = maybe else { return }`; the `else`
   block must exit the current scope somehow.

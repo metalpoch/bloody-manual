@@ -18,8 +18,8 @@ A summary table gives you a quick reference after the examples.
 
 | Area | Main APIs | Notes |
 |------|-----------|-------|
-| Text | `str` methods: `.len()`, `.trim()`, `.split()`, `.lines()`, `.replace()`, `.contains()`, `.starts_with()`, `.ends_with()`, `.find()`, `.chars()`; `std.text.join`, `std.text.show`, `std.text.from_utf8` | `str` is owned UTF-8; slicing gives a `view str` |
-| Bytes | `std.bytes.Bytes`: `with_capacity`, `push_byte`, `push_str`, `push_bytes`, `push_u64`, `push_i64`, `clear`, `slice_mut`, `to_str()?`, `into_vec()`; helpers `std.bytes.find_byte`, `of_str`, `from_utf8_lossy` | Build binary or text output without repeated allocations |
+| Text | `str` methods: `.len()`, `.trim()`, `.split()`, `.lines()`, `.replace()`, `.contains()`, `.starts_with()`, `.ends_with()`, `.find()`, `.chars()`; `std.text.join`, `std.text.show`, `std.text.from_utf8`, `std.text.from_utf8_lossy` | `str` is owned UTF-8; slicing gives a `view str` |
+| Bytes | `std.bytes.Bytes`: `with_capacity`, `push_byte`, `push_str`, `push_bytes`, `push_u64`, `push_i64`, `clear`, `slice_mut`, `to_str()?`, `into_vec()`; helpers `std.bytes.find_byte`, `std.bytes.of_str` | Build binary or text output without repeated allocations |
 | Collections | `Vec<T>`, `Map<K, V>`, `Set<T>`, `std.OrderedMap<K, V>`, `std.SecureMap<K, V>` | Map/Set are unseeded; use `SecureMap` for untrusted keys |
 | Numbers | `std.num.parse_u64`, `parse_i64`, `parse_f64`, `min`, `max`, `clamp` | Parsing fails `std.Malformed` or `std.Overflow` |
 | JSON | `@derive(std.Json)`, `std.json.encode`, `std.json.decode`, `format_pretty`, `@std.Json(omit_empty)` | Decode fails `std.json.Bad` |
