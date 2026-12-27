@@ -90,7 +90,7 @@
   --syntax-type: #e3e1dd;
   --syntax-string: #cdb886;
   --syntax-number: #ff8fa0;
-  --syntax-comment: #7c7771;
+  --syntax-comment: var(--color-muted);
   --syntax-function: #f4f2ee;
   --syntax-operator: #a9a59f;
 
@@ -1771,6 +1771,23 @@ main {
   text-transform: uppercase;
 }
 
+.lab__poster {
+  margin: var(--space-0);
+  border: var(--border-width) solid var(--color-line);
+  background: var(--color-ink-2);
+  overflow: hidden;
+  line-height: 0;
+}
+
+.lab__poster img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--card-media-ratio);
+  object-fit: cover;
+  filter: contrast(1.04) saturate(1.06);
+}
+
 .lab__dot {
   width: var(--space-2);
   height: var(--space-2);
@@ -2230,6 +2247,10 @@ main {
     flex-wrap: wrap;
   }
 
+  .lab__poster {
+    display: none;
+  }
+
   .lab-preset {
     width: auto;
   }
@@ -2469,6 +2490,12 @@ main {
   .console__out {
     padding: var(--space-3);
     font-size: var(--text-xs);
+  }
+}
+
+@media (max-height: 720px) {
+  .lab__poster {
+    display: none;
   }
 }
 
