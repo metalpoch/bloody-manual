@@ -1,420 +1,447 @@
-# Sistema visual y UX — bloody-manual
+# Sistema visual y UX v2 — bloody-manual
 
 > Fuente de verdad de tokens y principios visuales del proyecto.
-> Implementación: `web/assets/styles.css` (`:root` y componentes) y `web/assets/app.js`
-> (estados dinámicos).
-> Referencias de diseño: `odd.config.json` → `design.references`.
-> Los únicos enlaces externos visibles del sitio son los 4 permitidos en `odd.config.json`.
+> Implementación: `web/assets/styles.css` (`:root`, `@font-face` y componentes),
+> `web/assets/app.js` (estados dinámicos) y `web/assets/lab-presets.json` (retos del lab).
+> Contrato de páginas y markup: `docs/REDESIGN.md`.
+> Referencias visuales: `odd.config.json` → `design.references`.
+> Todos los assets son locales: sin CDNs, sin fuentes remotas, sin `@import` y sin `style=""`
+> inline. Los únicos enlaces externos visibles del sitio son los 4 permitidos en
+> `odd.config.json`.
 
-## 1. Principios
+## 1. Identidad y principios
 
-- **Claridad antes que decoración**: la lectura, la navegación por niveles y el playground
-  mandan; el grano, la rejilla y los brillos son textura de fondo sutil, nunca ruido que
-  compita con el contenido.
-- **Identidad Blood**: fondo oscuro casi negro, superficies elevadas con tinte violáceo,
-  acento rojo sangre `#dc1f3a`, tipografía de sistema y monoespaciada técnica, estética
-  editorial con bordes finos y etiquetas en monoespaciada.
-- **Jerarquía explícita**: cada región (header, sidebar, contenido, TOC, footer) está
-  delimitada por borde, fondo y espaciado; títulos, eyebrows, separadores y estados tienen
-  un rol claro.
-- **Consistencia por tokens**: todo color, tamaño, radio, sombra, duración y breakpoint de
-  `styles.css` está definido aquí y expuesto como CSS custom property en `:root`. Prohibido
-  hardcodear colores o tamaños mágicos en componentes; se permiten únicamente primitivas
-  geométricas (`0`, `100%`, `auto`, porcentajes de gradiente/posición y `calc()` sobre
-  tokens). Los SVG (`logo.svg`, `favicon.svg`) usan los mismos valores de paleta indicados
-  abajo y no cargan fuentes ni recursos externos.
-- **Mejora progresiva**: el HTML SSR es legible y navegable sin JS; `app.js` solo añade menú
-  móvil, TOC, copiar código, progreso local y playground.
-- **Seguridad y aislamiento**: sin estilos inline (`style=""`), sin scripts inline, sin
-  `eval`, sin recursos remotos ni `@import`; el código Blood solo se ejecuta dentro de un
-  Web Worker que carga `playground.wasm` con cero imports de host.
-- **Accesibilidad AA y movimiento reducido**: contraste suficiente, foco visible, teclado
-  completo y respeto a `prefers-reduced-motion`.
+- **Blood cinematográfico**: negro casi puro (`--color-ink` / `--color-ink-2`), rojo sangre
+  `#dc1f3a` (`--color-blood`), blanco hueso `#e3e1dd` (`--color-bone`), bordes de 1px y
+  mucho espacio negativo. Sin tarjetas genéricas tipo dashboard ni radios blandos.
+- **Tipografía editorial**: display condensada **Anton** gigante (hasta
+  `--text-display-xl`, 150px en pantallas anchas) con tracking apretado y mayúsculas;
+  cuerpo, etiquetas, navegación, código y consola en **IBM Plex Mono**.
+- **Acentos Blood**: marcadores rojos tipo rotulador (`.marker`), líneas de 1px, halftone,
+  dot-grid y grano sutiles hechos solo con CSS; planos duros (`--radius-none`, `--radius-xs`).
+- **Una sola idea visible**: en la lección solo se muestra el paso activo; sin sidebar global
+  ni TOC. La ruta vive en `/{lang}/ruta` y el código ejecutable en `/{lang}/lab`.
+- **Laboratorio dedicado**: las lecciones muestran código estático con Copiar y Abrir en
+  laboratorio; el editor ejecutable con worker aislado existe solo en `/{lang}/lab`.
+- **Tokens como contrato**: todo color, tamaño, radio, sombra, duración, breakpoint y capa de
+  `styles.css` está definido aquí y expuesto como custom property en `:root`. Los componentes
+  no hardcodean colores ni medidas mágicas; se permiten primitivas geométricas (`0`, `100%`,
+  `auto`, porcentajes de posición de gradientes/medias y `calc()` sobre tokens). Los SVG de
+  marca pueden usar los valores de paleta aquí indicados.
+- **Mejora progresiva y seguridad**: el HTML SSR es navegable sin JS; `app.js` añade reveal,
+  video ambiente, teclado, pasos, copiar/abrir en lab, progreso local, laboratorio y worker.
+  Sin `eval`, sin `new Function`, sin `innerHTML` con código, sin scripts inline; el código
+  Blood solo se ejecuta en un Web Worker que carga `playground.wasm` con cero imports.
+- **Accesibilidad AA y movimiento reducido**: contraste suficiente, foco visible 2px,
+  navegación completa por teclado, `aria-current`/`aria-live` y respeto a
+  `prefers-reduced-motion`.
 
-## 2. Tokens
+## 2. Fuentes locales y licencias
 
-Todos los tokens son CSS custom properties declaradas en `web/assets/styles.css` dentro de
-`:root`. El color scheme es oscuro por defecto (`color-scheme: dark`).
+Servidas desde `/assets/fonts/` con `@font-face` local (`font-display: swap`), sin peticiones
+externas:
 
-### 2.1 Paleta
+| Archivo | Familia | Peso | Uso |
+|---------|---------|------|-----|
+| `Anton-400.woff2` | Anton | 400 | Títulos display `.display`, hero, cabeceras de página y pasos |
+| `IBMPlexMono-400.woff2` | IBM Plex Mono | 400 | Cuerpo, prose y consola |
+| `IBMPlexMono-500.woff2` | IBM Plex Mono | 500 | Enlaces/énfasis y etiquetas |
+| `IBMPlexMono-600.woff2` | IBM Plex Mono | 600 | Kickers, botones, navegación y títulos de paso |
+| `IBMPlexMono-700.woff2` | IBM Plex Mono | 700 | Énfasis fuerte y estados |
+
+Licencia OFL 1.1 en `web/assets/fonts/OFL.txt` (Anton Project Authors e IBM Corp.).
+
+## 3. Tokens
+
+Declarados en `web/assets/styles.css` `:root`. El color scheme es oscuro por defecto
+(`color-scheme: dark`).
+
+### 3.1 Color
 
 | Token | Valor | Uso |
 |-------|-------|-----|
-| `--color-bg` | `#09090b` | Fondo principal de la página |
-| `--color-bg-elevated` | `#100e13` | Cabecera de tablas, salida de playground, footer, fondo del logo |
-| `--color-surface` | `#151319` | Tarjetas, sidebar, TOC, bloques de código y playground |
-| `--color-surface-2` | `#1c1921` | Hover de superficies, barra de playground, cabecera de tabla |
-| `--color-surface-3` | `#24202b` | Hover activo y pista de progreso |
-| `--color-overlay` | `rgba(5, 4, 7, 0.72)` | Backdrop del menú móvil |
-| `--color-header-bg` | `rgba(9, 9, 11, 0.86)` | Fondo translúcido de cabecera sticky |
-| `--color-code-bg` | `#0d0b10` | Fondo de código inline y `pre` |
-| `--color-border` | `#2a2631` | Borde por defecto |
-| `--color-border-strong` | `#3b3545` | Borde de controles y hover |
-| `--color-text` | `#f5f2f7` | Texto principal |
-| `--color-text-muted` | `#aca4b3` | Texto secundario y prose atenuada |
-| `--color-text-faint` | `#8f8698` | Metadatos, etiquetas y texto de apoyo (>= AA sobre superficies) |
-| `--color-accent` | `#dc1f3a` | Acento Blood: botón primario, indicadores, enlaces de énfasis |
-| `--color-accent-hover` | `#c41a31` | Hover del botón primario (mantiene contraste con texto blanco) |
-| `--color-accent-active` | `#aa1328` | Estado activo del botón primario |
-| `--color-accent-text` | `#ff5a72` | Texto/acento legible sobre fondo oscuro (enlaces, eyebrows) |
-| `--color-accent-text-hover` | `#ff8194` | Hover de texto de acento |
-| `--color-accent-soft` | `rgba(220, 31, 58, 0.14)` | Fondo de enlace activo en sidebar |
-| `--color-accent-border` | `rgba(220, 31, 58, 0.48)` | Borde de foco/hover con acento |
-| `--color-accent-contrast` | `#ffffff` | Texto sobre acento sólido |
+| `--color-ink` | `#050505` | Fondo principal casi negro |
+| `--color-ink-2` | `#0a0a0a` | Bandas, paneles de código, footer y cabeceras de tarjeta |
+| `--color-panel` | `#0e0e0e` | Rail de pasos, rail del lab, cabeceras de código y paneles |
+| `--color-panel-2` | `#141414` | Hover de superficies, barra de editor/consola |
+| `--color-panel-3` | `#1b1b1b` | Superficie de apoyo para controles y estados |
+| `--color-line` | `#262626` | Borde de 1px por defecto y líneas editoriales |
+| `--color-line-strong` | `#3b3b3b` | Borde de controles y separadores fuertes |
+| `--color-bone` | `#e3e1dd` | Texto principal blanco hueso |
+| `--color-white` | `#ffffff` | Máximo contraste en énfasis, hover y texto sobre rojo |
+| `--color-muted` | `#a9a59f` | Texto secundario y prosa atenuada |
+| `--color-faint` | `#8b8781` | Metadatos, kickers y texto de apoyo (>= AA sobre fondos oscuros) |
+| `--color-blood` | `#dc1f3a` | Acento rojo sangre Blood: botones primarios, marcadores y foco de marca |
+| `--color-blood-bright` | `#ff4d66` | Texto/acento rojo legible sobre fondo oscuro (enlaces, kickers activos) |
+| `--color-blood-hover` | `#c41831` | Hover del botón primario (mantiene contraste con blanco) |
+| `--color-blood-active` | `#a31228` | Estado activo del botón primario |
+| `--color-blood-deep` | `#7d1020` | Reserva de profundidad para degradados/estados de marca |
+| `--color-blood-soft` | `rgba(220, 31, 58, 0.14)` | Fondo de enlace/preset activo y selección suave |
+| `--color-blood-line` | `rgba(220, 31, 58, 0.52)` | Bordes/hover de acento y marcos decorativos |
+| `--color-blood-glow` | `rgba(220, 31, 58, 0.2)` | Halos de hero, logo y ambiente |
 | `--color-focus` | `#ff7085` | Outline de `:focus-visible` |
-| `--color-success` | `#47c98a` | Éxito: check de lección completada, botón completada, salida correcta |
-| `--color-success-soft` | `rgba(71, 201, 138, 0.13)` | Fondo de estado éxito |
-| `--color-success-border` | `rgba(71, 201, 138, 0.45)` | Borde de estado éxito |
-| `--color-warn` | `#e5b04d` | Advertencia: estado ejecutando |
-| `--color-warn-soft` | `rgba(229, 176, 77, 0.13)` | Fondo de estado ejecutando |
-| `--color-warn-border` | `rgba(229, 176, 77, 0.45)` | Borde de estado advertencia |
-| `--color-danger` | `#ff6677` | Error: salida fallida del playground |
-| `--color-danger-soft` | `rgba(255, 102, 119, 0.13)` | Fondo de estado error |
-| `--color-danger-border` | `rgba(255, 102, 119, 0.45)` | Borde de estado error |
-| `--color-selection` | `rgba(220, 31, 58, 0.36)` | Selección de texto |
-| `--color-grid-line` | `rgba(255, 255, 255, 0.025)` | Rejilla y grano sutil de fondo |
-| `--color-glow` | `rgba(220, 31, 58, 0.16)` | Halo rojo de hero, logo y foco ambiental |
-| `--color-shadow` | `rgba(0, 0, 0, 0.45)` | Sombra base |
-| `--color-shadow-strong` | `rgba(0, 0, 0, 0.32)` | Sombra de elevación/tarjetas |
+| `--color-success` | `#62d69e` | Éxito: salida correcta, check `.is-done`, copiar confirmado |
+| `--color-success-soft` | `rgba(98, 214, 158, 0.1)` | Fondo de éxito |
+| `--color-success-line` | `rgba(98, 214, 158, 0.42)` | Borde de éxito |
+| `--color-warn` | `#e5b04d` | Advertencia/estado ejecutando |
+| `--color-warn-soft` | `rgba(229, 176, 77, 0.1)` | Fondo de estado ejecutando |
+| `--color-warn-line` | `rgba(229, 176, 77, 0.42)` | Borde de advertencia |
+| `--color-danger` | `#ff6677` | Error de código/carga/timeout |
+| `--color-danger-soft` | `rgba(255, 102, 119, 0.1)` | Fondo de error |
+| `--color-danger-line` | `rgba(255, 102, 119, 0.42)` | Borde de error |
+| `--color-overlay` | `rgba(5, 5, 5, 0.78)` | Backdrop del menú móvil |
+| `--color-header-bg` | `rgba(5, 5, 5, 0.86)` | Fondo de topbar sticky con blur |
+| `--color-panel-translucent` | `rgba(14, 14, 14, 0.72)` | Rail de pasos sticky translúcido |
+| `--color-selection` | `rgba(220, 31, 58, 0.38)` | Selección de texto y editor |
+| `--color-grid` | `rgba(227, 225, 221, 0.035)` | Rejilla de fondo |
+| `--color-halftone` | `rgba(227, 225, 221, 0.08)` | Trama halftone/dot-grid |
+| `--color-grain` | `rgba(255, 255, 255, 0.035)` | Grano CSS sutil |
+| `--color-shadow` | `rgba(0, 0, 0, 0.55)` | Sombras de paneles/medios |
 | `--color-print-bg` | `#ffffff` | Fondo de impresión |
-| `--color-print-ink` | `#111111` | Texto de impresión |
+| `--color-print-ink` | `#111111` | Tinta de impresión |
 
-Uso en SVG: `logo.svg` y `favicon.svg` emplean `#100e13` (`--color-bg-elevated`),
-`#2a2631` (`--color-border`), `#dc1f3a` (`--color-accent`), `#ffffff`
-(`--color-accent-contrast`) y `#ff7085` (`--color-focus`). No contienen fuentes ni enlaces.
-
-### 2.2 Tipografía
+### 3.2 Sintaxis Blood (editor del lab)
 
 | Token | Valor | Uso |
 |-------|-------|-----|
-| `--font-sans` | `ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` | Cuerpo, títulos y botones |
-| `--font-mono` | `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace` | Código, índices, etiquetas, metadatos, botones de playground |
-| `--text-xs` | `0.75rem` | Etiquetas, eyebrows, metadatos, TOC nivel 3 |
-| `--text-sm` | `0.875rem` | Navegación, código, botones, pager y prosa de tablas |
-| `--text-base` | `1rem` | Cuerpo base |
-| `--text-md` | `1.125rem` | Lead, subtítulos de tarjeta, títulos de marca |
-| `--text-lg` | `1.375rem` | `h3` de prosa |
-| `--text-xl` | `1.75rem` | `h1`/`h2` de prosa, títulos de sección |
-| `--text-2xl` | `clamp(2rem, 4vw + 1rem, 3.125rem)` | Título de lección y 404 (fluido) |
-| `--text-3xl` | `clamp(2.5rem, 6vw + 1rem, 4.375rem)` | Título hero (fluido) |
-| `--leading-tight` | `1.12` | Títulos grandes |
-| `--leading-snug` | `1.35` | Títulos medianos, enlaces de navegación, pager |
-| `--leading-normal` | `1.65` | Cuerpo de texto |
-| `--leading-code` | `1.6` | Código y editores |
-| `--weight-regular` | `400` | Texto base |
-| `--weight-medium` | `500` | Enlaces de prosa |
-| `--weight-semibold` | `600` | Botones, etiquetas, títulos de nav |
-| `--weight-bold` | `700` | Títulos de tarjeta y `h1..h6` de prosa |
-| `--weight-black` | `800` | Títulos hero, lección y 404 |
-| `--tracking-tight` | `-0.02em` | Títulos display |
-| `--tracking-wide` | `0.08em` | Etiquetas mono en mayúsculas |
-| `--tracking-wider` | `0.14em` | Eyebrows y títulos de playground |
-| `--measure` | `68ch` | Ancho máximo de lectura de párrafos destacados |
+| `--syntax-keyword` | `#ff4d66` | Palabras clave (`fn`, `let`, `test`, `assert`, `for`…) |
+| `--syntax-type` | `#e3e1dd` | Tipos (`u64`, `i64`, `f64`, `bool`, `str`…) y nombres de tipo |
+| `--syntax-string` | `#cdb886` | Cadenas e interpolaciones |
+| `--syntax-number` | `#ff8fa0` | Literales numéricos |
+| `--syntax-comment` | `#7c7771` | Comentarios `//` (itálica) |
+| `--syntax-function` | `#f4f2ee` | Nombres de función declarados o invocados |
+| `--syntax-operator` | `#a9a59f` | Operadores |
 
-Reglas:
+### 3.3 Tipografía
 
-- Títulos con `text-wrap: balance` en hero/lección; sin mayúsculas forzadas salvo etiquetas
-  monoespaciadas acentuadas.
-- Código, índices (`00`..`15`), progreso y metadatos usan `--font-mono` con
-  `font-variant-numeric: tabular-nums` donde hay contadores.
-- No se cargan fuentes remotas; todo es stack del sistema.
+| Token | Valor | Uso |
+|-------|-------|-----|
+| `--font-display` | `"Anton", Impact, "Arial Narrow", sans-serif` | Display gigante |
+| `--font-mono` | `"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace` | Cuerpo, labels, código y consola |
+| `--text-2xs` | `0.6875rem` | Kickers, etiquetas y metadatos pequeños |
+| `--text-xs` | `0.75rem` | Navegación, botones, captions y metadatos |
+| `--text-sm` | `0.8125rem` | Código, listas del mapa y editor |
+| `--text-base` | `0.9375rem` | Cuerpo base |
+| `--text-md` | `1.0625rem` | Lead y marca |
+| `--text-lg` | `1.25rem` | Subtítulos de prose |
+| `--text-xl` | `1.5rem` | Títulos de tarjeta de nivel |
+| `--hero-marker-size` | `0.28em` | Tamaño relativo del marcador dentro del título hero |
+| `--inline-code-size` | `0.9em` | Tamaño relativo del código inline en prose |
+| `--text-display-sm` | `clamp(2rem, 4vw, 3.25rem)` | Cabeceras de nivel/paso y prose `h2` |
+| `--text-display-md` | `clamp(2.75rem, 5.4vw, 4.75rem)` | Bandas, título de lección y lab |
+| `--text-display-lg` | `clamp(3.5rem, 8vw, 7rem)` | Manifiesto/cierre y cabecera de página |
+| `--text-display-xl` | `clamp(4rem, 10.5vw, 9.375rem)` | Hero y 404 (64–150px) |
+| `--leading-display` | `0.9` | Interlineado display apretado |
+| `--leading-tight` | `1.15` | Títulos y controles |
+| `--leading-snug` | `1.38` | Etiquetas y textos cortos |
+| `--leading-normal` | `1.65` | Cuerpo y prosa |
+| `--leading-code` | `1.6` | Código, editor y consola |
+| `--weight-regular` | `400` | Texto y display Anton |
+| `--weight-medium` | `500` | Énfasis medio y marcadores |
+| `--weight-semibold` | `600` | Labels, botones, títulos de paso |
+| `--weight-bold` | `700` | Énfasis fuerte |
+| `--tracking-display` | `-0.015em` | Tracking apretado de Anton |
+| `--tracking-tight` | `-0.01em` | Títulos mono |
+| `--tracking-wide` | `0.12em` | Kickers, labels y botones en mayúsculas |
+| `--tracking-wider` | `0.18em` | Etiquetas de sección/eyebrow |
+| `--measure` | `68ch` | Ancho de lectura de párrafos |
+| `--measure-wide` | `82ch` | Ancho de lectura amplio de prose |
 
-### 2.3 Espaciado
+Reglas: display siempre en mayúsculas con `text-wrap: balance`; cuerpo y etiquetas en IBM Plex
+Mono; números y contadores con `font-variant-numeric: tabular-nums`; sin fuentes remotas.
 
-Escala basada en `rem` (raíz 16px). El layout usa `clamp` fluido en padding.
+### 3.4 Espaciado
 
 | Token | Valor | | Token | Valor |
 |-------|-------|-|-------|-------|
-| `--space-0` | `0` | | `--space-6` | `1.5rem` |
-| `--space-1` | `0.25rem` | | `--space-8` | `2rem` |
-| `--space-2` | `0.5rem` | | `--space-10` | `2.5rem` |
-| `--space-3` | `0.75rem` | | `--space-12` | `3rem` |
-| `--space-4` | `1rem` | | `--space-16` | `4rem` |
-| `--space-5` | `1.25rem` | | `--space-20` | `5rem` |
+| `--space-0` | `0` | | `--space-10` | `2.5rem` |
+| `--space-1` | `0.25rem` | | `--space-12` | `3rem` |
+| `--space-2` | `0.5rem` | | `--space-16` | `4rem` |
+| `--space-3` | `0.75rem` | | `--space-20` | `5rem` |
+| `--space-4` | `1rem` | | `--space-24` | `6rem` |
+| `--space-5` | `1.25rem` | | `--space-32` | `8rem` |
+| `--space-6` | `1.5rem` | | `--section-pad` | `clamp(3.5rem, 8vw, 7.5rem)` |
+| `--space-8` | `2rem` | | | |
 
-`--space-24` = `6rem` (reserva de escala para secciones amplias).
-
-### 2.4 Radios, bordes y sombras
+### 3.5 Radios, bordes y sombras
 
 | Token | Valor | Uso |
 |-------|-------|-----|
-| `--radius-sm` | `0.375rem` | Código inline, botón copiar |
-| `--radius-md` | `0.625rem` | Enlaces de nav, botones de menú, skip-link, citas |
-| `--radius-lg` | `0.875rem` | Tarjetas, sidebar, TOC, bloques de código, playground, pager |
-| `--radius-xl` | `1.25rem` | Hero |
-| `--radius-pill` | `999px` | Botones, badges de idioma, barra de progreso |
-| `--border-width` | `1px` | Borde por defecto, grano y líneas |
-| `--border-width-strong` | `2px` | Bordes de control y marcador de TOC |
-| `--border-width-accent` | `3px` | Barra activa de nav y cita |
+| `--radius-none` | `0` | Plano duro por defecto: botones, paneles, tarjetas, editor |
+| `--radius-xs` | `2px` | Código inline, `.kbd` y microdetalles |
+| `--radius-sm` | `4px` | Reserva para controles compactos |
+| `--radius-pill` | `999px` | Puntos de estado y aros decorativos |
+| `--border-width` | `1px` | Borde editorial por defecto |
+| `--border-width-strong` | `2px` | Énfasis de borde |
+| `--border-width-marker` | `3px` | Marcador izquierdo activo de pasos/presets y citas |
 | `--outline-width` | `2px` | Outline de foco visible |
 | `--outline-offset` | `2px` | Separación del outline |
-| `--shadow-sm` | `0 1px 2px var(--color-shadow)` | Sombra discreta de superficies |
-| `--shadow-md` | `0 12px 32px var(--color-shadow-strong)` | Elevación de hero/tarjetas/menú móvil |
-| `--shadow-glow` | `0 18px 48px var(--color-glow)` | Halo rojo del hero |
+| `--hairline` | `1px` | Línea fina de detalle |
+| `--shadow-panel` | `0 24px 60px var(--color-shadow)` | Elevación de tarjetas/medios en hover |
+| `--shadow-glow` | `0 0 80px var(--color-blood-glow)` | Halo rojo del hero |
 
-### 2.5 Layout y dimensiones
-
-| Token | Valor | Uso |
-|-------|-------|-----|
-| `--layout-sidebar` | `280px` | Columna de navegación lateral |
-| `--layout-content` | `760px` | Ancho máximo del contenido de lectura |
-| `--layout-toc` | `220px` | Columna de tabla de contenidos |
-| `--layout-gap` | `2rem` | Separación entre columnas |
-| `--layout-gap-sm` | `1.25rem` | Separación en layout de una columna |
-| `--layout-max` | `1320px` | Ancho máximo de header/layout/footer |
-| `--layout-pad` | `clamp(1rem, 3vw, 2rem)` | Padding horizontal fluido |
-| `--header-height` | `4rem` | Altura de cabecera sticky (`--header-height-compact` en `<=768px`) |
-| `--header-height-compact` | `3.5rem` | Altura compacta de cabecera en `<=768px` |
-| `--brand-mark-size` | `28px` | Tamaño del logo en cabecera (16px en favicon; 24px en `<=520px`) |
-| `--nav-panel-width` | `min(86vw, 320px)` | Ancho del sidebar off-canvas en móvil |
-| `--nav-closed-offset` | `-110%` | Desplazamiento inicial oculto del sidebar |
-| `--skip-closed-offset` | `-200%` | Desplazamiento inicial oculto del skip-link |
-| `--glow-size` | `520px` | Diámetro del aro decorativo del hero |
-| `--hero-ring-overlap` | `0.35` | Factor de solapamiento del aro decorativo sobre el hero |
-| `--hero-title-max` | `18ch` | Ancho máximo del título hero |
-| `--hero-pad` | `clamp(var(--space-8), 5vw, var(--space-16))` | Padding fluido del hero |
-| `--inline-code-size` | `0.9em` | Tamaño relativo del código inline |
-| `--pager-min-width` | `14rem` | Ancho mínimo flexible de los pagers |
-| `--grain-opacity` | `0.35` | Opacidad de la capa de grano/rejilla |
-| `--opacity-disabled` | `0.55` | Opacidad de botones deshabilitados |
-| `--grid-size` | `32px 32px` | Paso de la rejilla de fondo |
-| `--grain-step` | `3px` | Paso del grano sutil CSS |
-| `--textarea-min-height` | `11rem` | Altura mínima del editor del playground |
-| `--output-min-height` | `3.5rem` | Altura mínima de la salida del playground |
-| `--progress-height` | `0.5rem` | Grosor de la barra de progreso |
-| `--copy-button-size` | `2rem` | Tamaño mínimo del botón copiar |
-
-Layout de escritorio (`>1024px`): grid de 3 columnas
-`var(--layout-sidebar) minmax(0, 1fr) var(--layout-toc)` con `gap: var(--layout-gap)`,
-contenido centrado con `max-width: var(--layout-content)`. El sidebar y el TOC son sticky
-bajo la cabecera y con scroll propio.
-
-### 2.6 Breakpoints
-
-Los media queries no admiten CSS custom properties; se documentan aquí como fuente de verdad
-y se usan literalmente en `styles.css`:
-
-| Token lógico | Valor | Comportamiento |
-|--------------|-------|----------------|
-| `bp-lg` | `1024px` (`max-width: 1024px`) | Layout a una columna; sidebar pasa a off-canvas con `.nav-open` y backdrop; TOC se oculta; aparece `.nav-toggle` |
-| `bp-md` | `768px` (`max-width: 768px`) | Header compacto (`--header-height: 3.5rem`); currículo a 1 columna; hero y pager apilados; footer en columna |
-| `bp-sm` | `520px` (`max-width: 520px`) | Padding horizontal `1rem`; títulos hero con `--text-2xl`; barra de playground apilada; código y playground con `--text-xs` y padding reducido |
-| `max-width` | `1280px` / `1440px` | Sin media query propia: el layout fluido (`--layout-max` + `minmax(0, 1fr)`) debe verse sin desbordes |
-| `print` | `@media print` | Oculta nav/toc/footer/controles/copiar; fondo y tinta de impresión |
-
-### 2.7 Movimiento y capas
+### 3.6 Layout y dimensiones
 
 | Token | Valor | Uso |
 |-------|-------|-----|
-| `--duration-fast` | `120ms` | Hover/focus de enlaces, botones, nav y copiar |
-| `--duration-base` | `200ms` | Backdrop, sidebar off-canvas y hover de tarjetas |
-| `--duration-slow` | `320ms` | Reserva para transiciones amplias |
-| `--reduced-motion-duration` | `0.01ms` | Duración efectiva con `prefers-reduced-motion: reduce` |
+| `--page-max` | `1200px` | Ancho máximo editorial de landing/map/stage |
+| `--page-wide` | `1320px` | Ancho máximo del laboratorio |
+| `--page-pad` | `clamp(1rem, 4vw, 2.5rem)` | Padding horizontal fluido |
+| `--hero-min-height` | `46rem` | Altura mínima del hero en escritorio (78vh como límite fluido) |
+| `--topbar-height` | `4.25rem` | Altura de topbar sticky |
+| `--topbar-height-sm` | `3.5rem` | Altura compacta `<=768px` |
+| `--brand-mark-size` | `28px` | Logo de marca en topbar |
+| `--hero-copy-max` | `780px` | Ancho de reserva para copy hero |
+| `--hero-art-min` | `360px` | Ancho mínimo del arte hero |
+| `--hero-art-ratio` | `4 / 5` | Proporción del arte hero |
+| `--stage-rail` | `260px` | Columna rail de pasos |
+| `--stage-body-max` | `820px` | Ancho máximo del cuerpo de lección |
+| `--stage-gap` | `clamp(1.5rem, 4vw, 4rem)` | Separación rail/contenido |
+| `--lab-rail` | `240px` | Columna de retos del lab |
+| `--lab-console-col-min` | `17rem` | Ancho mínimo de la columna de consola del lab en escritorio |
+| `--lab-gutter` | `3rem` | Ancho de gutter de números de línea (`--lab-gutter-sm` en `<=520px`) |
+| `--lab-editor-height` | `31rem` | Altura mínima del editor (`--lab-editor-height-sm` en `<=520px`) |
+| `--lab-console-min` | `12rem` | Altura mínima de consola |
+| `--band-media-ratio` | `16 / 10` | Proporción de medios en bandas |
+| `--card-media-ratio` | `16 / 10` | Proporción de medios en tarjetas de nivel |
+| `--level-card-min` | `13rem` | Reserva de ancho mínimo de level-card |
+| `--progress-height` | `0.375rem` | Grosor de la barra de progreso de pasos |
+| `--step-nav-width` | `10rem` | Ancho mínimo de botón previo |
+| `--lab-gutter-sm` | `2.5rem` | Gutter compacto de números de línea en `<=520px` |
+| `--lab-editor-height-sm` | `22rem` | Altura compacta del editor en `<=520px` |
+| `--lesson-row-num-width` | `3rem` | Columna de número en `.lesson-row` de escritorio |
+| `--lesson-row-num-width-sm` | `2.5rem` | Columna de número en `.lesson-row` móvil (`<=768px`) |
+| `--step-link-min-width` | `11rem` | Ancho mínimo de `.step-link` en rail horizontal (`<=1024px`) |
+| `--media-max-height` | `32rem` | Altura máxima de medios de lección en escritorio |
+| `--media-max-height-sm` | `22rem` | Altura máxima de medios de lección en móvil (`<=768px`) |
+
+### 3.7 Efectos de fondo
+
+| Token | Valor | Uso |
+|-------|-------|-----|
+| `--grid-size` | `64px` | Paso de la rejilla editorial de fondo |
+| `--halftone-size` | `6px` | Paso de la trama halftone/dot-grid |
+| `--grain-step` | `3px` | Paso del grano CSS |
+| `--grain-opacity` | `0.28` | Opacidad de la capa de grano |
+| `--hero-glow-size` | `620px` | Diámetro del aro decorativo del hero |
+| `--hero-overlap` | `0.34` | Factor de solapamiento del aro sobre hero |
+| `--marker-pad-y` | `0.06em` | Padding vertical del marcador rojo |
+| `--marker-pad-x` | `0.24em` | Padding horizontal del marcador rojo |
+
+### 3.8 Movimiento y capas
+
+| Token | Valor | Uso |
+|-------|-------|-----|
+| `--dur-fast` | `120ms` | Hover/focus de enlaces y botones |
+| `--dur-base` | `220ms` | Transiciones de tarjetas, backdrop y botones |
+| `--dur-slow` | `520ms` | Entrada de paso y transiciones amplias |
+| `--dur-reveal` | `620ms` | Reveal on scroll `[data-reveal]` |
+| `--ease-out` | `cubic-bezier(0.16, 1, 0.3, 1)` | Salida suave de reveal/entrada de paso |
 | `--ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | Transiciones estándar |
-| `--ease-emphasized` | `cubic-bezier(0.2, 0.8, 0.2, 1)` | Off-canvas y elevación de tarjetas |
-| `--z-behind` | `-1` | Capa de grano/rejilla bajo el contenido |
-| `--z-backdrop` | `25` | Backdrop del menú móvil |
-| `--z-sidebar` | `30` | Sidebar off-canvas |
-| `--z-header` | `40` | Cabecera sticky (siempre clicable sobre backdrop) |
+| `--ease-linear` | `linear` | Reserva lineal |
+| `--reveal-shift` | `18px` | Desplazamiento inicial de `[data-reveal]` |
+| `--reduced-motion-duration` | `0.01ms` | Duración efectiva con movimiento reducido |
+| `--z-behind` | `-1` | Capa de grano/halftone bajo el contenido |
+| `--z-content` | `1` | Contenido sobre fondos decorativos |
+| `--z-backdrop` | `30` | Backdrop del menú móvil |
+| `--z-nav` | `35` | Panel de navegación móvil |
+| `--z-topbar` | `40` | Topbar sticky |
 | `--z-skip` | `50` | Skip-link |
-| `--blur-header` | `12px` | `backdrop-filter` de cabecera |
+| `--blur-topbar` | `12px` | `backdrop-filter` de topbar y rail |
 | `--blur-overlay` | `2px` | `backdrop-filter` del backdrop |
+| `--opacity-disabled` | `0.5` | Botones deshabilitados |
 
-Con `@media (prefers-reduced-motion: reduce)` las duraciones pasan a
-`--reduced-motion-duration` (`0.01ms`), se desactiva `scroll-behavior: auto` y se anulan
-animaciones/transformaciones de hover.
+## 4. Breakpoints
 
-## 3. Componentes y regiones
+Los media queries no admiten custom properties; se documentan aquí y se usan literalmente en
+`styles.css`:
 
-### 3.1 Cabecera (`.site-header`, `.site-header__inner`)
+| Breakpoint lógico | Valor | Comportamiento |
+|-------------------|-------|----------------|
+| `bp-lg` | `max-width: 1024px` | Hero 1 columna y arte 16/10; manifiesto 1 columna; level-strip 2 columnas; stage 1 columna con rail horizontal scroll; lab 1 columna (rail → editor → consola); se oculta arte de cabecera de nivel |
+| `bp-md` | `max-width: 768px` | Topbar compacta (`--topbar-height-sm`); nav móvil con toggle opcional y backdrop; bandas y level-strip 1 columna; filas de lección en 3 áreas; acciones de lab apiladas; footer en columna |
+| `bp-sm` | `max-width: 520px` | Displays escalan (`--text-display-*`); padding táctil compacto; gutter y editor/consola compactos (`--lab-gutter-sm: 2.5rem`, `--lab-editor-height-sm: 22rem`, `--lab-console-min: 9rem`); acciones hero a ancho completo; editor/consola/código a `--text-xs` |
+| `max-width` | `1280px` / `1440px` | Sin media propia: layout fluido con `--page-max`/`--page-wide` y `clamp()` |
+| `prefers-reduced-motion` | `reduce` | Duraciones pasan a `--reduced-motion-duration`; reveal visible sin transformación; scroll automático; video sin autoplay |
+| `print` | `@media print` | Oculta topbar, footer, rails, navegación y acciones; fondo/tinta de impresión; bloques sin cortes |
 
-- Sticky superior, borde inferior `--color-border`, fondo `--color-header-bg` con blur y
-  `z-index: --z-header`. Ancho máximo `--layout-max` y padding `--layout-pad`.
-- `.brand`: enlace a inicio con `logo.svg` (`--brand-mark-size`), nombre
-  `Bloody` + `.brand__accent` `Manual` en `--color-accent-text`.
-- `.lang-switch`: pill con borde/fondo; enlaces ES/EN monoespaciados; el activo
-  (`aria-current="true"`) usa fondo `--color-accent` y texto `--color-accent-contrast`.
-- `.nav-toggle`: oculto en escritorio; visible `<=1024px`, botón con borde
-  `--color-border-strong`, etiqueta desde `data-label-menu`/`data-label-close`. Ausencia de JS
-  mantiene el botón inerte sin romper la lectura.
+## 5. Componentes y regiones
 
-### 3.2 Layout y sidebar (`.layout`, `.sidebar`, `.nav-*`, `.progress`)
+### 5.1 Topbar, navegación y footer
 
-- `.layout`: grid de 3 columnas; en `<=1024px` una columna.
-- `.sidebar`: tarjeta `--color-surface`, borde, radio `--radius-lg`, sticky con scroll
-  propio. En `<=1024px` es panel off-canvas fijo bajo la cabecera, ancho
-  `--nav-panel-width`, se muestra con `body.nav-open` y backdrop `.nav-backdrop`.
-- `.nav-level`: agrupación por nivel 0..3; `.nav-level__title` es etiqueta monoespaciada
-  superior en `--color-text-faint`.
-- `.nav-list`: lista sin estilos; `.nav-link` en fila con índice mono `.nav-link__index` y
-  título `.nav-link__title`; hover `--color-surface-2`; activa
-  `[aria-current="page"]` con fondo `--color-accent-soft`, borde
-  `--color-accent-border` y barra izquierda de acento; completada `.is-done` muestra check
-  `✓` en `--color-success` y título en `--color-text`.
-- `.progress`: cabecera `.progress__head` con etiqueta y `[data-progress-text]` en mono
-  tabular; `<progress class="progress__bar" data-progress-bar max="16">` con pista
-  `--color-surface-3` y relleno degradado acento.
+- `.topbar`: sticky, 1px `--color-line`, fondo `--color-header-bg` con blur, padding lateral
+  alineado a `--page-max`. `.brand` con logo `--brand-mark-size` y nombre display; el acento
+  en `--color-blood`. `.topbar__nav` a la derecha con `.topbar__link` mono mayúsculas;
+  estado activo con línea inferior roja. `.lang-switch` con separador `/` y activo
+  `--color-blood-bright`.
+- `.nav-toggle` y `.nav-backdrop`: solo si el backend/JS añade toggle; en `<=768px` el body
+  recibe `.has-nav-toggle` y `.nav-open` para panel desplegable, `Escape`/backdrop cierran.
+- `.skip-link` fijo oculto hasta foco; `.site-footer` con fondo `--color-ink-2`, borde
+  superior, `.site-footer__inner` en fila (marca `.site-footer__brand`/`.site-footer__accent`,
+  `.site-footer__links` y `.site-footer__version`); en móvil se apila y alinea a la izquierda.
 
-### 3.3 Contenido y home (`.content`, `.hero`, `.curriculum`, `.lesson-card`)
+### 5.2 Landing (`.landing`)
 
-- `.content`: columna principal, `max-width: --layout-content`, `min-width: 0` para evitar
-  desbordes de código/tablas.
-- `.hero`: tarjeta grande con borde, radio `--radius-xl`, gradiente de superficie + glow rojo
-  y aro decorativo (`::after` con `--glow-size`). Contiene `p.hero__eyebrow` (mono acento),
-  `h1.hero__title` (`--text-3xl`), `p.hero__lead` (muted, `--measure`) y `.hero__actions`
-  con botones (primario a `/install` y secundario a `/playground`).
-- `.curriculum`: separada del hero por `--space-16`; `.level-group` con título
-  `.level-group__title`/`h3` mono con punto rojo; `ul.lesson-cards` en grid de 2 columnas
-  (`1` en `<=768px`); cada `li > a.lesson-card` es tarjeta pulsable completa con
-  `.lesson-card__meta` (mono), `.lesson-card__title` y `.lesson-card__summary` (muted). Hover
-  eleva con `translateY(-0.25rem)`, borde acento y `--shadow-md`.
+- `.hero`: grid 2 columnas con `.hero__copy` y `.hero__art` (video `hero-loop.mp4` con
+  `poster`, `object-fit: cover`, marco rojo y aro decorativo CSS). `.hero__eyebrow` monopspaciado
+  con `.marker` rojo; `.hero__title.display` con `--text-display-xl` y `.hero__blood` en rojo;
+  `.hero__lead` muted con `--measure`; `.hero__actions` con `.btn--blood` y `.btn--ghost`;
+  `.hero__note` disclaimer pre-alpha en `--color-faint`.
+- `.manifesto`: bloque `[data-reveal]` con `.kicker`, `.display` y `.manifesto__list` en grid
+  de 3 columnas separadas por líneas; cada ítem con `.manifesto__num` rojo, título mono en
+  mayúsculas y descripción muted.
+- `.bands` / `.band`: bandas alternas (la par invierte copy/medios), `.band__copy` con kicker,
+  display, párrafo y botón fantasma; `.band__media` con `level-N.jpg`, marco y halftone.
+- `.path-preview` + `.level-strip` + `.level-card`: preview de los 4 niveles con figura,
+  número rojo, nombre display y meta; hover eleva con borde rojo y `--shadow-panel`.
+- `.closing-band`: cierre con display grande y CTA final al laboratorio.
 
-### 3.4 Lección y prose (`.lesson*`, `.prose`)
+### 5.3 Mapa del curso (`.map-page`)
 
-- `.lesson__header`: borde inferior y separación amplia; `p.lesson__eyebrow` mono acento,
-  `h1.lesson__title` (`--text-2xl`), `p.lesson__summary` (muted, `--measure`) y
-  `.lesson__actions` con `[data-complete-toggle]` (`.button`; estado `aria-pressed="true"`
-  en éxito).
-- `.prose`: tipografía editorial. `h1..h6` con `scroll-margin-top` para anclas; `h2` con
-  borde inferior; párrafos/listas con `--leading-normal`; `li::marker` acento; enlaces
-  `--color-accent-text` con subrayado; `blockquote` con barra acento y fondo superficie;
-  `hr` con borde; `code` inline mono en `--color-code-bg` con borde y radio `--radius-sm`;
-  `pre` en `--color-code-bg`, borde, radio `--radius-lg`, `overflow-x: auto` y
-  `white-space: pre` (scroll horizontal sin romper el layout); tablas como bloque con scroll
-  horizontal, cabecera mono en `--color-surface-2` y filas alternas.
-- `.home-prose`: separación superior y borde para el cuerpo Markdown de overview.
+- `.page-head`: kicker, `.display` y `.page-head__lead`; borde inferior de sección.
+- `.level-block`: cabecera `.level-block__head` con número display gigante rojo, título +
+  descripción y `.level-block__art`; `ol.lesson-list` con filas `.lesson-row` en grid
+  (número, título, resumen, minutos, estado). Hover resalta fondo y desplaza padding; las
+  lecciones completadas (`.is-done`) muestran check `✓` verde en `.lesson-row__state`.
 
-### 3.5 Botones y controles (`.button`)
+### 5.4 Lección por pasos (`.stage-page`)
 
-- Base tipo pill con borde, fondo `--color-surface-2`, texto `--color-text`, altura mínima
-  `--space-10`, padding `--space-2`/`--space-5`, transición rápida.
-- `.button--primary`: fondo/borde `--color-accent`, texto blanco; hover
-  `--color-accent-hover`; activo `--color-accent-active`.
-- `.button--small` / `.playground__button`: monoespaciado, mayúsculas, `--space-8` de alto.
-- Estados: hover, focus-visible (outline global), `:disabled` y `[aria-disabled="true"]`
-  con opacidad `0.55` y `cursor: not-allowed`; `[aria-pressed="true"]` en éxito.
-- El botón copiar `.code-copy` es un control compacto (`--copy-button-size`) con estados
-  normal, hover y `.is-copied` en éxito.
+- `.stage`: grid `--stage-rail` + contenido; `.stage__rail` sticky con kicker
+  `Paso N / M`, lista `.step-list` de botones `.step-link` (índice + título), barra
+  `progress.stage__progress` roja y enlace `.stage__exit`.
+- `.step-link.is-active` / `[aria-current="step"]`: borde izquierdo rojo, fondo
+  `--color-blood-soft` y texto principal. En `<=1024px` la lista se vuelve horizontal con
+  scroll interno.
+- `.stage__head`: eyebrow rojo (`.stage__eyebrow`) y `.stage__lesson-title` mono muted.
+- `.steps` / `.step`: solo el paso activo es visible (los demás con `hidden`); entrada suave
+  `step-in` con `--dur-slow`/`--ease-out`. `.step__count` rojo, `.step__title.display` con
+  `--text-display-md`, `.prose` para el Markdown.
+- `.stage__nav`: botones Anterior/Siguiente (`btn--ghost`/`btn--blood`) y enlace Completar
+  (`btn--blood`, visible en el último paso).
+- `.prose`: tipografía mono con `h2` display, listas con marcador rojo, citas con barra roja,
+  tablas con scroll horizontal, código inline con borde de 1px y `pre`/`code` con fondo
+  `--color-ink-2`, scroll horizontal y `tab-size: 2`.
+- `.codeblock` (mejorado por JS en lecciones): cabecera `.codeblock__head` con
+  `.codeblock__lang` rojo y `.codeblock__actions` con `.codeblock__copy` (feedback
+  `is-copied`) y `.codeblock__btn--lab` (para `blood`/`bloodrun`, guarda borrador y enlaza a
+  `/{lang}/lab`). No hay textarea ni ejecución inline; `language-video/still` se dejan como
+  texto si aparecieran.
+- `.media`: `figure.media--video` / `media--still` con marco 1px, `object-fit: cover`,
+  `max-height` y `.media__caption` mono mayúsculas en `--color-faint`.
 
-### 3.6 Bloques de código y copiar (`.codeblock`, `.code-copy`)
+### 5.5 Laboratorio (`.lab`)
 
-- `app.js` envuelve cada `pre > code` (excepto `language-bloodrun` y bloques dentro de
-  playground) en `.codeblock` y añade un botón `.code-copy` con etiquetas
-  `data-label-copy`/`data-label-copied`, `aria-live="polite"`.
-- `.codeblock` es relativo; `pre` reserva espacio a la derecha para el botón; `.code-copy` se
-  posiciona arriba a la derecha. Al copiar cambia a `.is-copied` y se restaura a los ~1.5 s.
-- Si `navigator.clipboard` falla se selecciona el contenido del código como fallback.
+- `.lab__head`: kicker, `.lab__title.display` y `.lab__actions` con botones Copiar
+  (`[data-lab-copy]`), Reiniciar (`[data-lab-reset]`) y Ejecutar (`[data-lab-run]` con
+  `.kbd`). En móvil las acciones se reparten a ancho completo.
+- `.lab__grid`: escritorio en 3 columnas (`--lab-rail`, editor flexible, consola ~1/3); en
+  `<=1024px` se apila rail → editor → consola.
+- `.lab__rail`: título, `ul.lab__presets` con `button.lab-preset[data-preset-id]` (activo
+  `.is-active`/`aria-pressed="true"` con borde rojo), `.lab__status` con `.lab__dot` de estado,
+  `.lab__note` y enlace de vuelta.
+- `.editor`: panel con cabecera `.editor__head` (`.editor__file` y contador de líneas),
+  `.editor__body` con gutter `.editor__gutter` (`--lab-gutter`), `.editor__wrap` y overlay
+  `.editor__highlight` + `textarea.editor__input`. Cuando JS añade `.is-enhanced`, el
+  textarea es transparente con caret rojo y el overlay coloreado por tokens (`tok--keyword`,
+  `tok--type`, `tok--string`, `tok--number`, `tok--comment`, `tok--function`,
+  `tok--operator`). Sin JS el textarea sigue siendo editable y visible.
+- `.console`: panel con cabecera `.console__head` (título y `[data-lab-result-state]`) y
+  `pre.console__out[data-lab-output]` con `aria-live="polite"`; placeholder
+  `.console__hint` con `data-label-placeholder`.
 
-### 3.7 Playground (`.playground`)
-
-Estructura generada por `app.js` desde `pre > code.language-bloodrun`:
-
-- `.playground` (raíz, atributo `data-playground`): tarjeta con borde, radio `--radius-lg`,
-  overflow oculto.
-- `.playground__bar`: barra superior con `.playground__title` ("Blood" + punto acento) y
-  `.playground__controls` con botones `[data-run]` (`.button--primary`) y `[data-reset]`.
-- `textarea.playground__editor`: editor monoespaciado sin `innerHTML`, altura mínima
-  `--textarea-min-height`, fondo `--color-code-bg`, resize vertical; `Ctrl/Cmd+Enter`
-  ejecuta.
-- `pre.playground__output[data-output][aria-live="polite"]`: salida monoespaciada con
-  placeholder localizado (`data-label-placeholder`) y altura mínima `--output-min-height`.
-
-Estados (clases en `.playground`):
+Estados del lab (clases en `.lab` + textos en `[data-lab-status]`/`[data-lab-result-state]`):
 
 | Estado | Clase | Apariencia y comportamiento |
 |--------|-------|-----------------------------|
-| Inicial / vacío | — | Salida con placeholder; botón Ejecutar activo |
-| Cargando / ejecutando | `.is-running` | Botón Ejecutar deshabilitado con texto `data-label-running`; salida con `data-label-loading`; color/aviso `--color-warn` y fondo `--color-warn-soft` |
-| Éxito | `.is-ok` | Salida con borde `--color-success-border`, fondo `--color-success-soft` y texto `--color-text` |
-| Error de código | `.is-error` | Salida con borde `--color-danger-border`, fondo `--color-danger-soft` y texto `--color-danger`; muestra la salida del motor |
-| Error de carga/timeout | `.is-error` | Mensaje legible localizado (`data-label-error`, `data-label-timeout`) o detalle del worker (p. ej. wasm ausente); el worker se termina y se recrea en la siguiente ejecución |
+| Listo / vacío | — | Placeholder en consola; punto neutro; botón Ejecutar activo |
+| Ejecutando | `.is-running` | Punto y estado ámbar (`--color-warn`), consola `--color-warn-soft`, botón deshabilitado con `aria-busy`; salida muestra `data-label-loading` |
+| Éxito | `.is-ok` | Punto/estado verde (`--color-success`), consola `--color-success-soft` con salida del motor |
+| Error de código/carga/timeout | `.is-error` | Punto/estado rojo (`--color-danger`), consola `--color-danger-soft`; mensaje localizado (`timeout`/`error`) o detalle del worker (wasm ausente, imports…) |
 
-El worker (`playground-worker.js`) carga `/assets/playground.wasm` con cero imports,
-ejecuta con `blood_alloc`/`blood_free`/`blood_run` y responde por el protocolo de
-`docs/CONTRACTS.md` §5. El timeout de 5 s se aplica en `app.js`.
+El timeout de 5 s (`RUN_TIMEOUT_MS`) y la terminación/recreación del worker viven en `app.js`;
+el worker (`playground-worker.js`) carga `/assets/playground.wasm` con cero imports y usa el
+ABI `blood_run(src_ptr, src_len, out_ptr, out_cap)`.
 
-### 3.8 TOC (`.toc`, `.toc__list`, `.toc__link`)
+### 5.6 404 y utilidades
 
-- `aside.toc`: tarjeta sticky con scroll propio, visible en escritorio (`>1024px`);
-  oculta en `<=1024px`.
-- `.toc__title`: etiqueta monoespaciada. `ol.toc__list[data-toc]` se rellena desde
-  `h2[id]`/`h3[id]` dentro de `[data-prose]`; si no hay headings, el `aside.toc` se oculta
-  con `hidden` sin errores.
-- `.toc__link`: borde izquierdo `--border-width-strong`; nivel 3 se indenta y reduce a
-  `--text-xs` (`[data-level="3"]`); enlace activo `[aria-current]` con borde acento y texto
-  principal.
+- `.notfound` (también `.notfound-page` como alias): `main` centrado en `--page-max`;
+  `.notfound__inner` en columna con kicker, `.notfound__title.display`
+  (`--text-display-md`), `.notfound__text` muted y botón de vuelta a inicio; conserva
+  topbar/footer. `.notfound__code` display rojo gigante disponible si se muestra el código
+  404.
+- `.sr-only`, `[hidden]`, `.is-hidden`: utilidades de accesibilidad/ocultación.
+- `.marker`: resaltado rojo inline con `box-decoration-break: clone`.
+- `.display`, `.kicker`, `.btn` (`--blood`, `--ghost`), `.kbd`: primitivas tipográficas y de
+  acción reutilizadas en todas las páginas.
 
-### 3.9 Pager, footer, 404 y utilidades
-
-- `.lesson__pager` / `.pager`: enlaces anterior/siguiente como tarjetas con
-  `.pager__dir` mono y `.pager__title`; `.pager--next` alineado a la derecha; en `<=768px`
-  se apilan.
-- `.site-footer`: borde superior, fondo `--color-bg-elevated`; `.site-footer__inner` con
-  `.site-footer__links` a los 4 enlaces externos permitidos (con
-  `rel="noopener noreferrer"` y `target="_blank"` desde el backend).
-- 404 (`.notfound` / `html[data-page="notfound"] .content`): columna con
-  `.notfound__code` mono acento, `h1` y mensaje; conserva header/sidebar/footer.
-- `.skip-link`: enlace "Saltar al contenido" oculto hasta recibir foco, con
-  `--z-skip`.
-- `.is-hidden` y `[hidden]`: ocultación forzada (`display: none !important`).
-- `.sr-only`: texto solo para lectores de pantalla.
-- `.nav-backdrop`: capa fija con overlay y blur; inerte hasta `body.nav-open`.
-- `overflow-wrap: break-word` en prosa y `overflow-wrap: anywhere` en código inline/salida
-  para evitar desbordes a 360px.
-
-## 4. Estados vacío, carga, error y éxito
+## 6. Estados vacío, carga, error y éxito
 
 | Contexto | Vacío | Carga | Error | Éxito |
 |----------|-------|-------|-------|-------|
-| TOC | Sin `h2/h3` con id → `aside` `hidden`, lista vacía | — | — | Enlaces con activo `aria-current` |
-| Progreso | Sin lecciones completadas → `0 / 16` | — | Storage no disponible/JSON roto se ignora | Lecciones `.is-done` y botón `aria-pressed="true"` |
-| Copiar | — | — | Clipboard falla → selección para copia manual | Botón `.is-copied` + texto `data-label-copied` ~1.5 s |
-| Playground | Placeholder mono | `.is-running` + botón deshabilitado | `.is-error` + mensaje localizado/worker | `.is-ok` + salida del motor |
-| Navegación | — | — | Ruta desconocida → página 404 localizada con enlace a inicio | Lección activa `aria-current="page"` |
+| Landing/mapa | Sin progreso → sin `.is-done` | — | 404 localizada | Filas completadas `.is-done` |
+| Stage | Un solo paso → Anterior deshabilitado, Completar visible | Entrada de paso suave | Ruta inválida → 404 | Al completar se guarda `sections[slug]` y `steps[slug]` |
+| Copiar código/lab | — | — | Clipboard falla → selección/fallback | Botón `.is-copied` + `data-label-copied` ~1.5 s |
+| Lab | Placeholder mono | `.is-running` + estado ejecutando + botón deshabilitado | `.is-error` + mensaje de motor/worker/timeout | `.is-ok` + salida del motor y estado OK |
+| Reveal | Sin JS/`reduce` → visible directo | Transición opacity/translate | — | `.is-visible` |
 
-## 5. Accesibilidad
+## 7. Movimiento, medios y reduced-motion
 
-- **Contraste AA**: texto principal y muted sobre fondos/superficies >= 4.5:1; textos de
-  acento usan `--color-accent-text` (más claro que `--color-accent`) sobre fondo oscuro;
-  botones primarios usan blanco sobre `--color-accent` / hover más oscuro. `--color-text-faint`
-  se limita a metadatos y etiquetas sobre superficies oscuras con contraste suficiente.
+- `[data-reveal]` arranca oculto solo cuando JS añade la clase `js` a `<html>`; al entrar en
+  viewport con `IntersectionObserver` recibe `.is-visible`. Sin `IntersectionObserver` o con
+  `prefers-reduced-motion: reduce` se muestran todos visibles de inmediato.
+- Videos `hero-loop.mp4`/`memory-loop.mp4`/`effects-loop.mp4`/`wasm-loop.mp4`: `autoplay muted
+  loop playsinline preload="metadata"` con poster local. Con `prefers-reduced-motion: reduce`
+  o cambio de preferencia, `app.js` retira `autoplay` y pausa el video (`data-motion="reduced"`).
+- Pasos: transición `step-in` (`opacity` + `--reveal-shift`) con `--dur-slow`; el scroll entre
+  pasos usa `smooth` salvo movimiento reducido.
+- Con `prefers-reduced-motion: reduce` todas las duraciones pasan a
+  `--reduced-motion-duration` (`0.01ms`), `scroll-behavior: auto` y se anulan animaciones.
+
+## 8. Accesibilidad
+
+- **Contraste AA**: bone/muted/faint sobre `--color-ink`/`--color-panel` cumplen >= 4.5:1;
+  los textos pequeños de acento (`.brand__accent`, `.manifesto__num`, `.level-card__num`,
+  `.site-footer__accent`, marcadores de lista, navegación activa) usan `--color-blood-bright`
+  (`#ff4d66`, >= 5.3:1 sobre todas las superficies oscuras) en lugar de `--color-blood`;
+  `--color-blood` (`#dc1f3a`, >= 3.5:1) se reserva para fondos de botón/marcador y displays
+  grandes (>= 3:1 en texto grande). Botones primarios usan blanco sobre `--color-blood` /
+  `--color-blood-hover` (>= 4.5:1).
 - **Foco visible**: `:focus-visible` global con outline `--outline-width` (`2px`) sólido
-  `--color-focus` y `--outline-offset` (`2px`); además del outline no se eliminan estilos de
-  foco en controles.
-- **Teclado**: skip-link al contenido principal; menú móvil operable con botón
-  (`aria-expanded`, `aria-controls`), cierre con `Escape`, click en backdrop o enlace,
-  foco al primer enlace y retorno al botón; TOC con enlaces ancla; playground con botones y
-  atajo `Ctrl/Cmd+Enter`; copiar con botón `type="button"`.
-- **Semántica y ARIA**: `aria-current="page"` en nav activa, `aria-current="location"` en
-  TOC activo, `aria-live="polite"` en botón copiar y salida del playground,
-  `aria-pressed` en botón completar, `role`/`aria-label` en SVG.
-- **Movimiento reducido**: `prefers-reduced-motion: reduce` desactiva scroll suave,
-  transiciones y animaciones; los estados nunca dependen solo de animación.
-- **Responsive sin desbordes**: probado para 360px, 768px, 1280px y 1440px; sidebar
-  off-canvas en `<=1024px`; código y tablas con scroll horizontal contenido.
-- **Sin recursos externos**: sin fuentes remotas, sin iconos externos, sin `@import`, sin
-  estilos/scripts inline; SVG locales.
+  `--color-focus` y `--outline-offset` (`2px`).
+- **Teclado**: skip-link al main; topbar móvil con `aria-expanded` y cierre con `Escape` +
+  foco devuelto; pasos con botones, `aria-current="step"`, flechas ←/→ (ignoradas en inputs,
+  textareas, selects y contenteditable); lab con `Ctrl/Cmd+Enter`; botones copiar/enviar con
+  feedback visible y `aria-live` en consola.
+- **ARIA y semántica**: `aria-current="page"` en navegación principal, `aria-current="step"`
+  en paso activo, `aria-pressed` en presets/botones de estado, `aria-label` en iconos/acciones,
+  `aria-busy` en Ejecutar, `aria-hidden` en overlay de highlight y decoraciones.
+- **Sin dependencias externas**: fuentes OFL locales, iconos/SVG propios, medios locales;
+  `@font-face` solo desde `/assets/fonts/`.
 
-## 6. Referencias y capturas
+## 9. Referencias y capturas
 
-- Enlaces externos permitidos (solo en footer/backend):
-  - `https://blood-lang.org/`
-  - `https://github.com/anomalyco/blood`
-  - `https://keiberup.dev/`
-  - `https://github.com/metalpoch/bloody-manual`
-- Referencia visual de diseño (no enlazada desde el sitio): `https://blood-rite.org/` y
-  `https://blood-lang.org/`.
-- Capturas reales de QA en `docs/screenshots/` (ver `docs/QA.md`). Nombres descriptivos;
-  nunca rutas temporales en documentación.
+- Enlaces externos permitidos (solo footer/backend): `https://blood-lang.org/`,
+  `https://github.com/anomalyco/blood`, `https://keiberup.dev/` y
+  `https://github.com/metalpoch/bloody-manual`.
+- Referencias visuales de diseño (no enlazadas desde el sitio): `https://blood-lang.org/` y
+  `https://blood-rite.org/` (identidad Blood: negro/rojo, tipografía editorial y composición
+  por bandas).
+- Capturas reales de QA en `docs/screenshots/` (ver `docs/QA.md`). Nombres descriptivos; nunca
+  rutas locales o temporales en documentación.
 
-## 7. Checklist de diseño para PRs
+## 10. Checklist de diseño para PRs
 
-- [ ] Usa tokens de este documento (sin colores/tamaños hardcodeados fuera de `:root`).
-- [ ] Regiones delimitadas y con jerarquía clara (header, sidebar, contenido, TOC, footer).
-- [ ] Estados vacío, carga, error y éxito definidos y verificados.
-- [ ] Foco visible, teclado y contraste AA comprobados.
-- [ ] `prefers-reduced-motion` respetado.
-- [ ] Sin `style=""`, scripts inline, `@import`, fuentes remotas, `eval` ni recursos
-  externos no permitidos.
-- [ ] Probado en 360px, 768px, 1280px y 1440px (Chromium y Firefox).
+- [ ] Usa los tokens de este documento; sin colores/tamaños mágicos fuera de `:root`.
+- [ ] Estética Blood: negro/rojo/bone, Anton display + IBM Plex Mono, bordes 1px, halftone o
+      dot-grid sutiles, sin tarjetas genéricas ni look dashboard.
+- [ ] Regiones y jerarquía claras en landing, mapa, stage, lab y 404.
+- [ ] Estados vacío/carga/error/éxito definidos y verificados.
+- [ ] Foco visible, teclado (←/→, Ctrl/Cmd+Enter, Escape), contraste AA y
+      `prefers-reduced-motion` comprobados.
+- [ ] Sin `style=""`, scripts inline, `@import`, fuentes remotas, `eval`, `innerHTML` con
+      código ni recursos externos no permitidos.
+- [ ] Las lecciones no crean textarea ni ejecución inline; el lab usa worker aislado y errores
+      claros si falta wasm.
+- [ ] Probado en 390px, 768px, 1280px y 1440px (Chromium y Firefox) y con capturas de trabajo
+      revisadas visualmente.
 - [ ] Captura actualizada en `docs/screenshots/` si afecta a README/QA.
