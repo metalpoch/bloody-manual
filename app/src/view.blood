@@ -164,12 +164,20 @@ priv fn render_shell(lang: Lang, meta: PageMeta, main_html: str) -> str {
     out.push("\">\n")
     out.push("      <a class=\"topbar__link\" href=\"/")
     out.push(code)
-    out.push("/ruta\">")
+    out.push("/ruta\"")
+    if meta.page == "map" {
+        out.push(" aria-current=\"page\"")
+    }
+    out.push(">")
     push_escaped(mut out, s.nav_route)
     out.push("</a>\n")
     out.push("      <a class=\"topbar__link\" href=\"/")
     out.push(code)
-    out.push("/lab\">")
+    out.push("/lab\"")
+    if meta.page == "lab" {
+        out.push(" aria-current=\"page\"")
+    }
+    out.push(">")
     push_escaped(mut out, s.nav_lab)
     out.push("</a>\n")
     out.push("      <span class=\"lang-switch\">\n")
@@ -447,7 +455,7 @@ pub fn render_lab(lang: Lang) -> str {
     push_escaped(mut main, s.label_lab_status_ready)
     main.push("</span></div>\n    <p class=\"lab__note\" data-lab-note>")
     push_escaped(mut main, s.label_lab_note)
-    main.push("</p>\n    <a class=\"lab__back\" href=\"/")
+    main.push("</p>\n    <figure class=\"lab__poster\" aria-hidden=\"true\"><img src=\"/assets/media/lab-poster.jpg\" alt=\"\" loading=\"lazy\"></figure>\n    <a class=\"lab__back\" href=\"/")
     main.push(code)
     main.push("/ruta\">")
     push_escaped(mut main, s.lab_back)
