@@ -8,7 +8,7 @@
 
 ## Cambios
 
-- 
+-
 
 ## Cómo se probó
 

@@ -130,10 +130,10 @@ llevan CSP, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
   - **Motor**: pruebas nativas en `engine/src/engine_tests.blood` (lexer/parser/eval,
     errores, recursión, límites de pasos/profundidad/salida, ABI `blood_run` con truncado) y
     smoke/verificación del wasm en Node (cero imports, ejecución y estados).
-  - **Backend**: pruebas unitarias de parser/contenido/i18n/render/CLI (27) y pruebas de
-    integración HTTP (`app/src/site_tests.blood`, 8) con `http.TestReq`/`MemFs`: rutas,
-    200/302/404/405/500, cabeceras de seguridad, selector de idioma, assets seguros, MIME y
-    path traversal.
+  - **Backend**: 19 pruebas unitarias de parser/contenido/i18n/render/CLI y 8 pruebas de
+    integración HTTP (`app/src/site_tests.blood`) con `http.TestReq`/`MemFs` (27 en total en
+    `app/`): rutas, 200/302/404/405/500, cabeceras de seguridad, selector de idioma, assets
+    seguros, MIME y path traversal.
   - **Frontend**: pruebas `node:test` de lógica pura (progreso, TOC, labels, persistencia),
     protocolo del worker y ABI/decodificación (11); QA real en Chromium/Firefox para
     navegación, idioma, responsive, teclado, progreso, copiar y playground (ver `docs/QA.md`).

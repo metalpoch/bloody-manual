@@ -8,8 +8,8 @@ navegador dentro de un WebAssembly aislado (Web Worker, cero imports).
 
 ## Estado actual
 
-- Versión: **v1.0.0** (preparada en `dev`, pendiente de merge final a `main` y tag; ver
-  `docs/PLAN.md` y `docs/release-notes-v1.0.0.md`).
+- Versión: **v1.0.0** (preparada en la rama `docs/release-v1`, pendiente de merge a `dev`,
+  merge final a `main` y tag; ver `docs/PLAN.md` y `docs/release-notes-v1.0.0.md`).
 - Flujo de trabajo: **ODD (Organic Driven Development)** — ver `docs/ORCHESTRATION.md`.
 - Configuración del proyecto: `odd.config.json` (stack, alcance, comandos, hitos, agentes, QA).
 - Contratos de integración: `docs/CONTRACTS.md` y `docs/CONTENT.md`.
@@ -82,7 +82,8 @@ Capturas reales de QA en `docs/screenshots/` (ver `docs/QA.md`):
 - `docs/screenshots/home-es.png` — página de inicio en español.
 - `docs/screenshots/playground-success.png` — playground con ejecución correcta.
 
-Las capturas las genera y versiona el PR de QA (`docs/qa-evidence`).
+Las capturas las genera y versiona el workstream de QA (`docs/qa-evidence`, en curso; aún
+sin PR abierto).
 
 ## Documentación
 

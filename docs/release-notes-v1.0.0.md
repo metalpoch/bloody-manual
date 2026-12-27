@@ -1,8 +1,8 @@
 # Notas de release — bloody-manual v1.0.0
 
 **Fecha:** 2026-12-27
-**Estado:** preparada en `dev` (pendiente de merge final a `main`, tag anotado `v1.0.0` y
-publicación de la release en GitHub).
+**Estado:** preparada en la rama `docs/release-v1` (pendiente de merge a `dev`, merge final a
+`main`, tag anotado `v1.0.0` y publicación de la release en GitHub).
 
 ## Resumen
 
@@ -90,7 +90,8 @@ El binario informa `bloody-manual 1.0.0` con `--version`.
 - **Build del playground**: requiere generar `web/assets/playground.wasm` con
   `./scripts/build.sh` (no se versiona).
 - **QA visual**: capturas reales en `docs/screenshots/` (p. ej. `home-es.png` y
-  `playground-success.png`) y resultados en `docs/QA.md`, aportados por el PR de QA.
+  `playground-success.png`) y resultados en `docs/QA.md`, a cargo del workstream de QA (en
+  curso, aún sin PR abierto).
 - **CI**: el workflow no se ha ejecutado en GitHub Actions desde el entorno local; su primera
   ejecución real queda pendiente tras el merge a `dev`.
 

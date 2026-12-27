@@ -10,7 +10,7 @@ Los hitos viven también en `odd.config.json` → `milestones`; mantén ambos si
 | `v0.1.0` | Fundaciones | Scaffold web en Blood + HTML5 que compila y se sirve; comandos reales y `validate all` en verde; estructura de navegación, tokens visuales de Blood y páginas base (instalación y sintaxis) | completado / consolidado en `v1.0.0` |
 | `v0.2.0` | Contenido por niveles | 16 lecciones ES/EN (instalación, sintaxis, primeros pasos, librería estándar, ownership, ejercicios), ejercicios con resultados esperados, selector de idioma ES/EN | completado / consolidado en `v1.0.0` |
 | `v0.3.0` | Aplicaciones reales y ejecución segura | Tutoriales de CLI, servidor web, app de escritorio y ASM/FFI/WASM; playground Blood en WebAssembly aislado y seguro en el navegador | completado / consolidado en `v1.0.0` |
-| `v1.0.0` | Pulido y release | QA real y visual con capturas en `docs/screenshots/`, documentación sincronizada, release estable publicada y etiquetada | preparado (pendiente de PR de QA, merge final y tag) |
+| `v1.0.0` | Pulido y release | QA real y visual con capturas en `docs/screenshots/`, documentación sincronizada, release estable publicada y etiquetada | preparado (pendiente de QA en curso, merge final y tag) |
 
 > Marca cada hito como `planificado`, `en curso`, `preparado` (pendiente de tag) o `publicado`.
 > Los hitos `v0.1.0`–`v0.3.0` se integraron de forma continua en `dev` y se consolidan en la
@@ -25,8 +25,9 @@ Los hitos viven también en `odd.config.json` → `milestones`; mantén ambos si
   `v1.0.0`.
 - **`v1.0.0`** — preparado en la rama `docs/release-v1`: versión `1.0.0` en manifiestos/CLI,
   README y arquitectura sincronizados, notas de release y checklist listos, CI y plantilla de
-  PR añadidos. Pendiente: PR de QA (`docs/QA.md` + capturas), merge de ambos PRs a `dev`,
-  `validate all` final, merge `dev` → `main`, tag anotado `v1.0.0` y GitHub Release.
+  PR añadidos. Pendiente: finalizar QA real/visual en curso (`docs/QA.md` + capturas, aún sin
+  PR abierto), fusionar este PR en `dev`, `validate all` final, merge `dev` → `main`, tag
+  anotado `v1.0.0` y GitHub Release.
 
 ## Flujo de ramas
 
@@ -55,7 +56,7 @@ Los hitos viven también en `odd.config.json` → `milestones`; mantén ambos si
 | `mb-4` | Contenido en español (16 lecciones) | `feat/content-es` | `content/es/**` | fusionado en `dev` (PR #5) |
 | `mb-5` | Contenido en inglés (16 lecciones) | `feat/content-en` | `content/en/**` | fusionado en `dev` (PR #6) |
 | `mb-review` | Revisión independiente de PRs | — | solo lectura | PRs #1–#8 revisados y fusionados |
-| `mb-qa` | QA real y visual / capturas | `docs/qa-evidence` | `docs/QA.md`, `docs/screenshots/**` | en curso (PR pendiente de merge) |
+| `mb-qa` | QA real y visual / capturas | `docs/qa-evidence` | `docs/QA.md`, `docs/screenshots/**` | en curso (sin PR abierto aún) |
 | `mb-docs` | Sincronización de docs y release | `docs/release-v1` | `README.md`, `docs/**`, `odd/**`, `.github/**`, versión | en curso (este PR, pendiente de merge) |
 
 ## Próximos pasos / backlog
@@ -67,8 +68,10 @@ Los hitos viven también en `odd.config.json` → `milestones`; mantén ambos si
 - [x] Configurar CI en `.github/workflows/ci.yml` con Blood 0.0.24 + Clang + Node.
 - [x] Añadir plantilla de PR y sincronizar documentación/versión `1.0.0`.
 - [ ] Completar QA real/visual en Chromium y Firefox con capturas en `docs/screenshots/`
-      (PR `docs/qa-evidence` en curso; si Firefox no está disponible, documentar la limitación).
-- [ ] Fusionar PRs de QA y docs/release en `dev` y revalidar `./scripts/odd.sh validate all`.
+      (rama `docs/qa-evidence` en curso, aún sin PR abierto; si Firefox no está disponible,
+      documentar la limitación).
+- [ ] Fusionar el PR de docs/release en `dev`; cuando QA abra y fusione su PR, revalidar
+      `./scripts/odd.sh validate all` en `dev`.
 - [ ] Publicar `v1.0.0`: PR/merge `dev` → `main`, tag anotado `v1.0.0` y GitHub Release con
       `docs/release-notes-v1.0.0.md` y capturas.
 - [ ] Verificar la primera ejecución real del workflow de CI en GitHub tras el merge a `dev`
