@@ -8,8 +8,12 @@ navegador dentro de un WebAssembly aislado (Web Worker, cero imports).
 
 ## Estado actual
 
-- Versión: **v1.0.0** (preparada en la rama `docs/release-v1`, pendiente de merge a `dev`,
-  merge final a `main` y tag; ver `docs/PLAN.md` y `docs/release-notes-v1.0.0.md`).
+- Versión: **v1.0.0** en `dev`, preparada para merge final a `main` y tag `v1.0.0`. QA real
+  y visual completada en Chromium 161 con veredicto **APTO CON RESERVAS** (reserva: Firefox no
+  disponible en el entorno); ver `docs/QA.md`, `docs/PLAN.md` y
+  `docs/release-notes-v1.0.0.md`.
+- Calidad: `./scripts/odd.sh validate all` en verde (48 pruebas Blood + 12 JS) y CI de GitHub
+  Actions en verde (run `52063388299`).
 - Flujo de trabajo: **ODD (Organic Driven Development)** — ver `docs/ORCHESTRATION.md`.
 - Configuración del proyecto: `odd.config.json` (stack, alcance, comandos, hitos, agentes, QA).
 - Contratos de integración: `docs/CONTRACTS.md` y `docs/CONTENT.md`.
@@ -77,13 +81,21 @@ bloody-manual/
 
 ## Capturas
 
-Capturas reales de QA en `docs/screenshots/` (ver `docs/QA.md`):
+Capturas reales de QA en Chromium 161 sobre el servidor real: **14 PNG** en
+`docs/screenshots/` (ver `docs/QA.md`).
 
-- `docs/screenshots/home-es.png` — página de inicio en español.
-- `docs/screenshots/playground-success.png` — playground con ejecución correcta.
+![Home en español](docs/screenshots/home-es.png)
 
-Las capturas las genera y versiona el workstream de QA (`docs/qa-evidence`, en curso; aún
-sin PR abierto).
+*Home ES (`docs/screenshots/home-es.png`).*
+
+![Playground con ejecución correcta](docs/screenshots/playground-success.png)
+
+*Playground en `/es/syntax` con ejecución correcta (`docs/screenshots/playground-success.png`).*
+
+Otras capturas: `home-en.png`, `lesson-syntax-es.png`, `playground-error.png`,
+`playground-multiblock.png`, `notfound-es.png`, `tablet-home.png`, `tablet-lesson.png`,
+`mobile-home.png`, `mobile-home-en.png`, `mobile-lesson.png`, `mobile-nav-open.png` y
+`mobile-playground.png`.
 
 ## Documentación
 
