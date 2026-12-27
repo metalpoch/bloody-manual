@@ -126,7 +126,7 @@ priv fn assert_topbar_footer(body: str, lang_code: str) {
     assert body.contains("href=\"https://github.com/anomalyco/blood\" rel=\"noopener noreferrer\" target=\"_blank\"")
     assert body.contains("href=\"https://keiberup.dev/\" rel=\"noopener noreferrer\" target=\"_blank\"")
     assert body.contains("href=\"https://github.com/metalpoch/bloody-manual\" rel=\"noopener noreferrer\" target=\"_blank\"")
-    assert body.contains("v2.0.0 · MIT")
+    assert body.contains("v2.1.0 · MIT")
     assert count_occ(body, "rel=\"noopener noreferrer\"") == 4u64
 }
 

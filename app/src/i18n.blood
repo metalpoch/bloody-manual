@@ -32,7 +32,7 @@ priv fn parse_lang(value: str) -> Option<Lang> {
 }
 
 pub const DEFAULT_PORT: u16 = 8080u16
-pub const APP_VERSION: str = "2.0.0"
+pub const APP_VERSION: str = "2.1.0"
 
 /// All localized UI strings for one language.
 pub struct UiStrings {

@@ -822,7 +822,7 @@ test "render_home follows the v2 landing contract" {
     assert html.contains("/assets/media/level-0.jpg")
     assert html.contains("class=\"closing-band\" data-reveal")
     assert html.contains("class=\"btn btn--ghost\" href=\"/es/go\">Comparar con Go</a>")
-    assert html.contains("v2.0.0 · MIT")
+    assert html.contains("v2.1.0 · MIT")
     assert html.contains("data-label-open_lab=\"Abrir en laboratorio\"")
     assert html.contains("data-label-lab_status_ready=\"Listo\"")
     assert html.contains("data-label-notfound_title=\"Página no encontrada\"")
