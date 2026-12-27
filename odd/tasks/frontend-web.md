@@ -103,9 +103,12 @@ Lee antes de empezar:
    - `self.onmessage` atiende `{id, type:"run", source}`; carga el wasm una vez por worker con
      `fetch('/assets/playground.wasm')` + `WebAssembly.instantiate(bytes, {})` (cero imports;
      rechaza si `WebAssembly.Module.imports` no está vacío); llama `__wasm_call_ctors` si
-     existe; usa `blood_alloc`/`blood_free` para fuente (UTF-8) y relee `memory.buffer`
-     después de llamar `blood_run(ptr, len)`; lee `blood_result_len()` bytes desde
-     `blood_result_ptr()` con `TextDecoder`; responde `{id,type:"result",ok:rc===0,output}`.
+     existe; usa `blood_alloc`/`blood_free` para copiar la fuente UTF-8 y reservar `out`
+     (65540 bytes); llama `blood_run(src_ptr, src_len, out_ptr, out_cap)` y relee
+     `memory.buffer`; lee los 4 primeros bytes de `out` como u32 little-endian (longitud `N`
+     acotada a `out_cap - 4`) y decodifica los `N` bytes siguientes con `TextDecoder`; libera
+     ambos buffers y responde `{id,type:"result",ok:rc===0,output}` (sin
+     `blood_result_ptr`/`blood_result_len`).
    - Errores de carga/instanciación/ejecución → `{id,type:"error",message}`. Si el wasm falta
      (`fetch` 404), mensaje claro. Limpia la memoria de la fuente (`blood_free`).
    - Sin `importScripts`, sin red externa, sin acceso a DOM/IndexedDB.

@@ -8,16 +8,34 @@ navegador dentro de un WebAssembly aislado (Web Worker, cero imports).
 
 ## Estado actual
 
-- Versión: **v0.0.1** (ver `docs/PLAN.md` y releases).
+- Versión: **v1.0.0** (preparada en la rama `docs/release-v1`, pendiente de merge a `dev`,
+  merge final a `main` y tag; ver `docs/PLAN.md` y `docs/release-notes-v1.0.0.md`).
 - Flujo de trabajo: **ODD (Organic Driven Development)** — ver `docs/ORCHESTRATION.md`.
 - Configuración del proyecto: `odd.config.json` (stack, alcance, comandos, hitos, agentes, QA).
 - Contratos de integración: `docs/CONTRACTS.md` y `docs/CONTENT.md`.
+
+## Funcionalidades
+
+- **16 lecciones en español e inglés** organizadas en 4 niveles:
+  Fundamentos, Esenciales, Sistemas y Aplicaciones.
+- **Selector de idioma** ES/EN que conserva la lección actual.
+- **Progreso local** en `localStorage` (barra, contador `N / 16` y lecciones completadas).
+- **Navegación** por sidebar, lección anterior/siguiente y tabla de contenidos (TOC).
+- **Copiar código** con botón por bloque y feedback accesible.
+- **Playground aislado**: ejecuta ejemplos `bloodrun` en un Web Worker con un motor Blood
+  compilado a WebAssembly, sin imports de host, con límites de pasos, salida y timeout.
+- **Servidor SSR en Blood** (`pkg/http` + `pkg/md`) con rutas ES/EN, `/healthz`, assets
+  estáticos seguros y cabeceras de seguridad (CSP estricta incluida).
+- **Identidad visual Blood** propia (tema oscuro, acento rojo, SVG locales, accesible y
+  responsive; ver `docs/DESIGN.md`).
 
 ## Requisitos
 
 - [Blood](https://blood-lang.org/) `0.0.24` (ver `odd.config.json` → `stack.toolchain`)
 - Clang 16+ (build nativo y WebAssembly con `wasm-ld`)
-- Python 3 (scripts ODD) y Node 20+ opcional (pruebas JS del frontend)
+- Python 3 (`scripts/odd.sh`)
+- Node 20+ (pruebas JS del frontend incluidas en `./scripts/odd.sh validate all`)
+- Navegador moderno con WebAssembly y Web Workers para el playground
 
 ## Inicio rápido
 
@@ -34,22 +52,38 @@ blood toolchain install 0.0.24
 # 4. Arrancar en http://127.0.0.1:8080/ (redirige a /es/)
 ./scripts/run.sh
 # o: PORT=9000 ./scripts/run.sh
+# o: ./target/bloody-manual --port 9000
 ```
+
+El servidor lee `content/` y `web/` desde la raíz del repo; se pueden cambiar con
+`BLOODY_MANUAL_CONTENT_DIR` y `BLOODY_MANUAL_WEB_DIR`. `--help` y `--version` muestran la ayuda
+y la versión del binario.
 
 ## Estructura
 
 ```text
 bloody-manual/
 ├── workspace.blood       # workspace Blood: app + engine (toolchain 0.0.24)
-├── app/                  # servidor HTTP Blood (pkg/http + pkg/md) y tests
-├── engine/               # intérprete didáctico Blood → WebAssembly y tests
-├── web/                  # assets estáticos (CSS, JS, worker, logos)
+├── app/                  # servidor HTTP Blood (pkg/http + pkg/md), i18n, vistas y tests
+├── engine/               # intérprete didáctico Blood → WebAssembly, tests y check-wasm.mjs
+├── web/                  # assets estáticos (CSS, JS, worker, logos) y tests JS
 ├── content/{es,en}/      # 16 lecciones por idioma en formato .lesson
-├── docs/                 # alcance, plan, arquitectura, contratos, diseño, QA
+├── docs/                 # alcance, plan, arquitectura, contratos, diseño, QA y release notes
 ├── odd/                  # prompts, tareas, checklists
 ├── scripts/              # odd.sh, build.sh, run.sh, test.sh
+├── .github/              # workflow de CI y plantilla de PR
 └── odd.config.json       # configuración ODD (fuente de verdad)
 ```
+
+## Capturas
+
+Capturas reales de QA en `docs/screenshots/` (ver `docs/QA.md`):
+
+- `docs/screenshots/home-es.png` — página de inicio en español.
+- `docs/screenshots/playground-success.png` — playground con ejecución correcta.
+
+Las capturas las genera y versiona el workstream de QA (`docs/qa-evidence`, en curso; aún
+sin PR abierto).
 
 ## Documentación
 
@@ -60,6 +94,8 @@ bloody-manual/
 - [Contenido](docs/CONTENT.md) — formato `.lesson`, lecciones y subconjunto `bloodrun`.
 - [Diseño](docs/DESIGN.md) — sistema visual, tokens y principios.
 - [QA](docs/QA.md) — matriz de validación, checklist y resultados.
+- [Notas de release v1.0.0](docs/release-notes-v1.0.0.md) — características, instalación y
+  limitaciones conocidas.
 - [Orquestación ODD](docs/ORCHESTRATION.md) — cómo trabajan agentes y humano.
 - [Contribuir](CONTRIBUTING.md) — ramas, commits, PRs y revisión.
 
