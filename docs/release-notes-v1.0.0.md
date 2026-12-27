@@ -1,8 +1,10 @@
 # Notas de release — bloody-manual v1.0.0
 
 **Fecha:** 2026-12-27
-**Estado:** preparada en `dev` con QA **APTO CON RESERVAS**; pendiente de merge final a `main`,
-tag anotado `v1.0.0` y publicación de la release en GitHub.
+**Estado:** publicada (tag `v1.0.0`; merge `dev` → `main` PR #15, commit `1f66305`; GitHub
+Release: https://github.com/metalpoch/bloody-manual/releases/tag/v1.0.0). QA **APTO CON
+RESERVAS** (14 capturas, sin incidencias abiertas; reserva: Firefox no disponible en el
+entorno de QA).
 
 ## Resumen
 
@@ -107,8 +109,9 @@ El binario informa `bloody-manual 1.0.0` con `--version`.
   guarda solo en `localStorage` del navegador, sin cuentas ni backend de usuarios.
 - **Build del playground**: requiere generar `web/assets/playground.wasm` con
   `./scripts/build.sh` (no se versiona).
-- **Publicación pendiente**: `v1.0.0` está preparada en `dev`; el merge final a `main`, el tag
-  anotado `v1.0.0` y la GitHub Release los realiza el orquestador.
+- **Publicación**: `v1.0.0` publicada desde `main` con tag anotado `v1.0.0` y GitHub Release
+  (https://github.com/metalpoch/bloody-manual/releases/tag/v1.0.0); merge `dev` → `main` en
+  PR #15, commit `1f66305`.
 
 ## Enlaces permitidos
 
