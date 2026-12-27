@@ -50,7 +50,7 @@ frontend **no** edita `app/**`; solo consume el HTML/atributos del contrato. El 
 - No hay API de ejecución en el servidor: el playground corre en el navegador (Web Worker +
   wasm). No se aceptan POST con código.
 - Cabeceras de seguridad en **todas** las respuestas (HTML, estáticos, healthz, errores):
-  - `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
+  - `Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
   - `X-Content-Type-Options: nosniff`
   - `Referrer-Policy: no-referrer`
   - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
