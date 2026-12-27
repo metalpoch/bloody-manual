@@ -108,9 +108,13 @@ Declarados en `web/assets/styles.css` `:root`. El color scheme es oscuro por def
 | `--syntax-type` | `#e3e1dd` | Tipos (`u64`, `i64`, `f64`, `bool`, `str`…) y nombres de tipo |
 | `--syntax-string` | `#cdb886` | Cadenas e interpolaciones |
 | `--syntax-number` | `#ff8fa0` | Literales numéricos |
-| `--syntax-comment` | `#7c7771` | Comentarios `//` (itálica) |
+| `--syntax-comment` | `var(--color-muted)` (`#a9a59f`) | Comentarios `//` (itálica) |
 | `--syntax-function` | `#f4f2ee` | Nombres de función declarados o invocados |
 | `--syntax-operator` | `#a9a59f` | Operadores |
+
+Contraste AA de `--syntax-comment` (`#a9a59f`): **7.88:1** sobre `--color-panel`
+(`#0e0e0e`), **8.08:1** sobre `--color-ink-2` (`#0a0a0a`) y **8.32:1** sobre `--color-ink`
+(`#050505`).
 
 ### 3.3 Tipografía
 

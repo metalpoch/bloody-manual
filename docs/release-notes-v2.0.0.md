@@ -1,9 +1,9 @@
 # Notas de release — bloody-manual v2.0.0
 
 **Fecha:** 2026-12-27
-**Estado:** preparada en `dev` para tag/release `v2.0.0`; pendiente de QA v2
-(`docs/QA.md`/`docs/screenshots/`) y de la publicación final (merge `dev` → `main`, tag anotado
-`v2.0.0` y GitHub Release) por el orquestador.
+**Estado:** preparada en `dev` para merge/tag/release `v2.0.0`, con QA **APTO CON RESERVAS**
+(Chromium 161; reserva: Firefox no disponible); pendiente del orquestador: fusionar el cierre
+documental, merge `dev` → `main`, tag anotado `v2.0.0` y GitHub Release.
 
 ## Resumen
 
@@ -42,9 +42,14 @@ como release histórica).
   0.0.24 → `debian:bookworm-slim` no-root con healthcheck) y `docker-compose.yml` con puerto
   `8080`, `restart: unless-stopped` y healthcheck en `/healthz`. Guía completa en
   `docs/DOCKER.md`.
-- **Calidad**: 56 pruebas Blood (35 `app/` + 21 `engine/`) y 20 pruebas JS (`node --test`),
-  76 en total; `./scripts/odd.sh validate all` en verde; build Docker verificado con medios,
-  healthcheck `healthy`, usuario no-root UID 10001 y curls a rutas/assets/medios.
+- **Calidad**: 56 pruebas Blood (35 `app/` = 24 unitarias + 11 de integración; 21 `engine/`)
+  y **21 pruebas JS** (`node --test`), **77 tests** en total; `./scripts/odd.sh validate all`
+  en verde; Docker verificado con medios (`bloody-manual:v2`, ~158 MB), healthcheck `healthy`,
+  usuario no-root UID 10001 y curls a rutas/assets/medios. CI en verde en los PRs v2.
+- **QA v2**: sonda HTTP/seguridad **1687/1687 OK**; Chromium 161 **233 OK / 0 FALLA**
+  (revalidación I1–I4 22/22, visual 103/103, etapas 36/36, lab 47/47, i18n 19/19, Docker
+  6/6); **13 capturas reales** en `docs/screenshots/`; incidencias I1–I4 resueltas; veredicto
+  **APTO CON RESERVAS**.
 
 ## Cómo ejecutar
 
@@ -95,8 +100,14 @@ troubleshooting.
 - **Assets/medios**: fuentes locales Anton/IBM Plex Mono y 13 medios Bloodshot versionados;
   films reproducibles en `motion/` y `scripts/render-media.sh`.
 - **Docker**: `Dockerfile`, `.dockerignore`, `docker-compose.yml` y `docs/DOCKER.md`.
-- **Pruebas**: de 48 Blood + 12 JS a **56 Blood + 20 JS** (pasos, directivas, rutas v2, lab,
-  tokens/contraste y resaltado, etc.).
+- **Pruebas**: de 48 Blood + 12 JS a **56 Blood + 21 JS = 77 tests** (pasos, directivas,
+  rutas v2, lab, tokens/contraste, resaltado, timeout y borrador por idioma).
+- **QA v2**: `docs/QA.md` con 1687/1687 comprobaciones HTTP/seguridad, 233 OK / 0 FALLA en
+  Chromium 161, 13 capturas en `docs/screenshots/` (`home-es.png`, `home-en.png`,
+  `home-full-es.png`, `home-mobile.png`, `ruta-es.png`, `leccion-syntax-paso1.png`,
+  `leccion-syntax-paso2.png`, `leccion-ownership-media.png`, `leccion-mobile.png`,
+  `lab-ejecutando.png`, `lab-error.png`, `lab-mobile.png`, `404-es.png`) e incidencias I1–I4
+  resueltas (PRs #27/#28/#29).
 
 ## Requisitos y limitaciones conocidas
 
@@ -114,13 +125,13 @@ troubleshooting.
   `ffmpeg`/`ffprobe` (`scripts/render-media.sh`).
 - **Build del wasm**: requiere generar `web/assets/playground.wasm` con `./scripts/build.sh`
   (no se versiona).
-- **QA v2 pendiente**: QA v2 (Chromium/Firefox e incidencias) y las capturas v2
-  (`docs/screenshots/`: `home-es.png`, `home-full-es.png`, `ruta-es.png`,
-  `leccion-syntax-paso1.png`, `leccion-ownership-media.png`, `lab-ejecutando.png`,
-  `home-mobile.png`, `404-es.png`) están en curso en `docs/QA.md`; la reserva histórica de
-  Firefox de v1.0.0 sigue abierta.
-- **Publicación pendiente**: merge final `dev` → `main`, tag anotado `v2.0.0` y GitHub Release
-  los realiza el orquestador tras QA y merge de docs.
+- **Veredicto QA APTO CON RESERVAS**: QA v2 se ejecutó en Chromium 161 real (1687/1687 HTTP,
+  233 OK / 0 FALLA, 13 capturas, I1–I4 resueltas). **Firefox no estaba disponible en el
+  entorno** y queda como reserva declarada (`F1 NO PROBADO`), pendiente de ejecutar cuando
+  haya binario.
+- **Publicación pendiente**: el cierre documental (`docs/release-v2-final`), merge
+  `dev` → `main`, tag anotado `v2.0.0` y GitHub Release los realiza el orquestador; `v1.0.0`
+  queda como release histórica superseded por `v2.0.0`.
 
 ## Enlaces permitidos
 
