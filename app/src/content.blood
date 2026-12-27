@@ -405,12 +405,304 @@ pub fn load_sidebar(content_dir: str, lang: Lang) -> Vec<Lesson> needs { std.sys
     out
 }
 
-/// Replace `{{lang}}` and render safe GitHub-flavored Markdown with heading IDs (no raw HTML).
-pub fn render_markdown(lang: Lang, body: str) -> str {
-    let replaced: str = body.replace("{{lang}}", lang.code())
+/// One step of a lesson: split by `##` headings, with its title and Markdown source.
+pub struct LessonStep {
+    pub index: u64,
+    pub title: str,
+    pub markdown: str,
+}
+
+/// Split `s` into lines without line terminators (handles LF and CRLF).
+pub fn split_lines(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let b: [u8] = s
+    let len: u64 = b.len
+    let pos: u64 = 0u64
+    while pos < len {
+        let end: u64 = std.bytes.find_byte(b, pos, len, '\n')
+        let raw: str = slice_copy(s, pos, end)
+        let line: str = if raw.len() > 0u64 && raw.byte(raw.len() - 1u64) == '\r' {
+            slice_copy(raw, 0u64, raw.len() - 1u64)
+        } else {
+            raw
+        }
+        out.push(line)
+        pos = if end >= len { len } else { end + 1u64 }
+    }
+    out
+}
+
+priv fn join_line_range(lines: Vec<str>, start: u64, end: u64) -> str {
+    let out: str = std.text.with_capacity(64u64)
+    for i in start..end {
+        if i > start {
+            out.push("\n")
+        }
+        out.push(lines[i])
+    }
+    out
+}
+
+priv fn join_lines(lines: Vec<str>) -> str {
+    join_line_range(lines, 0u64, lines.len())
+}
+
+priv fn is_fence_line(line: str) -> bool {
+    let t: str = line.trim_start()
+    t.starts_with("```")
+}
+
+priv fn h2_title(line: str) -> Option<str> {
+    let t: str = line.trim_start()
+    if t.starts_with("## ") {
+        .Some(t[3u64..t.len()].trim())
+    } else {
+        .None
+    }
+}
+
+/// Split a lesson Markdown body into steps by `##` headings. The preamble before the first
+/// heading is merged into step 0; a body without `##` is a single step titled `fallback_title`.
+/// Headings inside fenced code blocks are not treated as separators.
+pub fn split_steps(body: str, fallback_title: str) -> Vec<LessonStep> {
+    let lines: Vec<str> = split_lines(body)
+    let steps: Vec<LessonStep> = []
+    let current_lines: Vec<str> = []
+    let current_title: str = fallback_title.clone()
+    let started: bool = false
+    let in_fence: bool = false
+    for i in 0..lines.len() {
+        let line: str = lines[i].clone()
+        if !in_fence {
+            if h2_title(line) is .Some(title) {
+                if !started {
+                    started = true
+                    current_title = title
+                } else {
+                    let md: str = join_lines(current_lines)
+                    let idx: u64 = steps.len()
+                    steps.push(LessonStep { index: idx, title: current_title.clone(), markdown: md })
+                    current_lines.clear()
+                    current_title = title
+                }
+                continue
+            }
+        }
+        if is_fence_line(line) {
+            in_fence = !in_fence
+        }
+        current_lines.push(line)
+    }
+    if started {
+        let md: str = join_lines(current_lines)
+        let idx: u64 = steps.len()
+        steps.push(LessonStep { index: idx, title: current_title, markdown: md })
+    } else {
+        let md: str = join_lines(current_lines)
+        steps.push(LessonStep { index: 0u64, title: fallback_title.clone(), markdown: md })
+    }
+    steps
+}
+
+priv fn split_tokens(rest: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let b: [u8] = rest
+    let n: u64 = b.len
+    let i: u64 = 0u64
+    while i < n {
+        while i < n && (b[i] == ' ' || b[i] == '\t') {
+            i += 1u64
+        }
+        let start: u64 = i
+        while i < n && b[i] != ' ' && b[i] != '\t' {
+            i += 1u64
+        }
+        if i > start {
+            out.push(slice_copy(rest, start, i))
+        }
+    }
+    out
+}
+
+priv fn valid_asset_path(path: str) -> bool {
+    if !path.starts_with("/assets/") {
+        return false
+    }
+    if path.len() <= 8u64 {
+        return false
+    }
+    if path.byte(8u64) == '/' {
+        return false
+    }
+    if path.contains("..") || path.contains("//") || path.contains("\\") {
+        return false
+    }
+    for i in 0..path.len() {
+        let c: u8 = path.byte(i)
+        let ok: bool = c > 32u8 && c != 127u8 && c != '"' && c != '\'' && c != '<' && c != '>' && c != '?' && c != '#'
+        if !ok {
+            return false
+        }
+    }
+    true
+}
+
+priv fn directive_rest(line: str, head: str) -> Option<str> {
+    let t: str = line.trim()
+    if t.starts_with(head) {
+        let n: u64 = head.len()
+        if t.len() == n || t.byte(n) == ' ' || t.byte(n) == '\t' {
+            return .Some(t[n..t.len()].trim())
+        }
+    }
+    .None
+}
+
+priv fn is_closing_fence(line: str) -> bool {
+    let t: str = line.trim()
+    t == "```"
+}
+
+priv fn find_directive_close(lines: Vec<str>, start: u64) -> Option<u64> {
+    for j in start + 1u64..lines.len() {
+        if is_closing_fence(lines[j]) {
+            return .Some(j)
+        }
+    }
+    .None
+}
+
+priv fn md_fragment(source: str) -> str {
     let opts: md.Options = md.Options.gfm()
     opts.heading_ids = true
-    md.to_html_with(replaced, opts)
+    md.to_html_with(source, opts)
+}
+
+/// Replace `{{lang}}` and render safe GitHub-flavored Markdown with heading IDs (no raw HTML).
+priv fn render_markdown(lang: Lang, body: str) -> str {
+    md_fragment(body.replace("{{lang}}", lang.code()))
+}
+
+priv fn render_figure_video(src: str, poster: str, caption: str) -> str {
+    let out: str = std.text.with_capacity(256u64 + caption.len())
+    out.push("<figure class=\"media media--video\" data-reveal><video class=\"media__video\" autoplay muted loop playsinline preload=\"metadata\" poster=\"")
+    out.push(escape_html(poster))
+    out.push("\"><source src=\"")
+    out.push(escape_html(src))
+    out.push("\" type=\"video/mp4\"></video><figcaption class=\"media__caption\">")
+    out.push(escape_html(caption))
+    out.push("</figcaption></figure>\n")
+    out
+}
+
+priv fn render_figure_still(src: str, caption: str) -> str {
+    let esc_alt: str = escape_html(caption)
+    let out: str = std.text.with_capacity(192u64 + caption.len())
+    out.push("<figure class=\"media media--still\" data-reveal><img class=\"media__img\" src=\"")
+    out.push(escape_html(src))
+    out.push("\" alt=\"")
+    out.push(esc_alt)
+    out.push("\" loading=\"lazy\"><figcaption class=\"media__caption\">")
+    out.push(esc_alt)
+    out.push("</figcaption></figure>\n")
+    out
+}
+
+priv fn render_media_fallback(block: str) -> str {
+    let out: str = std.text.with_capacity(64u64 + block.len())
+    out.push("<pre class=\"media-fallback\"><code>")
+    out.push(escape_html(block))
+    out.push("</code></pre>\n")
+    out
+}
+
+priv fn flush_md(mut out: str, mut acc: Vec<str>) {
+    if acc.len() > 0u64 {
+        let chunk: str = join_lines(acc)
+        if chunk.trim().len() > 0u64 {
+            out.push(md_fragment(chunk))
+        }
+        acc.clear()
+    }
+}
+
+priv fn process_directive(
+    mut out: str,
+    mut acc: Vec<str>,
+    lines: Vec<str>,
+    i: u64,
+    kind: u8,
+    rest: str,
+) -> u64 {
+    let tokens: Vec<str> = split_tokens(rest)
+    match find_directive_close(lines, i) {
+        .Some(j) => {
+            let caption: str = join_line_range(lines, i + 1u64, j).trim()
+            let valid: bool = false
+            if kind == 1u8 {
+                if tokens.len() == 2u64 {
+                    if valid_asset_path(tokens[0]) && valid_asset_path(tokens[1]) {
+                        valid = true
+                    }
+                }
+            } else {
+                if tokens.len() == 1u64 {
+                    if valid_asset_path(tokens[0]) {
+                        valid = true
+                    }
+                }
+            }
+            flush_md(mut out, mut acc)
+            if valid {
+                if kind == 1u8 {
+                    out.push(render_figure_video(tokens[0], tokens[1], caption))
+                } else {
+                    out.push(render_figure_still(tokens[0], caption))
+                }
+            } else {
+                out.push(render_media_fallback(join_line_range(lines, i, j + 1u64)))
+            }
+            j + 1u64
+        },
+        .None => {
+            flush_md(mut out, mut acc)
+            out.push(render_media_fallback(join_line_range(lines, i, lines.len())))
+            lines.len()
+        },
+    }
+}
+
+/// Render one lesson step: convert valid ```video / ```still directives into figures and render
+/// the remaining Markdown safely (escaped raw HTML, no `unsafe_html`).
+pub fn render_step_html(lang: Lang, markdown: str) -> str {
+    let replaced: str = markdown.replace("{{lang}}", lang.code())
+    let lines: Vec<str> = split_lines(replaced)
+    let out: str = ""
+    let acc: Vec<str> = []
+    let in_fence: bool = false
+    let i: u64 = 0u64
+    while i < lines.len() {
+        let line: str = lines[i].clone()
+        if !in_fence {
+            let vid: Option<str> = directive_rest(line, "```video")
+            if vid is .Some(rest) {
+                i = process_directive(mut out, mut acc, lines, i, 1u8, rest)
+                continue
+            }
+            let sti: Option<str> = directive_rest(line, "```still")
+            if sti is .Some(rest) {
+                i = process_directive(mut out, mut acc, lines, i, 2u8, rest)
+                continue
+            }
+        }
+        if is_fence_line(line) {
+            in_fence = !in_fence
+        }
+        acc.push(line)
+        i += 1u64
+    }
+    flush_md(mut out, mut acc)
+    out
 }
 
 priv fn lesson_error_of(src: str) -> Option<LessonError> {
@@ -540,4 +832,41 @@ test "load_lesson and load_sidebar use std.sys.Fs fixtures" {
         std.sys.write_text("/content/es/bad.lesson", "---\nslug: bad\n---\n")?
         assert load_error_of("/content", Lang.Es, "bad") == .Some(LessonLoadError.Invalid)
     }
+}
+
+test "split_steps without ## yields a single step titled after the lesson" {
+    let steps: Vec<LessonStep> = split_steps("Solo texto\n\nCon dos párrafos.\n", "Descubre Blood")
+    assert steps.len() == 1u64
+    assert steps[0].index == 0u64
+    assert steps[0].title == "Descubre Blood"
+    assert steps[0].markdown.contains("Solo texto")
+    assert steps[0].markdown.contains("Con dos párrafos.")
+}
+
+test "split_steps merges preamble into step 0 and skips headings inside code fences" {
+    let body: str = "# Lección\n\nIntro del paso 0.\n\n## Primer paso\n\nContenido A.\n\n```sh\n## no es un paso\necho hola\n```\n\n## Segundo paso\n\nContenido B.\n"
+    let steps: Vec<LessonStep> = split_steps(body, "Fallback")
+    assert steps.len() == 2u64
+    assert steps[0].index == 0u64
+    assert steps[0].title == "Primer paso"
+    assert steps[0].markdown.contains("# Lección")
+    assert steps[0].markdown.contains("Intro del paso 0.")
+    assert steps[0].markdown.contains("Contenido A.")
+    assert steps[0].markdown.contains("## no es un paso")
+    assert steps[1].index == 1u64
+    assert steps[1].title == "Segundo paso"
+    assert steps[1].markdown.contains("Contenido B.")
+    assert !steps[1].markdown.contains("no es un paso")
+}
+
+test "split_steps handles empty body and CRLF" {
+    let empty: Vec<LessonStep> = split_steps("", "Vacía")
+    assert empty.len() == 1u64
+    assert empty[0].title == "Vacía"
+    assert empty[0].markdown.len() == 0u64
+
+    let crlf: Vec<LessonStep> = split_steps("## Uno\r\n\r\nTexto\r\n", "Fallback")
+    assert crlf.len() == 1u64
+    assert crlf[0].title == "Uno"
+    assert crlf[0].markdown.contains("Texto")
 }

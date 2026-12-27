@@ -22,11 +22,15 @@ frontend **no** edita `app/**`; solo consume el HTML/atributos del contrato. El 
 ## 2. Arranque y CLI del servidor
 
 - Binario: `target/bloody-manual` (generado por `./scripts/build.sh`).
-- Uso: `target/bloody-manual [--port N] [--help] [--version]`.
+- Uso: `target/bloody-manual [--port N] [--host HOST] [--help] [--version]`.
   - `--port N` (o `PORT` en entorno; por defecto `8080`). N entero `1..65535`; si es inválido,
     mensaje en stderr y salida `1`.
+  - `--host HOST` (o `HOST` en entorno; por defecto `127.0.0.1`). Valores válidos: `127.0.0.1`
+    (loopback) o `0.0.0.0` (todas las interfaces, p.ej. contenedores); si es inválido, mensaje en
+    stderr y salida `1`.
   - `--help`: ayuda breve y salida `0`; `--version`: `bloody-manual 1.0.0` y salida `0`.
-- Escucha en `127.0.0.1` (usar `http.serve(port)`).
+- Escucha en `127.0.0.1` por defecto (`http.serve(port)`) o en `0.0.0.0` con
+  `--host 0.0.0.0`/`HOST=0.0.0.0` (`http.serve_with(port, ServeOptions { addr: http.ANY_ADDR }, ...)`).
 - Directorio de trabajo: raíz del repo (o donde estén `content/` y `web/`). Overrides por
   entorno opcionales: `BLOODY_MANUAL_CONTENT_DIR` (por defecto `content`) y
   `BLOODY_MANUAL_WEB_DIR` (por defecto `web`).
@@ -38,9 +42,11 @@ frontend **no** edita `app/**`; solo consume el HTML/atributos del contrato. El 
 |--------|------|-----------|
 | GET/HEAD | `/` | `302` `Location: /es/` |
 | GET/HEAD | `/es` o `/en` | `302` `Location: /<lang>/` |
-| GET/HEAD | `/es/` o `/en/` | `200` HTML página de inicio (`data-page="home"`) |
-| GET/HEAD | `/es/<slug>` o `/en/<slug>` | `200` HTML lección (`data-page="lesson"`), o `404` HTML localizada si el slug no existe |
-| GET/HEAD | `/assets/<archivo>` | `200` estático desde `<web_dir>/assets/<archivo>` (Content-Type correcto; `text/css`, `text/javascript`, `image/svg+xml`, `application/wasm`). Solo GET/HEAD; otros métodos `405`. Nada de path traversal |
+| GET/HEAD | `/es/` o `/en/` | `200` HTML landing v2 (`data-page="home"`), sin Markdown de `overview` |
+| GET/HEAD | `/{lang}/ruta` | `200` HTML mapa del curso (`data-page="map"`, 4 niveles y 16 lecciones) |
+| GET/HEAD | `/{lang}/lab` | `200` HTML laboratorio dedicado (`data-page="lab"`) |
+| GET/HEAD | `/es/<slug>` o `/en/<slug>` | `200` HTML lección por pasos (`data-page="lesson"`), o `404` HTML localizada si el slug no existe |
+| GET/HEAD | `/assets/<path...>` | `200` estático desde `<web_dir>/assets/<path...>`, incluidos subdirectorios `fonts/` y `media/` (Content-Type correcto; `text/css`, `text/javascript`, `image/svg+xml`, `application/wasm`, `font/woff2`, `video/mp4`, `image/jpeg`). Solo GET/HEAD; otros métodos `405`. Nada de path traversal |
 | GET/HEAD | `/favicon.ico` | opcional: `302` a `/assets/favicon.svg` o `204`; no requerido |
 | GET/HEAD | `/healthz` | `200` `text/plain; charset=utf-8`, cuerpo `ok\n` |
 | Otro método en rutas HTML | cualquiera | `405` (lo gestiona el router) o `404` controlado |
@@ -50,7 +56,7 @@ frontend **no** edita `app/**`; solo consume el HTML/atributos del contrato. El 
 - No hay API de ejecución en el servidor: el playground corre en el navegador (Web Worker +
   wasm). No se aceptan POST con código.
 - Cabeceras de seguridad en **todas** las respuestas (HTML, estáticos, healthz, errores):
-  - `Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
+  - `Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
   - `X-Content-Type-Options: nosniff`
   - `Referrer-Policy: no-referrer`
   - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
