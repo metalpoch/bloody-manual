@@ -1,0 +1,512 @@
+namespace bloody_manual
+
+/// Escape text for HTML text nodes and double-quoted attribute values.
+priv fn escape_html(s: str) -> str {
+    let out: str = std.text.with_capacity(s.len())
+    push_escaped(mut out, s)
+    out
+}
+
+priv fn push_escaped(mut out: str, s: str) {
+    let start: u64 = 0u64
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b == '&' || b == '<' || b == '>' || b == '"' || b == '\'' {
+            if i > start {
+                out.push(s[start..i])
+            }
+            if b == '&' {
+                out.push("&amp;")
+            } else if b == '<' {
+                out.push("&lt;")
+            } else if b == '>' {
+                out.push("&gt;")
+            } else if b == '"' {
+                out.push("&quot;")
+            } else {
+                out.push("&#39;")
+            }
+            start = i + 1u64
+        }
+    }
+    if start < s.len() {
+        out.push(s[start..s.len()])
+    }
+}
+
+priv fn index_label(n: u64) -> str {
+    if n < 10u64 {
+        "0$n"
+    } else {
+        "$n"
+    }
+}
+
+priv fn push_body_labels(mut out: str, s: UiStrings) {
+    push_label(mut out, "run", s.label_run)
+    push_label(mut out, "running", s.label_running)
+    push_label(mut out, "reset", s.label_reset)
+    push_label(mut out, "copy", s.label_copy)
+    push_label(mut out, "copied", s.label_copied)
+    push_label(mut out, "complete", s.label_complete)
+    push_label(mut out, "completed", s.label_completed)
+    push_label(mut out, "progress", s.label_progress)
+    push_label(mut out, "timeout", s.label_timeout)
+    push_label(mut out, "loading", s.label_loading)
+    push_label(mut out, "error", s.label_error)
+    push_label(mut out, "placeholder", s.label_placeholder)
+    push_label(mut out, "menu", s.label_menu)
+    push_label(mut out, "close", s.label_close)
+}
+
+priv fn push_label(mut out: str, name: str, value: str) {
+    out.push("\n  data-label-")
+    out.push(name)
+    out.push("=\"")
+    push_escaped(mut out, value)
+    out.push("\"")
+}
+
+priv fn push_sidebar_item(mut out: str, code: str, item: Lesson, active: bool) {
+    out.push("<li><a class=\"nav-link\" href=\"/")
+    out.push(code)
+    out.push("/")
+    push_escaped(mut out, item.slug)
+    out.push("\" data-slug=\"")
+    push_escaped(mut out, item.slug)
+    out.push("\"")
+    if active {
+        out.push(" aria-current=\"page\"")
+    }
+    out.push("><span class=\"nav-link__index\">")
+    out.push(index_label(item.order))
+    out.push("</span><span class=\"nav-link__title\">")
+    push_escaped(mut out, item.title)
+    out.push("</span></a></li>\n")
+}
+
+priv struct PageMeta {
+    priv page: str,
+    priv slug: str,
+    priv title: str,
+    priv description: str,
+    priv active_slug: str,
+}
+
+priv fn render_shell(
+    lang: Lang,
+    meta: PageMeta,
+    items: Vec<Lesson>,
+    main_html: str,
+) -> str {
+    let s: UiStrings = ui_strings(lang)
+    let code: str = lang.code()
+    let other_lang: Lang = lang.other()
+    let other_code: str = other_lang.code()
+    let self_label: str = match lang {
+        .Es => "ES",
+        .En => "EN",
+    }
+    let other_label: str = match other_lang {
+        .Es => "ES",
+        .En => "EN",
+    }
+    let switch_slug: str = if meta.page == "lesson" { meta.slug.clone() } else { "" }
+    let self_href: str = if switch_slug.len() > 0u64 {
+        "/${code}/${switch_slug}"
+    } else {
+        "/${code}/"
+    }
+    let other_href: str = if switch_slug.len() > 0u64 {
+        "/${other_code}/${switch_slug}"
+    } else {
+        "/${other_code}/"
+    }
+
+    let out: str = std.text.with_capacity(6144u64 + main_html.len())
+    out.push("<!doctype html>\n<html lang=\"")
+    out.push(code)
+    out.push("\" data-lang=\"")
+    out.push(code)
+    out.push("\" data-page=\"")
+    out.push(meta.page)
+    out.push("\" data-slug=\"")
+    push_escaped(mut out, meta.slug)
+    out.push("\">\n<head>\n")
+    out.push("  <meta charset=\"utf-8\">\n")
+    out.push("  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
+    out.push("  <title>")
+    push_escaped(mut out, meta.title)
+    out.push(" · Bloody Manual</title>\n")
+    out.push("  <meta name=\"description\" content=\"")
+    push_escaped(mut out, meta.description)
+    out.push("\">\n")
+    out.push("  <meta name=\"color-scheme\" content=\"dark\">\n")
+    out.push("  <link rel=\"icon\" type=\"image/svg+xml\" href=\"/assets/favicon.svg\">\n")
+    out.push("  <link rel=\"stylesheet\" href=\"/assets/styles.css\">\n")
+    out.push("  <script src=\"/assets/app.js\" defer></script>\n")
+    out.push("</head>\n<body\n  data-lang=\"")
+    out.push(code)
+    out.push("\"")
+    push_body_labels(mut out, s)
+    out.push(">\n")
+
+    out.push("  <a class=\"skip-link\" href=\"#main\">")
+    push_escaped(mut out, s.skip_link)
+    out.push("</a>\n")
+    out.push("  <header class=\"site-header\">\n    <div class=\"site-header__inner\">\n")
+    out.push("      <a class=\"brand\" href=\"/")
+    out.push(code)
+    out.push("/\" aria-label=\"")
+    push_escaped(mut out, s.brand_aria)
+    out.push("\">\n")
+    out.push("        <img class=\"brand__mark\" src=\"/assets/logo.svg\" alt=\"\" width=\"28\" height=\"28\">\n")
+    out.push("        <span class=\"brand__name\">Bloody<span class=\"brand__accent\">Manual</span></span>\n")
+    out.push("      </a>\n")
+    out.push("      <nav class=\"lang-switch\" aria-label=\"")
+    push_escaped(mut out, s.lang_nav)
+    out.push("\">\n")
+    out.push("        <a class=\"lang-switch__link\" href=\"")
+    push_escaped(mut out, self_href)
+    out.push("\" lang=\"")
+    out.push(code)
+    out.push("\" aria-current=\"true\">")
+    out.push(self_label)
+    out.push("</a>\n")
+    out.push("        <a class=\"lang-switch__link\" href=\"")
+    push_escaped(mut out, other_href)
+    out.push("\" lang=\"")
+    out.push(other_code)
+    out.push("\">")
+    out.push(other_label)
+    out.push("</a>\n")
+    out.push("      </nav>\n")
+    out.push("      <button class=\"nav-toggle\" type=\"button\" data-nav-toggle aria-expanded=\"false\" aria-controls=\"sidebar\">")
+    push_escaped(mut out, s.menu)
+    out.push("</button>\n")
+    out.push("    </div>\n  </header>\n")
+
+    out.push("  <div class=\"layout\">\n")
+    out.push("    <aside class=\"sidebar\" id=\"sidebar\" aria-label=\"")
+    push_escaped(mut out, s.sidebar_aria)
+    out.push("\">\n      <nav class=\"sidebar__nav\">\n")
+    for level in 0u64..4u64 {
+        out.push("        <section class=\"nav-level\" data-level=\"$level\">\n")
+        out.push("          <h2 class=\"nav-level__title\">")
+        let heading: str = level_heading(lang, level)
+        push_escaped(mut out, heading)
+        out.push("</h2>\n          <ul class=\"nav-list\">\n")
+        for i in 0..items.len() {
+            if items[i].level == level {
+                push_sidebar_item(mut out, code, items[i], items[i].slug == meta.active_slug)
+            }
+        }
+        out.push("          </ul>\n        </section>\n")
+    }
+    out.push("      </nav>\n")
+    out.push("      <div class=\"progress\" data-progress>\n")
+    out.push("        <div class=\"progress__head\"><span>")
+    push_escaped(mut out, s.progress)
+    out.push("</span><span data-progress-text>0 / 16</span></div>\n")
+    out.push("        <progress class=\"progress__bar\" data-progress-bar value=\"0\" max=\"16\">0 / 16</progress>\n")
+    out.push("      </div>\n    </aside>\n")
+    out.push("    <main class=\"content\" id=\"main\">\n")
+    out.push(main_html)
+    out.push("    </main>\n")
+    out.push("    <aside class=\"toc\" aria-label=\"")
+    push_escaped(mut out, s.toc_aria)
+    out.push("\">\n      <p class=\"toc__title\">")
+    push_escaped(mut out, s.toc_title)
+    out.push("</p>\n      <ol class=\"toc__list\" data-toc></ol>\n    </aside>\n")
+    out.push("  </div>\n")
+    out.push("  <footer class=\"site-footer\">\n    <div class=\"site-footer__inner\">\n")
+    out.push("      <p>Bloody Manual · MIT</p>\n")
+    out.push("      <nav class=\"site-footer__links\" aria-label=\"")
+    push_escaped(mut out, s.footer_links_aria)
+    out.push("\">\n")
+    out.push("        <a href=\"https://blood-lang.org/\" rel=\"noopener noreferrer\" target=\"_blank\">blood-lang.org</a>\n")
+    out.push("        <a href=\"https://github.com/anomalyco/blood\" rel=\"noopener noreferrer\" target=\"_blank\">Blood</a>\n")
+    out.push("        <a href=\"https://keiberup.dev/\" rel=\"noopener noreferrer\" target=\"_blank\">Keiber Up</a>\n")
+    out.push("        <a href=\"https://github.com/metalpoch/bloody-manual\" rel=\"noopener noreferrer\" target=\"_blank\">")
+    push_escaped(mut out, s.footer_repo)
+    out.push("</a>\n")
+    out.push("      </nav>\n    </div>\n  </footer>\n")
+    out.push("</body>\n</html>\n")
+    out
+}
+
+/// Complete home page HTML.
+pub fn render_home(lang: Lang, overview: Lesson, items: Vec<Lesson>) -> str {
+    let s: UiStrings = ui_strings(lang)
+    let code: str = lang.code()
+    let main: str = std.text.with_capacity(4096u64)
+    main.push("<section class=\"hero\">\n")
+    main.push("  <p class=\"hero__eyebrow\">")
+    push_escaped(mut main, s.hero_eyebrow)
+    main.push("</p>\n  <h1 class=\"hero__title\">")
+    push_escaped(mut main, s.hero_title)
+    main.push("</h1>\n  <p class=\"hero__lead\">")
+    push_escaped(mut main, s.hero_lead)
+    main.push("</p>\n  <div class=\"hero__actions\">\n")
+    main.push("    <a class=\"button button--primary\" href=\"/$code/install\">")
+    push_escaped(mut main, s.hero_cta_primary)
+    main.push("</a>\n    <a class=\"button\" href=\"/$code/playground\">")
+    push_escaped(mut main, s.hero_cta_secondary)
+    main.push("</a>\n  </div>\n</section>\n")
+
+    main.push("<section class=\"curriculum\" aria-labelledby=\"curriculum-title\">\n")
+    main.push("  <h2 id=\"curriculum-title\">")
+    push_escaped(mut main, s.curriculum_title)
+    main.push("</h2>\n")
+    for level in 0u64..4u64 {
+        main.push("  <div class=\"level-group\" data-level=\"$level\">\n")
+        main.push("    <h3 class=\"level-group__title\">")
+        let heading: str = level_heading(lang, level)
+        push_escaped(mut main, heading)
+        main.push("</h3>\n    <ul class=\"lesson-cards\">\n")
+        for i in 0..items.len() {
+            if items[i].level == level {
+                main.push("      <li><a class=\"lesson-card\" href=\"/$code/")
+                push_escaped(mut main, items[i].slug)
+                main.push("\" data-slug=\"")
+                push_escaped(mut main, items[i].slug)
+                main.push("\">\n")
+                let meta: str = lesson_card_meta(lang, level, items[i].minutes)
+                main.push("        <span class=\"lesson-card__meta\">")
+                push_escaped(mut main, meta)
+                main.push("</span>\n        <span class=\"lesson-card__title\">")
+                push_escaped(mut main, items[i].title)
+                main.push("</span>\n        <span class=\"lesson-card__summary\">")
+                push_escaped(mut main, items[i].summary)
+                main.push("</span>\n      </a></li>\n")
+            }
+        }
+        main.push("    </ul>\n  </div>\n")
+    }
+    main.push("</section>\n")
+
+    let overview_html: str = render_markdown(lang, overview.body)
+    main.push("<div class=\"prose home-prose\" data-prose>\n")
+    main.push(overview_html)
+    main.push("</div>\n")
+
+    let meta: PageMeta = PageMeta {
+        page: "home",
+        slug: "overview",
+        title: s.home_doc_title.clone(),
+        description: s.hero_lead.clone(),
+        active_slug: "overview",
+    }
+    render_shell(lang, meta, items, main)
+}
+
+/// Complete lesson page HTML.
+pub fn render_lesson(lang: Lang, lesson: Lesson, items: Vec<Lesson>) -> str {
+    let s: UiStrings = ui_strings(lang)
+    let code: str = lang.code()
+    let main: str = std.text.with_capacity(4096u64)
+    main.push("<article class=\"lesson\" data-lesson=\"")
+    push_escaped(mut main, lesson.slug)
+    main.push("\">\n")
+    main.push("  <header class=\"lesson__header\">\n")
+    main.push("    <p class=\"lesson__eyebrow\">")
+    let eyebrow: str = lesson_eyebrow(lang, lesson.level, lesson.minutes)
+    push_escaped(mut main, eyebrow)
+    main.push("</p>\n    <h1 class=\"lesson__title\">")
+    push_escaped(mut main, lesson.title)
+    main.push("</h1>\n    <p class=\"lesson__summary\">")
+    push_escaped(mut main, lesson.summary)
+    main.push("</p>\n    <div class=\"lesson__actions\">\n")
+    main.push("      <button class=\"button\" type=\"button\" data-complete-toggle aria-pressed=\"false\">")
+    push_escaped(mut main, s.label_complete)
+    main.push("</button>\n    </div>\n  </header>\n")
+
+    let lesson_html: str = render_markdown(lang, lesson.body)
+    main.push("  <div class=\"prose\" data-prose>\n")
+    main.push(lesson_html)
+    main.push("  </div>\n")
+
+    main.push("  <nav class=\"lesson__pager\" aria-label=\"")
+    push_escaped(mut main, s.pager_aria)
+    main.push("\">\n")
+    if lesson.order > 0u64 && lesson.order - 1u64 < items.len() {
+        let prev_idx: u64 = lesson.order - 1u64
+        main.push("    <a class=\"pager pager--prev\" href=\"/$code/")
+        push_escaped(mut main, items[prev_idx].slug)
+        main.push("\"><span class=\"pager__dir\">")
+        push_escaped(mut main, s.prev)
+        main.push("</span><span class=\"pager__title\">")
+        push_escaped(mut main, items[prev_idx].title)
+        main.push("</span></a>\n")
+    }
+    if lesson.order + 1u64 < items.len() {
+        let next_idx: u64 = lesson.order + 1u64
+        main.push("    <a class=\"pager pager--next\" href=\"/$code/")
+        push_escaped(mut main, items[next_idx].slug)
+        main.push("\"><span class=\"pager__dir\">")
+        push_escaped(mut main, s.next)
+        main.push("</span><span class=\"pager__title\">")
+        push_escaped(mut main, items[next_idx].title)
+        main.push("</span></a>\n")
+    }
+    main.push("  </nav>\n</article>\n")
+
+    let meta: PageMeta = PageMeta {
+        page: "lesson",
+        slug: lesson.slug.clone(),
+        title: lesson.title.clone(),
+        description: lesson.summary.clone(),
+        active_slug: lesson.slug.clone(),
+    }
+    render_shell(lang, meta, items, main)
+}
+
+/// Localized 404 page.
+pub fn render_not_found(lang: Lang, items: Vec<Lesson>) -> str {
+    let s: UiStrings = ui_strings(lang)
+    let code: str = lang.code()
+    let main: str = ""
+    main.push("<section class=\"notfound\">\n  <h1 class=\"notfound__title\">")
+    push_escaped(mut main, s.notfound_title)
+    main.push("</h1>\n  <p class=\"notfound__message\">")
+    push_escaped(mut main, s.notfound_message)
+    main.push("</p>\n  <a class=\"button button--primary\" href=\"/$code/\">")
+    push_escaped(mut main, s.notfound_back)
+    main.push("</a>\n</section>\n")
+    let meta: PageMeta = PageMeta {
+        page: "notfound",
+        slug: "",
+        title: s.notfound_title.clone(),
+        description: s.notfound_message.clone(),
+        active_slug: "",
+    }
+    render_shell(lang, meta, items, main)
+}
+
+/// Localized 500/error page (never exposes traces or file paths).
+pub fn render_error(lang: Lang, items: Vec<Lesson>) -> str {
+    let s: UiStrings = ui_strings(lang)
+    let code: str = lang.code()
+    let main: str = ""
+    main.push("<section class=\"error-page\">\n  <h1 class=\"error-page__title\">")
+    push_escaped(mut main, s.error_title)
+    main.push("</h1>\n  <p class=\"error-page__message\">")
+    push_escaped(mut main, s.error_message)
+    main.push("</p>\n  <a class=\"button button--primary\" href=\"/$code/\">")
+    push_escaped(mut main, s.error_back)
+    main.push("</a>\n</section>\n")
+    let meta: PageMeta = PageMeta {
+        page: "notfound",
+        slug: "",
+        title: s.error_title.clone(),
+        description: s.error_message.clone(),
+        active_slug: "",
+    }
+    render_shell(lang, meta, items, main)
+}
+
+test "escape_html escapes all special characters" {
+    assert escape_html("<a href=\"x\" title='y'>&") == "&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;"
+    assert escape_html("áé ñ") == "áé ñ"
+    assert escape_html("") == ""
+}
+
+priv fn view_items() -> Vec<Lesson> {
+    let items: Vec<Lesson> = []
+    let cat: Vec<CatalogEntry> = catalog()
+    for i in 0..cat.len() {
+        items.push(Lesson {
+            slug: cat[i].slug.clone(),
+            level: cat[i].level,
+            order: cat[i].order,
+            minutes: cat[i].minutes,
+            title: fallback_title(Lang.Es, cat[i]),
+            summary: fallback_summary(Lang.Es, cat[i]),
+            body: "",
+        })
+    }
+    items
+}
+
+test "render_lesson includes contract hooks, escapes content, and has no inline styles" {
+    let items: Vec<Lesson> = view_items()
+    let lesson: Lesson = Lesson {
+        slug: "syntax",
+        level: 1u64,
+        order: 3u64,
+        minutes: 15u64,
+        title: "Sintaxis <script>alert(1)</script> & \"x\"",
+        summary: "Resumen <b>malvado</b>",
+        body: "# Uno\n\n[link](/{{lang}}/install)\n\n```bloodrun\nfn f() {}\n```\n\n<script>x</script>",
+    }
+    let html: str = render_lesson(Lang.Es, lesson, items)
+    assert html.starts_with("<!doctype html>\n<html lang=\"es\" data-lang=\"es\" data-page=\"lesson\" data-slug=\"syntax\">")
+    assert html.contains("data-lesson=\"syntax\"")
+    assert html.contains("Nivel 1 · Esenciales · 15 min")
+    assert html.contains("Sintaxis &lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;x&quot;")
+    assert !html.contains("<script>alert(1)</script>")
+    assert html.contains("Resumen &lt;b&gt;malvado&lt;/b&gt;")
+    assert html.contains("data-complete-toggle aria-pressed=\"false\">Marcar como completada</button>")
+    assert html.contains("href=\"/es/first-program\"")
+    assert html.contains("href=\"/es/types\"")
+    assert html.contains("class=\"language-bloodrun\"")
+    assert html.contains("href=\"/es/install\"")
+    assert html.contains("data-toc")
+    assert html.contains("data-label-run=\"Ejecutar\"")
+    assert html.contains("data-label-placeholder=\"Pulsa «Ejecutar» para lanzar el código en el sandbox WebAssembly.\"")
+    assert html.contains("href=\"/es/syntax\" data-slug=\"syntax\" aria-current=\"page\"")
+    assert html.contains("href=\"/en/syntax\" lang=\"en\"")
+    assert !html.contains("style=")
+    assert !html.contains("onclick=")
+    assert !html.contains("{{lang}}")
+    assert html.contains("&lt;script&gt;x&lt;/script&gt;")
+}
+
+test "render_home has hero, curriculum, overview prose and active overview" {
+    let items: Vec<Lesson> = view_items()
+    let overview: Lesson = Lesson {
+        slug: "overview",
+        level: 0u64,
+        order: 0u64,
+        minutes: 5u64,
+        title: "Descubre Blood",
+        summary: "S",
+        body: "## Bienvenida\n\n[Instalar](/{{lang}}/install)\n",
+    }
+    let html: str = render_home(Lang.Es, overview, items)
+    assert html.contains("data-page=\"home\"")
+    assert html.contains("data-slug=\"overview\"")
+    assert html.contains("class=\"hero\"")
+    assert html.contains("class=\"hero__eyebrow\"")
+    assert html.contains("class=\"hero__title\"")
+    assert html.contains("class=\"hero__lead\"")
+    assert html.contains("href=\"/es/install\"")
+    assert html.contains("href=\"/es/playground\"")
+    assert html.contains("class=\"curriculum\"")
+    assert html.contains("class=\"level-group\" data-level=\"0\"")
+    assert html.contains("class=\"lesson-card\"")
+    assert html.contains("class=\"prose home-prose\" data-prose")
+    assert html.contains("<h2 id=\"bienvenida\">Bienvenida</h2>")
+    assert html.contains("href=\"/es/install\" data-slug=\"install\"")
+    assert html.contains("href=\"/es/\" lang=\"es\" aria-current=\"true\"")
+    assert html.contains("href=\"/en/\" lang=\"en\"")
+    assert !html.contains("{{lang}}")
+}
+
+test "render_not_found and render_error are localized and styled" {
+    let items: Vec<Lesson> = view_items()
+    let nf: str = render_not_found(Lang.En, items)
+    assert nf.contains("data-page=\"notfound\"")
+    assert nf.contains("<html lang=\"en\"")
+    assert nf.contains("Page not found")
+    assert nf.contains("href=\"/en/\"")
+    assert !nf.contains("style=")
+
+    let items2: Vec<Lesson> = view_items()
+    let er: str = render_error(Lang.Es, items2)
+    assert er.contains("data-page=\"notfound\"")
+    assert er.contains("Algo ha fallado")
+    assert er.contains("No se pudo cargar esta página.")
+    assert er.contains("data-label-run=\"Ejecutar\"")
+    assert !er.contains("style=")
+}
