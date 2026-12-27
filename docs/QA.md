@@ -1,9 +1,10 @@
 # Plan de QA — bloody-manual
 
 > Configuración: `odd.config.json` → `qa`. Resultados reales de la **QA v2.0.0** (rediseño
-> visual/etapa/lab/Bloodshot/Docker, revalidada post-fixes #28/#29 sobre `dev` `0763c18`) y de
-> la **QA v2.1** del comparador Go ↔ Blood sobre `dev` `3fb98e1` (PRs #34/#35; rama
-> `docs/qa-v2.1`, worktree `mbqa`). Fecha: **2026-12-27**.
+> visual/etapa/lab/Bloodshot/Docker, revalidada post-fixes #28/#29 sobre `dev` `0763c18`), de
+> la **QA v2.1** del comparador Go ↔ Blood sobre `dev` `3fb98e1` (PRs #34/#35) y de la
+> **QA v2.1.1** del fix de syntax highlighting en codeblocks estáticos (PR #40 sobre `dev`
+> `4f0f871`; rama `docs/qa-v2.1.1`, worktree `mbqa`). Fecha: **2026-12-27**.
 
 ## Validación automática
 
@@ -16,15 +17,15 @@ Resultado real: **verde** (check, test, lint y build ejecutados; nada omitido).
 | Comando | Definición en `odd.config.json` | Resultado |
 |---------|----------------------------------|-----------|
 | check | `blood check` | OK (`ok: check`) |
-| test | `./scripts/test.sh` | OK: **60/60** pruebas Blood + **25/25** pruebas Node |
+| test | `./scripts/test.sh` | OK: **60/60** pruebas Blood + **28/28** pruebas Node |
 | lint | `blood lint` | OK (`0 lint findings`) |
-| build | `./scripts/build.sh` | OK: `target/bloody-manual` (`2.0.0`) y `web/assets/playground.wasm` regenerados |
+| build | `./scripts/build.sh` | OK: `target/bloody-manual` (`2.1.0`) y `web/assets/playground.wasm` regenerados |
 
 Otras comprobaciones ejecutadas:
 
 ```sh
 node engine/check-wasm.mjs          # 9/9 ok (sin imports, ABI blood_run, errores, límite)
-./target/bloody-manual --version    # bloody-manual 2.0.0
+./target/bloody-manual --version    # bloody-manual 2.1.0
 ./target/bloody-manual --help       # ayuda y salida 0
 ./target/bloody-manual --port 0     # salida 1 + error en stderr
 ./target/bloody-manual --port 18080 # servidor real en 127.0.0.1:18080
@@ -38,13 +39,13 @@ curl -si http://127.0.0.1:18080/healthz # 200 text/plain; charset=utf-8, cuerpo 
 - **Navegador real**: Chromium 161 del entorno (Playwright del entorno;
   `NODE_PATH=$(npm root -g)` y navegador en `$HOME/.cache/ms-playwright` o Chromium del
   sistema), viewports `1440x1000`, `1280x900`, `768x1024` y `390x844`:
-  - **v2.1 Go ↔ Blood**: **52/52 OK** (estructura 14 casos, grid 2col/stack, contraste/legibilidad,
-    copy Go/Blood, Abrir en laboratorio → draft, índice click+scroll 14/14 a 1440 y 390, i18n,
-    topbar, CTA/banner, errores/CSP/requests 0); verificación extra de click asentado 14/14 en
-    ambos anchos;
-  - **v2.1 regresión web**: **19/19 OK** (landing/hero/video, fuentes, ruta/banner/progress v2,
-    lección por pasos, media ownership, lab 7 presets, 404 y CTA móvil);
-  - total v2.1: **71/71 OK**; baseline v2.0.0 previo conservado: **233/233 OK**.
+  - **v2.1.1 syntax highlighting**: **136/136 OK** (`.tok` en blood/bloodrun/go/sh/c/asm/js,
+    `text/plain` sin spans, `textContent` exacto frente a SSR, copiar/Abrir en lab exactos,
+    contraste tokens, pasos, 390/1440 sin overflow, 0 errores/CSP/externos);
+  - **v2.1.1 regresión**: **19/19 OK** (lab preset/error/reset, índice Go click+scroll 14/14,
+    lección por pasos, banner/CTA, 404);
+  - **v2.1 Go ↔ Blood**: **52/52 OK** y regresión **19/19 OK** (histórico v2.1);
+  - baseline v2.0.0 previo conservado: **233/233 OK**.
 - **Medios**: los **13** archivos `/assets/media/*` responden **200** con MIME correcto y
   tamaño válido; 4 MP4 H.264 1280×720 (hero 7 s; memory/effects/wasm 6 s, sin pista de audio)
   y 9 JPG 1280×720/800. Revisión visual de los 13 (hoja de contacto temporal) + capturas
@@ -60,7 +61,7 @@ curl -si http://127.0.0.1:18080/healthz # 200 text/plain; charset=utf-8, cuerpo 
 ## Entornos y referencias
 
 - **Sistema**: Linux x86-64 local, Blood `0.0.24`, Node `v26.3.0`, Python 3, Docker 29.
-- **Servidor**: `./target/bloody-manual --port 18080` (binario real v2.0.0) y contenedor
+- **Servidor**: `./target/bloody-manual --port 18080` (binario real v2.1.0) y contenedor
   `bloody-manual:v2-qa` en `127.0.0.1:18081`.
 - **Navegador**: Chromium 161 headless real (Playwright). **Firefox NO PROBADO**: no hay
   binario de Firefox instalado en el entorno (`which firefox` vacío); queda como reserva.
@@ -70,9 +71,33 @@ curl -si http://127.0.0.1:18080/healthz # 200 text/plain; charset=utf-8, cuerpo 
   `#050505`/`#0a0a0a`, Anton + IBM Plex Mono, `#dc1f3a`, display gigante, marcadores rojos
   y bandas con medios Bloodshot; identidad alineada sin copiar contenido ni recursos
   remotos.
-- **Versión**: binario/footer actuales `2.0.0` (`v2.0.0 · MIT`); `v2.1.0` es la iteración de
-  QA sobre `dev` `3fb98e1`. El bump de versión a `v2.1.0` corresponde a docs/release, fuera
-  del alcance de este PR de QA.
+- **Versión**: binario/footer actuales `2.1.0` (`v2.1.0 · MIT`); `v2.1.1` es la iteración de
+  QA del fix de highlighting (PR #40) sobre `dev` `4f0f871`. El bump a `v2.1.1` corresponde a
+  docs/release, fuera del alcance de este PR de QA.
+
+## QA v2.1.1 — Syntax highlighting de codeblocks estáticos
+
+Revalidación real del fix UX de PR #40 (`c9a5efe`): los codeblocks estáticos de lecciones y
+del comparador se tokenizan en spans `.tok tok--*` (Blood/Bloodrun, Go, shell, C, JS, ASM y
+JSON) reutilizando `--syntax-*`; `text`/`plain` quedan planos y el resaltado es lossless.
+
+| ID | Caso | Tipo | Entorno | Esperado | Resultado | Evidencia |
+|----|------|------|---------|----------|-----------|-----------|
+| SH1 | Spans `.tok` visibles y coloreados por lenguaje | visual/funcional | Chromium 1440 | `/es/install` (sh + Blood Package), `/es/syntax`, `/en/syntax`, `/es/go`, `/en/go`, `/es/asm`, `/en/asm` (blood/bloodrun/go/sh/c/asm/js) con spans `.tok`; `text/plain` sin spans; `/es/lab` editor con overlay `.tok` | **OK** | Playwright 136/136; `/es/install`: 5 sh + 1 blood; `/es/go` 28 codeblocks (14 Go, 12 blood, 2 bloodrun); `/en/asm`: 2 asm, 1 c, 1 js, 7 sh, 8 blood; `text` 0 spans |
+| SH2 | `textContent` exacto frente a SSR | contrato/regresión | Chromium | Mismos codeblocks y mismo texto exacto (espacios, tabs y saltos de línea) antes/después de resaltar en las 7 rutas | **OK** | Playwright comparó DOM resaltado vs SSR sin JS: 0 diferencias de texto/clase; copy y draft exactos |
+| SH3 | Paleta y contraste de tokens | accesibilidad | Chromium 1440 | Colores computados según tokens y contraste ≥ 4.5:1 sobre código `#0a0a0a` | **OK** | Playwright: keyword `6.13`, type `15.16`, string `10.18`, number `9.13`, comment `8.08`, function `17.71`, operator `8.08`; paleta exacta |
+| SH4 | Copiar sigue funcionando con source exacto | funcional | Chromium 1440 | Copiar en sh, blood, bloodrun, text, go, c, asm, js copia el texto exacto; feedback localizado (`Copiado`/`Copied`) y `.is-copied`; restaura label | **OK** | Playwright en `/es/install`, `/es/syntax`, `/es/go`, `/en/asm`; clipboard idéntico al original |
+| SH5 | Abrir en laboratorio conserva source exacto | funcional | Chromium 1440 | Botón en Blood/Bloodrun guarda draft `{code,title,lang}` exacto; lab carga el código sin cambios y ejecuta | **OK** | `/es/syntax?paso=6` bloodrun → draft `lang:"es"` exacto → `/es/lab` editor exacto → `ok sintaxis y operadores` + `summary: 1 passed, 0 failed` |
+| SH6 | Editor del lab con overlay | visual/funcional | Chromium 1440 | `[data-lab-highlight]` con spans `.tok` coloreados y mismo `textContent` que textarea; Copiar exacto; preset ejecuta | **OK** | Playwright `/es/lab`: overlay exacto, spans coloreados, copia exacta, presets worker OK |
+| SH7 | Pasos de lección con código resaltado | funcional/visual | Chromium 1440 | Recorrer todos los pasos de `/es/install`, `/es/syntax`, `/en/syntax`: todo step con codeblocks visibles tiene spans `.tok` (excepto text) | **OK** | Playwright recorrió 100% de pasos; 0 codeblocks sin resaltar |
+| SH8 | Sin overflow 390/1440 | responsive | Chromium 1440/390 | `scrollWidth <= innerWidth + 1` en `/es/install`, `/es/syntax`, `/en/syntax`, `/es/go`, `/en/go`, `/en/asm` | **OK** | 12/12 comprobaciones OK; `pre` conserva scroll horizontal interno |
+| SH9 | Sin errores consola/página/CSP/requests externos | seguridad | Chromium | 0 errores de consola/página, 0 violaciones CSP, requests solo mismo origen; sin workers en páginas estáticas | **OK** | Playwright en todas las rutas; `window.__csp` vacío; requests solo `127.0.0.1:18080` |
+| SH10 | Regresión rápida v2.1.1 | funcional | Chromium 1440/390 | Lab preset/error/reset OK; Go índice click+scroll 14/14; lección pasos con teclado/URL/progress; banner `.go-banner`; CTA landing; 404 localizada; 0 errores | **OK** | Playwright regresión **19/19 OK**; Go click 14/14 + scroll 14/14 |
+| SH11 | Capturas coherentes tras highlighting | visual | Chromium | Refrescar las que muestran código (7 mínimas + lab); no tocar las que no muestran código; 17 PNG < 400 KB | **OK** | 10 refrescadas (`go-compare-*`, `leccion-syntax-paso1/2`, `leccion-mobile`, `lab-*`); `leccion-ownership-media` sin codeblocks (no tocada); 17/17 < 400 KB |
+
+**Incidencia v2.1.1**: `UX1` (resuelta en PR #40) — los codeblocks estáticos se renderizaban
+como texto plano; ahora usan tokens `.tok--*` con colores, conservando source exacto, copia y
+laboratorio. Sin incidencias abiertas.
 
 ## QA v2.1 — Comparador Go ↔ Blood
 
@@ -158,14 +183,19 @@ Verificación real de `/es/go` y `/en/go` (PRs #34/#35) y de la regresión de la
 - [x] Comparador Go ↔ Blood: 14 casos/anchors con grid 2 columnas en desktop y stack en
       móvil/tablet, 14 Go + 12 Blood + 2 bloodrun, 28 Copiar + 14 Abrir en laboratorio,
       índice activo 14/14, i18n, banner de ruta y CTA de landing (móvil a ancho completo).
-- [x] 17 capturas PNG reales en `docs/screenshots/` (13 v2.0 + 4 v2.1 Go), todas < 400 KB
-      y con los nombres exactos solicitados; capturas v1 obsoletas eliminadas.
+- [x] Syntax highlighting de codeblocks estáticos (PR #40): spans `.tok` coloreados en
+      blood/bloodrun/go/sh/c/asm/js sobre `/es/install`, `/es/syntax`, `/en/syntax`,
+      `/es/go`, `/en/go`, `/es/asm`, `/en/asm` y editor `/es/lab`; `text/plain` plano;
+      `textContent` exacto frente a SSR; Copiar y Abrir en laboratorio conservan source exacto.
+- [x] 17 capturas PNG reales en `docs/screenshots/` (13 v2.0 + 4 v2.1 Go), todas < 400 KB,
+      nombres exactos; 10 refrescadas tras PR #40 por mostrar código, `leccion-ownership-media`
+      sin codeblocks intacta; capturas v1 obsoletas eliminadas.
 
 ## Capturas
 
 Capturas reales de Chromium 161 sobre el servidor real (`docs/screenshots/`): **17 PNG**
-(13 v2.0 regeneradas tras fixes #28/#29 + 4 nuevas v2.1 Go ↔ Blood), optimizadas y todas
-< 400 KB:
+(13 v2.0 + 4 v2.1 Go), optimizadas y todas < 400 KB. Tras el fix de highlighting de PR #40
+se refrescaron las 10 que muestran código; las 7 sin codeblocks no se tocaron.
 
 | Archivo | Dimensiones | Peso | Descripción |
 |---------|-------------|------|-------------|
@@ -174,18 +204,18 @@ Capturas reales de Chromium 161 sobre el servidor real (`docs/screenshots/`): **
 | [home-full-es.png](screenshots/home-full-es.png) | 1440×4484 | 350 KB | Landing ES completa (manifiesto, 3 bandas, ruta y cierre con CTA “Comparar con Go”) |
 | [home-mobile.png](screenshots/home-mobile.png) | 390×844 | 35 KB | Landing móvil: cierre con CTA “Abrir el laboratorio” y “Comparar con Go” a ancho completo |
 | [ruta-es.png](screenshots/ruta-es.png) | 1440×3241 | 303 KB | Mapa completo con `.go-banner`, 4 niveles, 16 filas y Ruta activa en topbar |
-| [leccion-syntax-paso1.png](screenshots/leccion-syntax-paso1.png) | 1440×1000 | 324 KB | Lección `syntax` paso 1/7 con rail y bloque de código |
+| [leccion-syntax-paso1.png](screenshots/leccion-syntax-paso1.png) | 1440×1000 | 328 KB | Lección `syntax` paso 1/7 con código Blood resaltado en tokens |
 | [leccion-syntax-paso2.png](screenshots/leccion-syntax-paso2.png) | 1440×1000 | 310 KB | Misma lección, paso 2/7 (solo el paso activo visible) |
-| [leccion-ownership-media.png](screenshots/leccion-ownership-media.png) | 1440×1000 | 188 KB | Ownership con `figure.media--video` y caption |
-| [leccion-mobile.png](screenshots/leccion-mobile.png) | 390×844 | 91 KB | Lección por pasos en móvil |
-| [lab-ejecutando.png](screenshots/lab-ejecutando.png) | 1440×1000 | 264 KB | Lab ES ejecutado con póster, preset, consola `OK` y Lab activo |
+| [leccion-ownership-media.png](screenshots/leccion-ownership-media.png) | 1440×1000 | 188 KB | Ownership con `figure.media--video` y caption (sin codeblocks; intacta) |
+| [leccion-mobile.png](screenshots/leccion-mobile.png) | 390×844 | 91 KB | Lección por pasos en móvil con bloque resaltado |
+| [lab-ejecutando.png](screenshots/lab-ejecutando.png) | 1440×1000 | 264 KB | Lab ES ejecutado con póster, preset, tokens, consola `OK` y Lab activo |
 | [lab-error.png](screenshots/lab-error.png) | 1440×1000 | 251 KB | Lab con error de sintaxis controlado y póster visible |
-| [lab-mobile.png](screenshots/lab-mobile.png) | 390×844 | 77 KB | Lab en móvil con estado `CORRECTO` (póster oculto por CSS) |
-| [404-es.png](screenshots/404-es.png) | 1440×1000 | 227 KB | 404 localizada en español (footer `v2.0.0`) |
-| [go-compare-es.png](screenshots/go-compare-es.png) | 1440×1000 | 297 KB | Comparador ES 1440: hero Go ↔ Blood, índice de 14 casos y primer caso |
-| [go-compare-en.png](screenshots/go-compare-en.png) | 1440×1000 | 294 KB | Comparador EN 1440: hero y casos localizados |
-| [go-compare-detail.png](screenshots/go-compare-detail.png) | 1440×1000 | 254 KB | Detalle 1440 del caso 13 “Genéricos y traits” con columnas Go/Blood, notas y veredicto |
-| [go-compare-mobile.png](screenshots/go-compare-mobile.png) | 390×844 | 99 KB | Comparador ES en móvil: hero, nota e índice |
+| [lab-mobile.png](screenshots/lab-mobile.png) | 390×844 | 78 KB | Lab en móvil con estado `CORRECTO` (póster oculto por CSS) |
+| [404-es.png](screenshots/404-es.png) | 1440×1000 | 227 KB | 404 localizada en español (sin codeblocks; intacta) |
+| [go-compare-es.png](screenshots/go-compare-es.png) | 1440×1000 | 262 KB | Comparador ES 1440: índice y caso 01 con Go/Blood resaltados |
+| [go-compare-en.png](screenshots/go-compare-en.png) | 1440×1000 | 260 KB | Comparador EN 1440: índice y caso 01 con código resaltado |
+| [go-compare-detail.png](screenshots/go-compare-detail.png) | 1440×1000 | 270 KB | Detalle 1440 del caso 13 “Genéricos y traits” con columnas Go/Blood resaltadas, notas y veredicto |
+| [go-compare-mobile.png](screenshots/go-compare-mobile.png) | 390×844 | 59 KB | Comparador ES en móvil: caso 01 apilado con Go/Blood resaltados |
 
 ## Incidencias
 
@@ -196,9 +226,28 @@ Capturas reales de Chromium 161 sobre el servidor real (`docs/screenshots/`): **
 | I3 | **cosmética** (resuelta) | `render_shell` marca `aria-current="page"` en Ruta (mapa) y Laboratorio (lab), con estado activo rojo en CSS; home/lección no marcan ninguno. | **resuelta y revalidada** | PR #28 (`23a2f49`) |
 | I4 | **cosmética** (resuelta) | `render_lab` incluye `<figure class="lab__poster" aria-hidden="true"><img src="/assets/media/lab-poster.jpg" alt="" loading="lazy">` con estilos; visible/cargado en escritorio (1280×800) y oculto en móvil. | **resuelta y revalidada** | PR #28 (`23a2f49`) |
 
+| UX1 | **UX** (resuelta) | Los codeblocks estáticos de lecciones y comparador se renderizaban como texto plano sin resaltado. PR #40 los tokeniza de forma lossless en spans `.tok tok--*` (Blood/Bloodrun, Go, shell, C, JS, ASM, JSON) reutilizando `--syntax-*`, deja `text`/`plain` sin spans y conserva source exacto para Copiar y Abrir en laboratorio. | **resuelta y revalidada** | PR #40 (`c9a5efe`) |
+
 No quedan incidencias abiertas.
 
-### Evidencia de revalidación I1–I4 (22/22 OK)
+### Evidencia de revalidación UX1 / v2.1.1
+
+- **Spans y colores**: en `/es/install` los 6 codeblocks (5 `sh` + 1 `blood` Package) tienen
+  spans `.tok` coloreados; `/es/syntax` (3 blood + 1 bloodrun + 1 text) y `/en/syntax`
+  (11 blood + 1 bloodrun + 1 text) resaltan todo menos `text`; `/es/go` y `/en/go` tienen
+  14 Go + 12 blood + 2 bloodrun con 7 clases de token; `/en/asm` resalta asm, c, js, sh y
+  blood; `text`/`plain` tienen 0 spans. `/es/lab` mantiene overlay `.tok` exacto.
+- **Lossless**: para las 7 rutas, `textContent` de cada `pre > code` tras el resaltado es
+  idéntico al HTML SSR sin JS (mismos espacios, tabuladores y saltos); mismas clases
+  `language-*` y mismo número de bloques.
+- **Contraste**: paleta computada exacta (`keyword` `#ff4d66`, `type` `#e3e1dd`, `string`
+  `#cdb886`, `number` `#ff8fa0`, `comment` `#a9a59f`, `function` `#f4f2ee`, `operator`
+  `#a9a59f`) y ratios sobre `#0a0a0a` 6.13 / 15.16 / 10.18 / 9.13 / 8.08 / 17.71 / 8.08,
+  todos ≥ 4.5.
+- **Copiar / laboratorio**: Copiar en `sh`, `blood`, `bloodrun`, `text`, `go`, `c`, `asm` y
+  `js` devuelve el source exacto con feedback localizado; Abrir en laboratorio desde
+  `/es/syntax?paso=6` guarda draft exacto `lang:"es"`, el editor lo carga sin cambios y
+  ejecuta `ok sintaxis y operadores` + `summary: 1 passed, 0 failed`.
 
 - **I1**: en `/es/lab` con un comentario `// comentario de contraste`, el token computa
   `rgb(169, 165, 159)` (`--color-muted #a9a59f`) sobre editor `rgb(14, 14, 14)`; contraste
@@ -258,3 +307,24 @@ No quedan incidencias abiertas.
 - **Veredicto QA: APTO CON RESERVAS** para v2.1.0: comparador Go ↔ Blood, i18n, accesibilidad,
   responsive, seguridad, CTA/banner y regresión v2 verificados en Chromium 161; única reserva
   pendiente: ejecutar la matriz en Firefox cuando haya binario disponible.
+
+### v2.1.1 — Syntax highlighting de codeblocks estáticos (2026-12-27)
+
+- Validación automática: **verde** (`validate all`: **60/60** pruebas Blood + **28/28**
+  pruebas Node, lint 0, build; `check-wasm` 9/9). Binario/footer actuales `2.1.0`; bump a
+  `v2.1.1` pendiente de docs/release.
+- Chromium 161: **136/136 OK** en highlighting (spans `.tok` en blood/bloodrun/go/sh/c/asm/js,
+  `text/plain` sin spans, `textContent` exacto vs SSR, paleta/contraste ≥ 4.5, Copiar y
+  Abrir en laboratorio exactos, editor lab, pasos, 390/1440 sin overflow, 0 errores/CSP/
+  requests externos) + **19/19 OK** en regresión rápida = **155/155 OK**.
+- Capturas: **17 PNG** reales (< 400 KB) coherentes; 10 refrescadas por mostrar código
+  (7 mínimas: `go-compare-es/en/detail/mobile`, `leccion-syntax-paso1/2`, `leccion-mobile`;
+  más `lab-ejecutando/error/mobile`); `leccion-ownership-media` y las 6 sin codeblocks se
+  mantuvieron intactas.
+- Incidencias: **UX1 resuelta** en PR #40 y revalidada; **0 abiertas** (0 bloqueantes, 0
+  mayores, 0 menores, 0 cosméticas).
+- Reservas: **Firefox no disponible** en el entorno (NO PROBADO), única reserva real.
+- **Veredicto QA: APTO CON RESERVAS** para v2.1.1: highlighting de codeblocks estáticos,
+  losslessness, copiar/Abrir en laboratorio, contraste, responsive y regresión v2.1
+  verificados en Chromium 161; única reserva pendiente: matriz en Firefox cuando haya
+  binario disponible.
