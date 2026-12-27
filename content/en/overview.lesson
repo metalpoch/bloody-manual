@@ -25,6 +25,10 @@ changing, and the documentation matches the pinned toolchain of this manual, **0
 Cryptography and TLS in Blood are unaudited and must not be used in production. The code in
 this tutorial is for learning, not for shipping a product.
 
+```video /assets/media/memory-loop.mp4 /assets/media/memory-poster.jpg
+Blood keeps memory explicit: one owner, borrowed views and no garbage collector.
+```
+
 ## The ideas behind Blood
 
 - **Ownership without lifetime syntax.** One value has one owner and many borrows. Function

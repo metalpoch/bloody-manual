@@ -47,22 +47,27 @@ let bounded: u64 = std.num.max(n, 0).to_u64()
 Arithmetic is checked by default: overflow traps at runtime. Put `@overflow(wrap)` on a
 function when wrapping arithmetic is intentional; division and remainder by zero still trap.
 
-## Tuples, arrays, slices and `Vec`
+## Tuples, arrays and slices
 
 - Tuples group fixed values of possibly different types: `(u64, str)`. Read their fields
   with `.0`, `.1`, and so on.
 - Arrays have a fixed length known at compile time: `[u64; 3]`.
 - Slices `[T]` are borrowed views into a sequence. Indexing returns a view; slicing
   `xs[..2]` or `xs[1..]` also produces a view.
-- `Vec<T>` is an owned, growable sequence. The prelude provides `Vec`, so no import is
-  needed.
-- `Option<T>` is `.Some(value)` or `.None`. `Result<T, E>` is `.Ok(value)` or `.Err(error)`.
 
 ```blood
 let pair: [u64; 3] = [1, 2, 3]
 let slice: [u64] = pair[..2]
 assert slice.len() == 2
+```
 
+## `Vec`, `Option` and `Result`
+
+- `Vec<T>` is an owned, growable sequence. The prelude provides `Vec`, so no import is
+  needed.
+- `Option<T>` is `.Some(value)` or `.None`. `Result<T, E>` is `.Ok(value)` or `.Err(error)`.
+
+```blood
 let xs: Vec<u64> = []
 xs.push(10)
 xs.push(20)
@@ -283,7 +288,7 @@ test "types and collections" {
 }
 ```
 
-## Playground example
+## Playground example and practice
 
 ```bloodrun
 fn midpoint(a: f64, b: f64) -> f64 {
@@ -311,7 +316,7 @@ The playground only supports the subset documented in
 [Playground](/{{lang}}/playground); structs, enums and traits are compiled with the real
 toolchain using `blood test`.
 
-## Practice
+### Practice
 
 1. Add a `temperature` field with a default to a struct and create a value using `..old`.
 2. Write an enum with three variants (one unit, one tuple, one with named fields) and match

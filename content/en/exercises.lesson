@@ -17,7 +17,8 @@ which are validated with the real toolchain using `blood test`.
 For each exercise: read the objective and prompt, write your own solution in a temporary
 package (`blood new exercises && cd exercises`), run `blood test`, and compare with the
 reference solution. You can also paste the `bloodrun` blocks into the
-[playground](/{{lang}}/playground).
+[playground](/{{lang}}/playground), or practice this example in the [lab](/{{lang}}/lab)
+with the isolated sandbox.
 
 ## Exercise 1 — Sum from 0 to n
 
@@ -197,7 +198,9 @@ pub fn total_positive(texts: Vec<str>) -> u64 {
 **Hint:** Catch both `std.Malformed { .. }` and `std.Overflow { .. }` from `std.num.parse_u64`
 and raise `Invalid { input: text.clone() }`. Check `n == 0` after parsing.
 
-**Reference solution and tests (validate with `blood test`):**
+## Exercise 4 — Reference solution and tests
+
+Validate the complete file with `blood test`:
 
 ```blood
 namespace exercise_errors
@@ -278,7 +281,9 @@ and `entries[1].views == 0`. `take_title(move owned) == "Owned"`. For
 `let Entry { title, .. } = move entry`. For `first_word`, find the space, slice
 `text[0..end]`, and `.clone()` the view to return an owned `str`.
 
-**Reference solution and tests (validate with `blood test`):**
+## Exercise 5 — Reference solution and tests
+
+Validate the complete file with `blood test`:
 
 ```blood
 namespace exercise_ownership

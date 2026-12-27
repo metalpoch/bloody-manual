@@ -65,6 +65,10 @@ Blood descargará esa versión si no está instalada y la usará al entrar en la
 
 ## Primer proyecto real
 
+```still /assets/media/level-0.jpg
+Fundamentos: instala Blood 0.0.24 y pon en marcha tu primer proyecto.
+```
+
 Crea un paquete nuevo, ejecuta sus pruebas y lanza el programa:
 
 ```sh

@@ -1,17 +1,21 @@
 namespace bloody_manual
 
-priv const CSP: str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+priv const CSP: str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 priv const ROUTE_ROOT: u32 = 0u32
 priv const ROUTE_ES_REDIRECT: u32 = 1u32
 priv const ROUTE_EN_REDIRECT: u32 = 2u32
 priv const ROUTE_ES_HOME: u32 = 3u32
 priv const ROUTE_EN_HOME: u32 = 4u32
-priv const ROUTE_ES_LESSON: u32 = 5u32
-priv const ROUTE_EN_LESSON: u32 = 6u32
-priv const ROUTE_ASSETS: u32 = 7u32
-priv const ROUTE_HEALTHZ: u32 = 8u32
-priv const ROUTE_FAVICON: u32 = 9u32
+priv const ROUTE_ES_MAP: u32 = 5u32
+priv const ROUTE_EN_MAP: u32 = 6u32
+priv const ROUTE_ES_LAB: u32 = 7u32
+priv const ROUTE_EN_LAB: u32 = 8u32
+priv const ROUTE_ES_LESSON: u32 = 9u32
+priv const ROUTE_EN_LESSON: u32 = 10u32
+priv const ROUTE_ASSETS: u32 = 11u32
+priv const ROUTE_HEALTHZ: u32 = 12u32
+priv const ROUTE_FAVICON: u32 = 13u32
 
 priv fn add_security_headers(move res: http.Response, cache: str) -> http.Response {
     let r0: http.Response = http.Response.with_header(
@@ -45,61 +49,55 @@ priv fn redirect_response(location: str) -> http.Response {
     add_security_headers(move with_loc, "no-store")
 }
 
-priv fn not_found_page(content_dir: str, lang: Lang) -> http.Response needs { std.sys.Fs } {
-    let items: Vec<Lesson> = load_sidebar(content_dir, lang)
-    let body: str = render_not_found(lang, items)
+priv fn not_found_page(lang: Lang) -> http.Response {
+    let body: str = render_not_found(lang)
     html_response(404u16, move body)
 }
 
-priv fn error_page(content_dir: str, lang: Lang) -> http.Response needs { std.sys.Fs } {
-    let items: Vec<Lesson> = load_sidebar(content_dir, lang)
-    let body: str = render_error(lang, items)
+priv fn error_page(lang: Lang) -> http.Response {
+    let body: str = render_error(lang)
     html_response(500u16, move body)
 }
 
-priv fn home_response(content_dir: str, lang: Lang) -> http.Response needs { std.sys.Fs } {
-    let overview: Lesson = try {
-        load_lesson(content_dir, lang, "overview")?
-    } catch {
-        LessonLoadError.Missing
-        | LessonLoadError.Io
-        | LessonLoadError.Invalid
-        | LessonLoadError.SlugMismatch => return error_page(content_dir, lang),
-    }
+priv fn home_response(lang: Lang) -> http.Response {
+    let body: str = render_home(lang)
+    html_response(200u16, move body)
+}
+
+priv fn map_response(content_dir: str, lang: Lang) -> http.Response needs { std.sys.Fs } {
     let items: Vec<Lesson> = load_sidebar(content_dir, lang)
-    let body: str = render_home(lang, overview, items)
+    let body: str = render_map(lang, items)
+    html_response(200u16, move body)
+}
+
+priv fn lab_response(lang: Lang) -> http.Response {
+    let body: str = render_lab(lang)
     html_response(200u16, move body)
 }
 
 priv fn lesson_response(content_dir: str, lang: Lang, slug: str) -> http.Response needs { std.sys.Fs } {
     if catalog_index(slug) is .None {
-        return not_found_page(content_dir, lang)
+        return not_found_page(lang)
     }
     let lesson: Lesson = try {
         load_lesson(content_dir, lang, slug)?
     } catch {
-        LessonLoadError.Missing => return not_found_page(content_dir, lang),
-        LessonLoadError.Io => return error_page(content_dir, lang),
-        LessonLoadError.Invalid => return error_page(content_dir, lang),
-        LessonLoadError.SlugMismatch => return error_page(content_dir, lang),
+        LessonLoadError.Missing => return not_found_page(lang),
+        LessonLoadError.Io => return error_page(lang),
+        LessonLoadError.Invalid => return error_page(lang),
+        LessonLoadError.SlugMismatch => return error_page(lang),
     }
-    let items: Vec<Lesson> = load_sidebar(content_dir, lang)
-    let body: str = render_lesson(lang, lesson, items)
+    let body: str = render_lesson(lang, lesson)
     html_response(200u16, move body)
 }
 
-priv fn asset_response(
-    content_dir: str,
-    web_dir: str,
-    req: http.Request,
-) -> http.Response needs { std.sys.Fs } {
-    let lang: Lang = .Es
+priv fn asset_response(web_dir: str, req: http.Request) -> http.Response needs { std.sys.Fs } {
     let name: str = match req.param(0u64) {
         .Some(v) => v,
-        .None => return not_found_page(content_dir, lang),
+        .None => return not_found_page(.Es),
     }
-    if name.len() == 0u64 || name.contains("/") || name.contains("\\") {
-        return not_found_page(content_dir, lang)
+    if name.len() == 0u64 || name.starts_with("/") || name.contains("\\") {
+        return not_found_page(.Es)
     }
     let root: str = std.path.join(web_dir, "assets")
     let raw_path: str = "/${name}"
@@ -112,12 +110,12 @@ priv fn asset_response(
         std.path.OsPath.from_str(root), raw_path, req, opts
     )
     if res.status == 404u16 {
-        return not_found_page(content_dir, lang)
+        return not_found_page(.Es)
     }
     add_security_headers(move res, "no-cache")
 }
 
-/// Blood HTTP application layer serving the bilingual tutorial.
+/// Blood HTTP application layer serving the bilingual v2 tutorial.
 pub layer Site(move content_dir: str, move web_dir: str): http.App needs { std.sys.Fs } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add(http.Method.Get, "/", ROUTE_ROOT)?
@@ -125,6 +123,10 @@ pub layer Site(move content_dir: str, move web_dir: str): http.App needs { std.s
         b.add(http.Method.Get, "/en", ROUTE_EN_REDIRECT)?
         b.add(http.Method.Get, "/es/", ROUTE_ES_HOME)?
         b.add(http.Method.Get, "/en/", ROUTE_EN_HOME)?
+        b.add(http.Method.Get, "/es/ruta", ROUTE_ES_MAP)?
+        b.add(http.Method.Get, "/en/ruta", ROUTE_EN_MAP)?
+        b.add(http.Method.Get, "/es/lab", ROUTE_ES_LAB)?
+        b.add(http.Method.Get, "/en/lab", ROUTE_EN_LAB)?
         b.add(http.Method.Get, "/es/{slug}", ROUTE_ES_LESSON)?
         b.add(http.Method.Get, "/en/{slug}", ROUTE_EN_LESSON)?
         b.add(http.Method.Get, "/assets/*path", ROUTE_ASSETS)?
@@ -137,7 +139,7 @@ pub layer Site(move content_dir: str, move web_dir: str): http.App needs { std.s
             if res.status == 405u16 {
                 return add_security_headers(move res, "no-store")
             }
-            return not_found_page(content_dir, .Es)
+            return not_found_page(.Es)
         }
         let id: u32 = req.route_id()
         if id == ROUTE_ROOT {
@@ -147,23 +149,31 @@ pub layer Site(move content_dir: str, move web_dir: str): http.App needs { std.s
         } else if id == ROUTE_EN_REDIRECT {
             redirect_response("/en/")
         } else if id == ROUTE_ES_HOME {
-            home_response(content_dir, .Es)
+            home_response(.Es)
         } else if id == ROUTE_EN_HOME {
-            home_response(content_dir, .En)
+            home_response(.En)
+        } else if id == ROUTE_ES_MAP {
+            map_response(content_dir, .Es)
+        } else if id == ROUTE_EN_MAP {
+            map_response(content_dir, .En)
+        } else if id == ROUTE_ES_LAB {
+            lab_response(.Es)
+        } else if id == ROUTE_EN_LAB {
+            lab_response(.En)
         } else if id == ROUTE_ES_LESSON {
             let slug: str = match req.param(0u64) {
                 .Some(v) => v,
-                .None => return not_found_page(content_dir, .Es),
+                .None => return not_found_page(.Es),
             }
             lesson_response(content_dir, .Es, slug)
         } else if id == ROUTE_EN_LESSON {
             let slug: str = match req.param(0u64) {
                 .Some(v) => v,
-                .None => return not_found_page(content_dir, .En),
+                .None => return not_found_page(.En),
             }
             lesson_response(content_dir, .En, slug)
         } else if id == ROUTE_ASSETS {
-            asset_response(content_dir, web_dir, req)
+            asset_response(web_dir, req)
         } else if id == ROUTE_HEALTHZ {
             let res: http.Response = http.Response.text(200u16, "ok\n")
             let typed: http.Response = http.Response.with_content_type(
@@ -173,7 +183,7 @@ pub layer Site(move content_dir: str, move web_dir: str): http.App needs { std.s
         } else if id == ROUTE_FAVICON {
             redirect_response("/assets/favicon.svg")
         } else {
-            not_found_page(content_dir, .Es)
+            not_found_page(.Es)
         }
     }
 }

@@ -14,7 +14,7 @@ You will learn the core syntax of Blood: comments, namespaces and visibility, mu
 `@derive`, and the basics of pattern matching. Along the way you will see which habits from
 other languages do **not** apply to Blood.
 
-## Comments, statements and blocks
+## File rules: comments, blocks and namespaces
 
 - Line comments start with `//`. Doc comments start with `///`.
 - Block comments `/* ... */` are not supported; use `//` on each line.
@@ -29,8 +29,6 @@ fn add(a: u64, b: u64) -> u64 {
     a + b
 }
 ```
-
-## Namespaces and visibility
 
 Every `.blood` file belongs to a package and starts one or more namespace blocks:
 
@@ -143,7 +141,7 @@ pub struct Point {
 - `@derive(...)` is generated at compile time; there is no `impl` needed for these built-in
   structural traits.
 
-## Structs, enums and update syntax
+## Structs and update syntax
 
 Structs have named fields and optional defaults:
 
@@ -161,6 +159,8 @@ let q = Point { x: 5, ..p } // x: 5, y: 2
 The `..base` update takes every remaining field from `base`. Fields that are not `Copy`
 are moved from `base`; clone them first if you still need the old value. A field shorthand
 such as `Point { x, y: 0 }` uses the local variable `x` for the field `x`.
+
+## Enums and payloads
 
 Enums can have unit variants, positional payloads and named fields:
 
@@ -208,7 +208,7 @@ assert count == 7
 The full pattern language, control flow and loops are covered in
 [Control flow](/{{lang}}/control-flow).
 
-## A complete syntax example
+## Complete syntax example and warm-up
 
 ```blood
 namespace syntax_demo
@@ -253,7 +253,7 @@ test "syntax works as described" {
 }
 ```
 
-## Executable syntax warm-up
+The same rules run in the browser playground as a `bloodrun` block:
 
 ```bloodrun
 test "literals, interpolation and operators" {
@@ -269,7 +269,7 @@ test "literals, interpolation and operators" {
 }
 ```
 
-## Common mistakes
+## Common mistakes and practice
 
 - Writing `let mut x = 1`: write `let x = 1`; `let` is already mutable.
 - Putting `;` at the end of lines: remove it.
@@ -280,7 +280,7 @@ test "literals, interpolation and operators" {
 - Deriving `Eq` and comparing structs with `==` accidentally: derive it, or the compiler
   will refuse the comparison.
 
-## Practice
+### Practice
 
 Write a small file with a struct `Book` (title, pages with a default), an enum `Shelf`
 with `Empty`, `One(Book)` and `Many { count: u64 }`, and a function that returns a string

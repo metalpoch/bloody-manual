@@ -56,7 +56,7 @@ Package {
 
 Run `blood pkg lock` after writing the manifest.
 
-## The application (`src/main.blood`)
+## The application code (`src/main.blood`)
 
 ```blood
 namespace counter
@@ -118,7 +118,7 @@ test "draws headless" {
 }
 ```
 
-How the UI model works:
+## State, draw and messages
 
 - `State` holds your application data. `Msg` describes everything the user can do. Both
   are declared `Copy` here; non-`Copy` state works with `ui.app.run` as well because
@@ -130,6 +130,8 @@ How the UI model works:
   a closure with `mut v` for the children.
 - Leaves such as `v.text`, `v.button` and `ui.kit.switch` take a key and a message. A
   button sends its message; `ui.kit.switch` toggles a boolean and sends `Msg.ToggleDark`.
+## Update logic, window and keys
+
 - `on(mut s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>)` updates the state when a
   message arrives. `ui.Cmds` can request effects such as sending another message, delaying
   a message, moving focus, animating a property or quitting; it is unused here.

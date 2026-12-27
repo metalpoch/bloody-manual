@@ -16,6 +16,10 @@ con `?`, usar `??` y `try`/`catch`, y declarar servicios con `needs`/`provide` y
 un resultado con error (`.Ok(x)` o `.Err(e)`). El operador `?` propaga el caso ausente o de
 error; `??` aporta un valor por defecto (para `Option` o cualquier fallo).
 
+```video /assets/media/effects-loop.mp4 /assets/media/effects-poster.jpg
+Errores explícitos y efectos declarados: lo que falla se ve en la firma.
+```
+
 ```blood
 pub fn mitad(n: u64) -> Option<u64> {
     if n % 2 == 0 { .Some(n / 2) } else { .None }

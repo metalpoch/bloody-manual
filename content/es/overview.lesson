@@ -33,6 +33,10 @@ Los rasgos que más verás a lo largo del curso son:
   implementaciones a partir de la forma del tipo.
 - **Sin imports**: cada archivo declara un `namespace` y se usan rutas cualificadas.
 
+```video /assets/media/memory-loop.mp4 /assets/media/memory-poster.jpg
+Ownership, efectos y compilación nativa: las ideas que sostienen Blood.
+```
+
 ## Tu primer vistazo a un programa Blood
 
 Un programa mínimo declara un namespace, puede usar `pub` para exportar y devuelve un código de
@@ -78,7 +82,8 @@ navegador mientras avanzas.
 Antes de instalar nada, prueba a modificar el ejemplo anterior mentalmente: cambia `21` por
 `10` y comprueba qué devolvería `main`. Después abre la lección de
 [instalación](/{{lang}}/install) y prepara el entorno para ejecutar tus propios programas con
-`blood test` y `blood run`.
+`blood test` y `blood run`. Cuando quieras experimentar por tu cuenta, abre el
+[laboratorio](/{{lang}}/lab): es el único lugar del manual donde el código se edita y ejecuta.
 
 ¿Quieres explorar el proyecto oficial? Visita [blood-lang.org](https://blood-lang.org/), el
 [repositorio de Blood](https://github.com/anomalyco/blood) o el
