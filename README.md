@@ -8,9 +8,9 @@ navegador dentro de un WebAssembly aislado (Web Worker, cero imports).
 
 ## Estado actual
 
-- Versión: **v1.0.0** en `dev`, preparada para merge final a `main` y tag `v1.0.0`. QA real
-  y visual completada en Chromium 161 con veredicto **APTO CON RESERVAS** (reserva: Firefox no
-  disponible en el entorno); ver `docs/QA.md`, `docs/PLAN.md` y
+- Versión: **v1.0.0** publicada (tag `v1.0.0`; [GitHub Release](https://github.com/metalpoch/bloody-manual/releases/tag/v1.0.0)).
+  QA real y visual completada en Chromium 161 con veredicto **APTO CON RESERVAS** (reserva:
+  Firefox no disponible en el entorno); ver `docs/QA.md`, `docs/PLAN.md` y
   `docs/release-notes-v1.0.0.md`.
 - Calidad: `./scripts/odd.sh validate all` en verde (48 pruebas Blood + 12 JS) y CI de GitHub
   Actions en verde (run `52063388299`).
