@@ -1,0 +1,667 @@
+namespace bloody_manual
+
+/// One Go ↔ Blood comparison case, with localized texts and verified code snippets.
+pub struct CompareCase {
+    pub id: str,
+    pub tag_es: str,
+    pub tag_en: str,
+    pub title_es: str,
+    pub title_en: str,
+    pub summary_es: str,
+    pub summary_en: str,
+    pub go_code: str,
+    pub blood_code: str,
+    pub blood_lang: str,
+    pub go_note_es: str,
+    pub go_note_en: str,
+    pub blood_note_es: str,
+    pub blood_note_en: str,
+    pub verdict_es: str,
+    pub verdict_en: str,
+}
+
+priv const GO_HOLA_MUNDO: str = r#"package main
+
+import "fmt"
+
+func main() {
+	fmt.Println("Hola, mundo")
+}
+"#
+
+priv const BLOOD_HOLA_MUNDO: str = r#"namespace hola
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("Hola, mundo\n")?
+}
+"#
+
+priv const GO_VARIABLES: str = r#"package main
+
+import "fmt"
+
+const Pi = 3.14159
+
+func main() {
+	nombre := "Ada"
+	edad := 36
+	activo := true
+	fmt.Println(nombre, edad, activo, Pi)
+}
+"#
+
+priv const BLOOD_VARIABLES: str = r#"namespace variables
+
+pub const PI: f64 = 3.14159
+
+pub fn demo() -> str {
+    let nombre: str = "Ada"
+    let edad: u64 = 36
+    let activo: bool = true
+    "$nombre tiene $edad años, activo=$activo, pi=$PI"
+}
+
+test "variables y constantes" {
+    assert demo().contains("Ada")
+    assert PI > 3.0 && PI < 4.0
+}
+"#
+
+priv const GO_FUNCIONES: str = r#"package main
+
+import "fmt"
+
+func doble(n int) int {
+	return n * 2
+}
+
+func main() {
+	fmt.Println(doble(21))
+}
+"#
+
+priv const BLOOD_FUNCIONES: str = r#"fn doble(n: u64) -> u64 {
+    n * 2
+}
+
+test "funciones" {
+    assert doble(21) == 42
+    let _ = dbg(doble(5))
+}
+"#
+
+priv const GO_ERRORES: str = r#"package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+var ErrSaldo = errors.New("saldo insuficiente")
+
+func retirar(saldo, monto int) (int, error) {
+	if monto > saldo {
+		return 0, ErrSaldo
+	}
+	return saldo - monto, nil
+}
+
+func main() {
+	if _, err := retirar(100, 150); errors.Is(err, ErrSaldo) {
+		fmt.Println(err)
+	}
+}
+"#
+
+priv const BLOOD_ERRORES: str = r#"namespace errores
+
+@derive(Eq, Show)
+pub struct SaldoInsuficiente {
+    pub saldo: u64,
+    pub monto: u64,
+}
+
+pub fn retirar(saldo: u64, monto: u64) -> u64 fails { SaldoInsuficiente } {
+    if monto > saldo {
+        fail SaldoInsuficiente { saldo, monto }
+    }
+    saldo - monto
+}
+
+test "errores explícitos" {
+    assert retirar(100, 30)? == 70
+    let fallo = try {
+        let _ = retirar(100, 150)?
+        false
+    } catch {
+        SaldoInsuficiente { saldo: s, monto: m } => s == 100 && m == 150
+    }
+    assert fallo
+}
+"#
+
+priv const GO_STRUCTS: str = r#"package main
+
+import "fmt"
+
+type Punto struct {
+	X, Y int
+}
+
+func (p Punto) Mover(dx, dy int) Punto {
+	p.X += dx
+	p.Y += dy
+	return p
+}
+
+func main() {
+	p := Punto{X: 1, Y: 2}.Mover(3, -2)
+	fmt.Println(p.X, p.Y)
+}
+"#
+
+priv const BLOOD_STRUCTS: str = r#"namespace structs
+
+@derive(Copy, Eq, Show)
+pub struct Punto {
+    pub x: i64 = 0,
+    pub y: i64 = 0,
+}
+
+pub fn Punto.mover(p: Punto, dx: i64, dy: i64) -> Punto {
+    Punto { x: p.x + dx, y: p.y + dy, ..p }
+}
+
+test "structs y métodos" {
+    let p0 = Punto { x: 1, y: 2 }
+    let p = p0.mover(3, -2)
+    assert p.x == 4 && p.y == 0
+    assert p0.x == 1 && p0.y == 2
+}
+"#
+
+priv const GO_INTERFACES: str = r#"package main
+
+import "fmt"
+
+type Saludador interface {
+	Saludar() string
+}
+
+type Persona struct{ Nombre string }
+
+func (p Persona) Saludar() string { return "Hola, " + p.Nombre }
+
+func main() {
+	var s Saludador = Persona{Nombre: "Ada"}
+	fmt.Println(s.Saludar())
+}
+"#
+
+priv const BLOOD_INTERFACES: str = r#"namespace interfaces
+
+pub trait Saludador {
+    fn saludar(x: Self) -> str;
+}
+
+@derive(Eq, Show)
+pub struct Persona {
+    pub nombre: str,
+}
+
+impl Saludador for Persona {
+    fn saludar(x: Self) -> str { "Hola, ${x.nombre}" }
+}
+
+pub fn presentar<T: Saludador>(x: T) -> str {
+    Saludador.saludar(x)
+}
+
+test "interfaces y traits" {
+    assert presentar(Persona { nombre: "Ada" }) == "Hola, Ada"
+}
+"#
+
+priv const GO_COLECCIONES: str = r#"package main
+
+import "fmt"
+
+func main() {
+	nums := []int{3, 1, 2}
+	nums = append(nums, 4)
+	edades := map[string]int{"ana": 30, "bob": 25}
+	fmt.Println(len(nums), edades["ana"])
+}
+"#
+
+priv const BLOOD_COLECCIONES: str = r#"namespace colecciones
+
+test "Vec y Map" {
+    let nums: Vec<u64> = [3, 1, 2]
+    nums.push(4)
+    nums.sort()
+    assert nums.len() == 4 && nums[0] == 1
+
+    let edades: Map<str, u64> = Map.new()
+    edades.insert_str_view("ana", 30)
+    edades.insert_str_view("bob", 25)
+    assert edades.lookup_str("ana") == .Some(30)
+    assert edades.contains_str("ana")
+}
+"#
+
+priv const GO_NIL_OWNERSHIP: str = r#"package main
+
+import "fmt"
+
+func main() {
+	var p *int
+	if p == nil {
+		fmt.Println("nil")
+	}
+	n := 7
+	p = &n
+	fmt.Println(*p)
+}
+"#
+
+priv const BLOOD_NIL_OWNERSHIP: str = r#"namespace ownership
+
+@derive(Copy, Eq, Show)
+pub struct Punto {
+    pub x: i64,
+    pub y: i64,
+}
+
+pub fn mover(p: Punto, dx: i64) -> Punto {
+    Punto { x: p.x + dx, ..p }
+}
+
+pub fn primero(xs: [u64]) -> Option<u64> {
+    if xs.len() == 0 { .None } else { .Some(xs[0]) }
+}
+
+pub fn caja(n: u64) -> u64 {
+    let b: Box<u64> = Box.new(n)
+    b.get() + 1
+}
+
+test "ownership y ausencia sin nil" {
+    let p = Punto { x: 1, y: 2 }
+    let q = mover(p, 3)
+    assert p.x == 1 && q.x == 4
+    let xs: [u64] = [10, 20]
+    assert primero(xs) == .Some(10)
+    let vacio: [u64] = []
+    assert primero(vacio) is .None
+    assert caja(41) == 42
+}
+"#
+
+priv const GO_DEFER: str = r#"package main
+
+import (
+	"fmt"
+	"os"
+)
+
+func main() {
+	f, err := os.CreateTemp("", "demo-*")
+	if err != nil {
+		panic(err)
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
+	fmt.Println("trabajo hecho")
+}
+"#
+
+priv const BLOOD_DEFER: str = r#"namespace defer_demo
+
+pub fn escribir_linea(ruta: str, linea: str) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(ruta, std.sys.OpenHow.Truncate)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd, linea)?
+}
+
+test "defer y limpieza" {
+    provide { std.sys.MemFs } {
+        escribir_linea("/nota.txt", "hola")?
+        assert std.sys.Fs.read_text("/nota.txt")? == "hola"
+    }
+}
+"#
+
+priv const GO_CONCURRENCIA: str = r#"package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+func main() {
+	var wg sync.WaitGroup
+	resultados := make(chan int, 2)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func(n int) {
+			defer wg.Done()
+			resultados <- n * 2
+		}(i + 1)
+	}
+	wg.Wait()
+	close(resultados)
+	for r := range resultados {
+		fmt.Println(r)
+	}
+}
+"#
+
+priv const BLOOD_CONCURRENCIA: str = r#"namespace concurrencia
+
+pub fn suma_paralela(a: u64, b: u64) -> u64 needs { std.tasks.Tasks } {
+    let (x, y) = all { a * 2, b * 2 }
+    x + y
+}
+
+test "tareas estructuradas" {
+    provide { std.tasks.Tasks.Deterministic } {
+        assert suma_paralela(3, 4) == 14
+    }
+}
+"#
+
+priv const GO_TESTS: str = r#"package main
+
+import "testing"
+
+func Suma(a, b int) int { return a + b }
+
+func TestSuma(t *testing.T) {
+	if got := Suma(2, 3); got != 5 {
+		t.Fatalf("suma(2, 3) = %d; quiero 5", got)
+	}
+}
+"#
+
+priv const BLOOD_TESTS: str = r#"fn suma(a: u64, b: u64) -> u64 {
+    a + b
+}
+
+test "suma básica" {
+    assert suma(2, 3) == 5
+    let _ = dbg(suma(10, 20))
+}
+"#
+
+priv const GO_MODULOS: str = r#"// go.mod: module example.com/demo
+package main
+
+import (
+	"fmt"
+
+	"example.com/demo/saludo"
+)
+
+func main() {
+	fmt.Println(saludo.Hola("Ada"))
+}
+"#
+
+priv const BLOOD_MODULOS: str = r#"// package.blood:
+// Package { name: "tienda", entry: "tienda.main" }
+
+namespace tienda
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("Hola, Ada\n")?
+}
+"#
+
+priv const GO_GENERICOS: str = r#"package main
+
+import "fmt"
+
+type Number interface {
+	~int | ~float64
+}
+
+func Mayor[T Number](a, b T) T {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func main() {
+	fmt.Println(Mayor(3, 9))
+}
+"#
+
+priv const BLOOD_GENERICOS: str = r#"namespace genericos
+
+pub fn mayor<T: std.Ord + std.Copy>(move a: T, move b: T) -> T {
+    match a.cmp(b) {
+        .Less => b,
+        _ => a,
+    }
+}
+
+test "genéricos y traits" {
+    assert mayor(3u64, 9u64) == 9u64
+    let a: f64 = 2.5
+    let b: f64 = 1.5
+    assert mayor(a, b) == a
+}
+"#
+
+priv const GO_BUILD: str = r#"package main
+
+import "fmt"
+
+func main() {
+	fmt.Println("binario listo")
+}
+"#
+
+priv const BLOOD_BUILD: str = r#"namespace build_demo
+
+pub fn doble(n: u64) -> u64 {
+    n * 2
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("binario listo\n")?
+}
+
+test "comprueba doble" {
+    assert doble(21) == 42
+}
+"#
+
+/// The 14 bilingual comparison cases in display order.
+pub fn compare_cases() -> Vec<CompareCase> {
+    let out: Vec<CompareCase> = []
+    out.push(CompareCase {
+        id: "hola-mundo",
+        tag_es: "Sintaxis", tag_en: "Syntax",
+        title_es: "Hola mundo y main", title_en: "Hello world and main",
+        summary_es: "El punto de entrada mínimo: package main en Go y namespace + pub fn main en Blood.",
+        summary_en: "The minimal entry point: package main in Go and namespace + pub fn main in Blood.",
+        go_code: GO_HOLA_MUNDO.clone(), blood_code: BLOOD_HOLA_MUNDO.clone(), blood_lang: "blood",
+        go_note_es: "package main y func main() forman el binario; fmt.Println escribe en stdout.", go_note_en: "package main and func main() make the binary; fmt.Println writes to stdout.",
+        blood_note_es: "namespace agrupa el paquete; main declara needs { std.sys.Stdio } y propaga IoError con ?.", blood_note_en: "namespace groups the package; main declares needs { std.sys.Stdio } and propagates IoError with ?.",
+        verdict_es: "Blood hace explícitos el servicio de salida y el error que Go oculta tras fmt.Println.", verdict_en: "Blood makes the output service and error explicit, which Go hides behind fmt.Println.",
+    })
+    out.push(CompareCase {
+        id: "variables",
+        tag_es: "Sintaxis", tag_en: "Syntax",
+        title_es: "Variables y constantes", title_en: "Variables and constants",
+        summary_es: "Constantes y variables locales: inferencia con := en Go y let mutable en Blood.",
+        summary_en: "Constants and local variables: := inference in Go and mutable let in Blood.",
+        go_code: GO_VARIABLES.clone(), blood_code: BLOOD_VARIABLES.clone(), blood_lang: "blood",
+        go_note_es: "const sin tipo se adapta al contexto; := declara variables locales con tipo inferido.", go_note_en: "An untyped const adapts to context; := declares local variables with inferred type.",
+        blood_note_es: "const declara la constante con tipo; let es mutable por defecto y admite anotación opcional.", blood_note_en: "const declares the typed constant; let is mutable by default and accepts optional annotations.",
+        verdict_es: "Las variables de Blood son mutables sin palabra extra; Go separa const, var y :=.", verdict_en: "Blood locals are mutable without an extra keyword; Go separates const, var and :=.",
+    })
+    out.push(CompareCase {
+        id: "funciones",
+        tag_es: "Sintaxis", tag_en: "Syntax",
+        title_es: "Funciones y retornos", title_en: "Functions and returns",
+        summary_es: "Funciones con tipos, retorno por expresión final y pruebas ejecutables en el playground.",
+        summary_en: "Typed functions, tail-expression returns and playground-executable tests.",
+        go_code: GO_FUNCIONES.clone(), blood_code: BLOOD_FUNCIONES.clone(), blood_lang: "bloodrun",
+        go_note_es: "func doble devuelve int y main imprime el resultado.", go_note_en: "func doble returns int and main prints the result.",
+        blood_note_es: "Los parámetros anotan el tipo; la última expresión es el retorno y el bloque bloodrun corre en el sandbox.", blood_note_en: "Parameters annotate the type; the last expression is the return and a bloodrun block runs in the sandbox.",
+        verdict_es: "Misma idea de función; Blood añade retorno tail y tests en el mismo archivo.", verdict_en: "Same function idea; Blood adds tail returns and tests in the same file.",
+    })
+    out.push(CompareCase {
+        id: "errores",
+        tag_es: "Errores", tag_en: "Errors",
+        title_es: "Errores explícitos", title_en: "Explicit errors",
+        summary_es: "Errores como valor: (resultado, error) con errors.Is en Go; fails, ? y try/catch en Blood.",
+        summary_en: "Errors as values: (result, error) with errors.Is in Go; fails, ? and try/catch in Blood.",
+        go_code: GO_ERRORES.clone(), blood_code: BLOOD_ERRORES.clone(), blood_lang: "blood",
+        go_note_es: "La función devuelve (int, error); errors.Is compara el error centinela ErrSaldo.", go_note_en: "The function returns (int, error); errors.Is compares the sentinel error ErrSaldo.",
+        blood_note_es: "La firma declara fails { SaldoInsuficiente }; ? propaga el fallo y try/catch lo captura con campos.", blood_note_en: "The signature declares fails { SaldoInsuficiente }; ? propagates failure and try/catch captures its fields.",
+        verdict_es: "Go devuelve el error como segundo valor; Blood lo tipa en la firma y obliga a gestionarlo.", verdict_en: "Go returns the error as a second value; Blood types it in the signature and requires handling it.",
+    })
+    out.push(CompareCase {
+        id: "structs",
+        tag_es: "Tipos", tag_en: "Types",
+        title_es: "Structs y métodos", title_en: "Structs and methods",
+        summary_es: "Structs y métodos: receptores de valor en Go y métodos T.f con @derive(Copy) en Blood.",
+        summary_en: "Structs and methods: value receivers in Go and T.f methods with @derive(Copy) in Blood.",
+        go_code: GO_STRUCTS.clone(), blood_code: BLOOD_STRUCTS.clone(), blood_lang: "blood",
+        go_note_es: "Punto es un struct con campos exportados; Mover usa receptor por valor y devuelve una copia.", go_note_en: "Punto is a struct with exported fields; Mover uses a value receiver and returns a copy.",
+        blood_note_es: "Los campos pueden tener defaults; @derive(Copy) hace copiable el struct y mover devuelve uno nuevo con ..p.", blood_note_en: "Fields may have defaults; @derive(Copy) makes the struct copyable and mover returns a new one with ..p.",
+        verdict_es: "Los structs se parecen; Blood hace explícito cuándo un valor se copia y permite defaults en campos.", verdict_en: "Structs look similar; Blood makes copies explicit and allows field defaults.",
+    })
+    out.push(CompareCase {
+        id: "interfaces",
+        tag_es: "Tipos", tag_en: "Types",
+        title_es: "Interfaces y traits", title_en: "Interfaces and traits",
+        summary_es: "Polimorfismo: interfaces implícitas en Go y traits con impl explícito en Blood.",
+        summary_en: "Polymorphism: implicit interfaces in Go and traits with explicit impl in Blood.",
+        go_code: GO_INTERFACES.clone(), blood_code: BLOOD_INTERFACES.clone(), blood_lang: "blood",
+        go_note_es: "Cualquier tipo con Saludar() satisface Saludador sin declararlo; la interfaz se asigna en main.", go_note_en: "Any type with Saludar() satisfies Saludador without declaring it; the interface is assigned in main.",
+        blood_note_es: "El trait se declara y se implementa con impl explícito; presentar usa un genérico acotado por Saludador.", blood_note_en: "The trait is declared and implemented explicitly; presentar uses a generic bounded by Saludador.",
+        verdict_es: "Go resuelve el contrato por método; Blood requiere un impl nominal y lo conecta con genéricos.", verdict_en: "Go resolves the contract structurally; Blood requires a nominal impl connected through generics.",
+    })
+    out.push(CompareCase {
+        id: "colecciones",
+        tag_es: "Datos", tag_en: "Data",
+        title_es: "Slices, arrays y mapas", title_en: "Slices, arrays and maps",
+        summary_es: "Secuencias y mapas: slices y maps nativos en Go; Vec y Map de la librería estándar en Blood.",
+        summary_en: "Sequences and maps: native slices and maps in Go; Vec and Map from the standard library in Blood.",
+        go_code: GO_COLECCIONES.clone(), blood_code: BLOOD_COLECCIONES.clone(), blood_lang: "blood",
+        go_note_es: "append devuelve un slice nuevo; el mapa se indexa directamente y un acceso ausente devuelve el valor cero.", go_note_en: "append returns a new slice; maps are indexed directly and a missing key yields the zero value.",
+        blood_note_es: "Vec tiene push, sort y len; Map usa insert_str_view y lookup_str con Option para distinguir ausencia.", blood_note_en: "Vec has push, sort and len; Map uses insert_str_view and lookup_str with Option to distinguish absence.",
+        verdict_es: "Mismo modelo de datos; Blood devuelve Option al consultar un mapa y evita el valor cero silencioso.", verdict_en: "Same data model; Blood returns Option when querying a map and avoids the silent zero value.",
+    })
+    out.push(CompareCase {
+        id: "nil-ownership",
+        tag_es: "Memoria", tag_en: "Memory",
+        title_es: "nil, punteros y ownership", title_en: "nil, pointers and ownership",
+        summary_es: "Ausencia y memoria: nil y punteros en Go; Option, Box y ownership sin GC en Blood.",
+        summary_en: "Absence and memory: nil and pointers in Go; Option, Box and ownership without GC in Blood.",
+        go_code: GO_NIL_OWNERSHIP.clone(), blood_code: BLOOD_NIL_OWNERSHIP.clone(), blood_lang: "blood",
+        go_note_es: "Un puntero puede ser nil; &n toma la dirección de n y *p la lee. El GC libera la memoria.", go_note_en: "A pointer can be nil; &n takes the address of n and *p reads it. The GC frees memory.",
+        blood_note_es: "No hay nil: la ausencia se modela con Option; Box es un dueño explícito y mover presta por defecto sin GC.", blood_note_en: "There is no nil: absence is modeled with Option; Box is an explicit owner and mover borrows by default without GC.",
+        verdict_es: "Go usa nil, punteros y GC; Blood sustituye nil por Option y hace visible la propiedad en la firma.", verdict_en: "Go uses nil, pointers and a GC; Blood replaces nil with Option and makes ownership visible in signatures.",
+    })
+    out.push(CompareCase {
+        id: "defer",
+        tag_es: "Errores", tag_en: "Errors",
+        title_es: "defer y limpieza", title_en: "defer and cleanup",
+        summary_es: "Limpieza de recursos: defer en Go y defer/errdefer con servicios en Blood.",
+        summary_en: "Resource cleanup: defer in Go and defer/errdefer with services in Blood.",
+        go_code: GO_DEFER.clone(), blood_code: BLOOD_DEFER.clone(), blood_lang: "blood",
+        go_note_es: "defer apila Close y Remove en LIFO y se ejecuta al volver de main.", go_note_en: "defer stacks Close and Remove in LIFO order and runs when main returns.",
+        blood_note_es: "defer cierra el descriptor incluso con ?; errdefer se reserva para el camino de fallo y Fs es un servicio declarado.", blood_note_en: "defer closes the descriptor even through ?; errdefer handles the failure path and Fs is a declared service.",
+        verdict_es: "Mismo orden LIFO; Blood añade errdefer y pruebas con MemFs sin tocar el disco.", verdict_en: "Same LIFO order; Blood adds errdefer and tests with MemFs without touching disk.",
+    })
+    out.push(CompareCase {
+        id: "concurrencia",
+        tag_es: "Concurrencia", tag_en: "Concurrency",
+        title_es: "Goroutines, canales y tareas", title_en: "Goroutines, channels and tasks",
+        summary_es: "Concurrencia estructurada: goroutines, WaitGroup y canales en Go; scope/all y Tasks en Blood.",
+        summary_en: "Structured concurrency: goroutines, WaitGroup and channels in Go; scope/all and Tasks in Blood.",
+        go_code: GO_CONCURRENCIA.clone(), blood_code: BLOOD_CONCURRENCIA.clone(), blood_lang: "blood",
+        go_note_es: "Las goroutines se coordinan con WaitGroup y un canal con buffer; close y range cierran el flujo.", go_note_en: "Goroutines coordinate through a WaitGroup and a buffered channel; close and range finish the flow.",
+        blood_note_es: "all crea tareas dentro de un scope léxico que se une al salir; Tasks admite pool real o determinista en tests.", blood_note_en: "all spawns tasks inside a lexical scope that joins on exit; Tasks supports a real pool or a deterministic test layer.",
+        verdict_es: "Go improvisa con goroutines y canales; Blood agrupa las tareas en un scope que espera y cancela por ti.", verdict_en: "Go coordinates goroutines and channels by hand; Blood groups tasks in a scope that joins and cancels for you.",
+    })
+    out.push(CompareCase {
+        id: "tests",
+        tag_es: "Tooling", tag_en: "Tooling",
+        title_es: "Tests y aserciones", title_en: "Tests and assertions",
+        summary_es: "Pruebas: testing.T y archivos _test.go en Go; bloques test y assert integrados en Blood.",
+        summary_en: "Testing: testing.T and _test.go files in Go; test and assert blocks built into Blood.",
+        go_code: GO_TESTS.clone(), blood_code: BLOOD_TESTS.clone(), blood_lang: "bloodrun",
+        go_note_es: "TestSuma usa t.Fatalf y debe vivir en un archivo _test.go junto a go test.", go_note_en: "TestSuma uses t.Fatalf and must live in a _test.go file run by go test.",
+        blood_note_es: "test define una prueba en el mismo paquete; assert y dbg están integrados y el bloque corre en el playground.", blood_note_en: "test defines a test in the same package; assert and dbg are built in and the block runs in the playground.",
+        verdict_es: "Go separa pruebas y ejecuta con go test; Blood incrusta test/assert y puede correr el mismo fragmento en el sandbox.", verdict_en: "Go separates tests and runs go test; Blood embeds test/assert and can run the same snippet in the sandbox.",
+    })
+    out.push(CompareCase {
+        id: "modulos",
+        tag_es: "Tooling", tag_en: "Tooling",
+        title_es: "Paquetes, módulos y dependencias", title_en: "Packages, modules and dependencies",
+        summary_es: "Organización: go.mod e import por ruta en Go; package.blood, workspace.blood y namespaces sin imports en Blood.",
+        summary_en: "Organization: go.mod and path imports in Go; package.blood, workspace.blood and import-free namespaces in Blood.",
+        go_code: GO_MODULOS.clone(), blood_code: BLOOD_MODULOS.clone(), blood_lang: "blood",
+        go_note_es: "go.mod fija module example.com/demo; el import resuelve el subpaquete local saludo y el proxy gestiona dependencias externas.", go_note_en: "go.mod sets module example.com/demo; the import resolves the local saludo subpackage and the proxy handles external dependencies.",
+        blood_note_es: "package.blood declara nombre, versión y entry; los símbolos se llaman con su namespace completo y los deps se fijan en package.lock.", blood_note_en: "package.blood declares name, version and entry; symbols are called by full namespace and deps are pinned in package.lock.",
+        verdict_es: "Go resuelve paquetes por URL de módulo; Blood usa manifiestos y nombres cualificados sin imports.", verdict_en: "Go resolves packages by module URL; Blood uses manifests and qualified names without imports.",
+    })
+    out.push(CompareCase {
+        id: "genericos",
+        tag_es: "Tipos", tag_en: "Types",
+        title_es: "Genéricos y traits", title_en: "Generics and traits",
+        summary_es: "Genéricos: restricciones con interfaces y ~tipos en Go; parámetros de tipo con traits y std.Ord en Blood.",
+        summary_en: "Generics: interface and ~type constraints in Go; type parameters with traits and std.Ord in Blood.",
+        go_code: GO_GENERICOS.clone(), blood_code: BLOOD_GENERICOS.clone(), blood_lang: "blood",
+        go_note_es: "Number agrupa int y float64 con ~; Mayor[T Number] compara con > y se instancia solo.", go_note_en: "Number groups int and float64 with ~; Mayor[T Number] compares with > and is instantiated automatically.",
+        blood_note_es: "El parámetro T se acota con std.Ord + std.Copy; a.cmp(b) devuelve Ordering y los literales necesitan tipo.", blood_note_en: "The T parameter is bounded by std.Ord + std.Copy; a.cmp(b) returns Ordering and literals need a type.",
+        verdict_es: "Ambos usan genéricos con restricciones; Blood expresa el orden con traits y sin operadores sobrecargados.", verdict_en: "Both use constrained generics; Blood expresses ordering with traits and without overloaded operators.",
+    })
+    out.push(CompareCase {
+        id: "build",
+        tag_es: "Tooling", tag_en: "Tooling",
+        title_es: "Compilar, ejecutar y desplegar", title_en: "Build, run and deploy",
+        summary_es: "Compilar y desplegar: go build con salida nativa (y cross-compile) frente a blood build nativo o WebAssembly.",
+        summary_en: "Build and deploy: go build to native output (and cross-compile) versus blood build native or WebAssembly.",
+        go_code: GO_BUILD.clone(), blood_code: BLOOD_BUILD.clone(), blood_lang: "blood",
+        go_note_es: "go build compila el paquete main a un binario; GOOS/GOARCH permiten cross-compilar.", go_note_en: "go build compiles the main package to a binary; GOOS/GOARCH enable cross-compilation.",
+        blood_note_es: "blood test valida el paquete y blood build produce un binario; con --target wasm32-unknown-unknown y sin std.sys genera un cdylib sin imports.", blood_note_en: "blood test validates the package and blood build produces a binary; with --target wasm32-unknown-unknown and no std.sys it generates an import-free cdylib.",
+        verdict_es: "Go compila rápido a binarios maduros; Blood compila a nativo y a WebAssembly, todavía en pre-alpha.", verdict_en: "Go builds mature binaries quickly; Blood targets native and WebAssembly, still pre-alpha.",
+    })
+    out
+}
+
+test "compare_cases has 14 bilingual cases with verified snippet classes" {
+    let cases: Vec<CompareCase> = compare_cases()
+    assert cases.len() == 14u64
+    let expected: [str; 14] = [
+        "hola-mundo", "variables", "funciones", "errores", "structs", "interfaces",
+        "colecciones", "nil-ownership", "defer", "concurrencia", "tests", "modulos",
+        "genericos", "build",
+    ]
+    let bloodrun_count: u64 = 0u64
+    for i in 0..cases.len() {
+        assert cases[i].id == expected[i]
+        assert cases[i].title_es != cases[i].title_en
+        assert cases[i].summary_es != cases[i].summary_en
+        assert cases[i].go_note_es != cases[i].go_note_en
+        assert cases[i].blood_note_es != cases[i].blood_note_en
+        assert cases[i].verdict_es != cases[i].verdict_en
+        assert cases[i].go_code.len() > 0u64
+        assert cases[i].blood_code.len() > 0u64
+        assert cases[i].blood_lang == "blood" || cases[i].blood_lang == "bloodrun"
+        if cases[i].blood_lang == "bloodrun" {
+            bloodrun_count += 1u64
+            assert cases[i].blood_code.contains("test \"")
+        }
+    }
+    assert bloodrun_count >= 1u64
+}
