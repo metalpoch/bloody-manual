@@ -27,7 +27,7 @@ bloody-manual/
 ├── workspace.blood        # workspace Blood: app + engine, toolchain 0.0.24
 ├── package.lock           # dependencias fijadas (http, md y transitivas)
 ├── app/                   # paquete Blood del servidor (bloody_manual)
-│   ├── package.blood      # deps: http, md; version 2.1.0
+│   ├── package.blood      # deps: http, md; version 2.1.1
 │   └── src/
 │       ├── main.blood     # CLI (--port/--host/--help/--version), entorno, bind, tests
 │       ├── site.blood     # capa Site: rutas v2 + /go, assets anidados, CSP, healthz, 404/405/500
@@ -37,7 +37,7 @@ bloody-manual/
 │       ├── view.blood     # HTML5 v2 + render_go: topbar Ruta/Go/Lab, landing, mapa, lab, pasos, 404/500; tests
 │       └── site_tests.blood # integración HTTP con http.TestReq/MemFs (incluye /go)
 ├── engine/                # paquete Blood del intérprete didáctico (bloody_engine)
-│   ├── package.blood      # caps: [], ffi symbols: ["blood_run"]; version 2.1.0
+│   ├── package.blood      # caps: [], ffi symbols: ["blood_run"]; version 2.1.1
 │   ├── check-wasm.mjs     # verificación Node del wasm (cero imports, salida, límites)
 │   └── src/
 │       ├── main.blood     # export wasm blood_run(src, mut out) -> i32
@@ -49,7 +49,7 @@ bloody-manual/
 │   ├── assets/            # styles.css, app.js, playground-worker.js, logo.svg, favicon.svg,
 │   │                      # lab-presets.json, fonts/*.woff2, media/* (mp4/jpg)
 │   │                      # (playground.wasm generado por build; ignorado en git)
-│   └── tests/frontend.test.mjs # pruebas node:test de lógica JS/worker/pasos/lab/comparador (25)
+│   └── tests/frontend.test.mjs # pruebas node:test de lógica JS/worker/pasos/lab/comparador/tokenizers (28)
 ├── content/
 │   ├── es/*.lesson        # 16 lecciones ES (pasos ## y directivas de medios)
 │   └── en/*.lesson        # 16 lecciones EN (pasos ## y directivas de medios)
@@ -76,20 +76,35 @@ bloody-manual/
 | `app/src/site.blood` | Capa `http.App` (`Site`): `/`, `/es|en`, `/{lang}/`, `/{lang}/ruta`, `/{lang}/go` (ruta estática con precedencia sobre `/{lang}/{slug}`), `/{lang}/lab`, `/{lang}/{slug}`, `/assets/*path` anidados, `/healthz`, `/favicon.ico`; CSP con `'wasm-unsafe-eval'` y `media-src 'self'`; 404/405/500 | `http`, `content`, `go_compare`, `view` |
 | `app/src/content.blood` | Parseo validado de `.lesson`, catálogo fijo de 16 lecciones, `split_steps` por `##` (ignora fences), directivas `video`/`still` → `<figure>` (fallback escapado), `{{lang}}` y Markdown GFM con `md.to_html_with` | `md`, `std.sys.Fs` |
 | `app/src/go_compare.blood` | 14 comparaciones Go ↔ Blood bilingües (ids, categorías, títulos, resúmenes, códigos Go/Blood, notas y veredictos) con snippets verificados Go 1.26 / Blood 0.0.24; test de 14 casos únicos y clases de código | `std` |
-| `app/src/i18n.blood` | Cadenas ES/EN v2 + comparador Go (landing, ruta, topbar, banner, CTA, pasos, lab, 404, labels `data-label-*`), nombres/descripciones de nivel, `APP_VERSION = "2.1.0"` | — |
+| `app/src/i18n.blood` | Cadenas ES/EN v2 + comparador Go (landing, ruta, topbar, banner, CTA, pasos, lab, 404, labels `data-label-*`), nombres/descripciones de nivel, `APP_VERSION = "2.1.1"` | — |
 | `app/src/view.blood` | Plantillas HTML5 v2: shell con topbar (`Ruta`/`Go`/`Laboratorio`) y footer con versión, landing (CTA Go), mapa (banner `.go-banner`), comparador `render_go` (14 casos), laboratorio, lección por pasos, 404/error; escape HTML propio | `content`, `go_compare`, `i18n` |
 | `engine/src/main.blood` | Exportación Wasm `blood_run(src: [u8], mut out: [u8]) -> i32`; cabecera u32 LE + texto UTF-8 con truncado seguro | `lexer`, `parser`, `eval` |
 | `engine/src/lexer.blood` | Tokenización del subconjunto (literales, operadores, strings e interpolación, comentarios) | `std` |
 | `engine/src/parser.blood` | Parser del subconjunto: funciones, `test`, `let`, control de flujo, expresiones; errores con línea/columna | `std` |
 | `engine/src/eval.blood` | Evaluación de tests, builtins, salida legible y límites (`250 000` pasos, profundidad `256`, salida `64 KiB`) | `std` |
-| `web/assets/styles.css` | Tokens v2 (negro/rojo Blood, Anton + IBM Plex Mono), landing, pasos, mapa, comparador Go (`.compare-*`, `.go-banner`), lab, estados, responsive y `prefers-reduced-motion` | `docs/DESIGN.md` |
-| `web/assets/app.js` | Topbar/menú, reveals, reproductor de pasos, progreso v2 (`localStorage`), Copiar/Abrir en laboratorio, `initCompareIndex` del comparador (índice activo scroll/click), editor del lab con resaltado/gutter/presets, worker perezoso y timeout 5 s | DOM APIs |
+| `web/assets/styles.css` | Tokens v2 (negro/rojo Blood, Anton + IBM Plex Mono), landing, pasos, mapa, comparador Go (`.compare-*`, `.go-banner`), tokens de sintaxis `.tok--*`, lab, estados, responsive y `prefers-reduced-motion` | `docs/DESIGN.md` |
+| `web/assets/app.js` | Topbar/menú, reveals, reproductor de pasos, progreso v2 (`localStorage`), Copiar/Abrir en laboratorio, `initCompareIndex`, tokenizadores estáticos lossless + `enhanceCodeBlock` (spans `.tok`), editor del lab con resaltado/gutter/presets, worker perezoso y timeout 5 s | DOM APIs |
 | `web/assets/playground-worker.js` | Carga `playground.wasm` con cero imports, valida exports, ABI `blood_run`, protocolo de mensajes | Web Worker + WebAssembly |
 | `web/assets/lab-presets.json` | 7 retos bilingües del laboratorio (`id`, `title`, `level`, `code`) | contrato `docs/REDESIGN.md` |
 | `web/assets/fonts/`, `web/assets/media/` | Fuentes locales OFL (Anton/IBM Plex Mono) y 13 medios Bloodshot (4 loops + pósters + 5 stills) | `motion/`, `scripts/render-media.sh` |
 | `motion/` + `scripts/render-media.sh` | Fuentes Bloodshot reproducibles y render a `web/assets/media/`; requiere checkout Bloodshot + `ffmpeg`/`ffprobe` | Bloodshot externo |
-| `Dockerfile` + `docker-compose.yml` | Builder `node:22-bookworm` con `clang-16`/`lld-16`, Blood 0.0.24, `blood pkg fetch`, `validate all`, build; runtime `debian:bookworm-slim` no-root con healthcheck y `--host 0.0.0.0`; imagen v2.1.0 verificada (`bloody-manual:v2.1.0`, alias `v2`) | Docker |
+| `Dockerfile` + `docker-compose.yml` | Builder `node:22-bookworm` con `clang-16`/`lld-16`, Blood 0.0.24, `blood pkg fetch`, `validate all`, build; runtime `debian:bookworm-slim` no-root con healthcheck y `--host 0.0.0.0`; imagen v2.1.1 verificada (`bloody-manual:v2.1.1`, tags `v2.1` y `v2`) | Docker |
 | `content/{es,en}` | 16 lecciones Markdown con pasos `##`, directivas de medios y ejemplos `bloodrun` | `docs/CONTENT.md` |
+
+### Syntax highlighting de codeblocks estáticos (v2.1.1)
+
+- `tokenizeWithSpec` y los tokenizadores `tokenizeBlood`, `tokenizeGo`, `tokenizeShell`,
+  `tokenizeC`, `tokenizeJs`, `tokenizeAsm` y `tokenizeJson` son **lossless**: la concatenación
+  de tokens reproduce exactamente el fuente (espacios, tabs, saltos y comentarios);
+  `tokenizeByLang` despacha según `language-*` y `text`/`plain` no se tokenizan.
+- `enhanceCodeBlock`/`initCodeBlocks` envuelven cada `pre > code` estático (lecciones y
+  comparador) con cabecera, Copiar y Abrir en laboratorio solo para Blood, y reemplazan el
+  contenido con `renderTokens`: `span.tok.tok--<tipo>` usando los tokens `--syntax-*`
+  (keyword/type/string/number/comment/function/operator) o `createTextNode` para `plain`.
+  Sin `innerHTML`; no crea editores, textareas ni workers en páginas estáticas.
+- El source original se conserva para que Copiar y el borrador de "Abrir en laboratorio"
+  guarden el texto exacto; el overlay del editor del lab usa `renderBloodHighlight` con el
+  mismo `tokenizeBlood`. El SSR sigue siendo texto plano legible sin JS.
 
 ## Flujo de datos / control
 
@@ -105,8 +120,9 @@ Navegador
   GET /es/go (comparador Go ↔ Blood)
     -> render_go con los 14 casos bilingües de app/src/go_compare.blood
        -> índice de 14 anclas + 14 pares Go/Blood (language-go / language-blood*)
-       -> app.js: initCompareIndex (aria-current por scroll/click), Copiar y
-          Abrir en laboratorio solo para Blood (sin textarea/editor/worker inline)
+       -> app.js: initCompareIndex (aria-current por scroll/click), enhanceCodeBlock
+          tokeniza Go/Blood a spans .tok lossless, Copiar y Abrir en laboratorio solo
+          para Blood (sin textarea/editor/worker inline)
   GET /es/lab (laboratorio dedicado)
     -> render_lab; app.js hace fetch('/assets/lab-presets.json')
        -> editor (highlight + gutter + textarea), presets, borrador y consola
@@ -115,7 +131,8 @@ Navegador
        -> split_steps por ## (preámbulo fusionado al paso 0)
        -> directivas ```video/```still -> <figure> con rutas /assets/media/*
        -> md.to_html_with(gfm) por paso -> stage con pasos (0 activo, resto hidden)
-       -> app.js: navegación por pasos/teclado, Copiar y "Abrir en laboratorio"
+       -> app.js: enhanceCodeBlock resalta sh/blood/bloodrun/etc. a spans .tok lossless,
+          navegación por pasos/teclado, Copiar y "Abrir en laboratorio" (source exacto)
   GET /assets/fonts/..., /assets/media/..., /assets/lab-presets.json, /assets/playground.wasm
     -> http.serve_file seguro desde web/assets anidados (GET/HEAD, sin traversal)
 
@@ -153,6 +170,7 @@ HTML, assets y errores llevan CSP, `X-Content-Type-Options: nosniff`,
 | 2026-12-27 | Rediseño v2: landing cinematográfica, mapa, lección por pasos `##`, sin sidebar/TOC y laboratorio dedicado | Enciclopedia con sidebar/TOC y playground inline | Una sola idea visible por paso, foco en lectura y ejecución aislada solo en el lab (`docs/REDESIGN.md`) |
 | 2026-12-27 | Medios Bloodshot escritos en Blood (`motion/films/`) y renderizados a `web/assets/media/` versionados | Recursos externos/CDN o imágenes estáticas | Identidad Blood reproducible con Blood, sin recursos remotos; los medios finales no requieren Bloodshot en runtime/build |
 | 2026-12-27 | Comparador Go ↔ Blood como ruta estática `/{lang}/go` con datos en `app/src/go_compare.blood` (14 casos 1 a 1 verificados) | Lecciones `.lesson` o página estática en `content/` | Reutiliza shell/render/JS, no altera el catálogo de 16 lecciones, mantiene contenido tipado/bilingüe y se documenta como extensión en `docs/GO-COMPARE.md` |
+| 2026-12-27 | Tokenizadores estáticos lossless en `app.js` (Blood/Go/shell/C/JS/ASM/JSON) que reemplazan el texto de `pre > code` por spans `.tok` reutilizando `--syntax-*` | Resaltado en servidor o textarea/editor por bloque | Resalta lecciones y comparador sin editores inline ni `innerHTML`, conserva `textContent` exacto para Copiar/borrador y deja `text`/`plain` planos |
 | 2026-12-27 | Docker multi-stage: builder Node 22 con `clang-16`/`lld-16` + Blood 0.0.24, runtime `debian:bookworm-slim` no-root con healthcheck | Imagen única con toolchain; imagen scratch/distroless | Build reproducible con validación completa y runtime mínimo glibc; `--host 0.0.0.0` para contenedor |
 
 ## Pruebas y validación
@@ -162,8 +180,8 @@ HTML, assets y errores llevan CSP, `X-Content-Type-Options: nosniff`,
   - `test`: `./scripts/test.sh` (`blood test` + `node --test web/tests/*.test.mjs`)
   - `lint`: `blood lint` (0 findings)
   - `build`: `./scripts/build.sh` (wasm del motor + binario servidor)
-- Suite actual (v2.1.0): **60 pruebas Blood** (39 en `app/`: 26 unitarias + 13 de integración;
-  21 en `engine/`) y **25 pruebas JS** (`node --test`), **85 tests en total**.
+- Suite actual (v2.1.1): **60 pruebas Blood** (39 en `app/`: 26 unitarias + 13 de integración;
+  21 en `engine/`) y **28 pruebas JS** (`node --test`), **88 tests en total**.
   `engine/check-wasm.mjs` verifica además el wasm compilado con Node
   (`node engine/check-wasm.mjs` tras `./scripts/build.sh`).
 - Estrategia:
@@ -176,21 +194,24 @@ HTML, assets y errores llevan CSP, `X-Content-Type-Options: nosniff`,
     `http.TestReq`/`MemFs`: rutas landing/mapa/go/lab/lección, 200/302/404/405/500, pasos,
     directivas, comparador Go ES/EN, topbar Go, assets anidados (fuentes, medios, JSON, wasm),
     MIME, CSP con `media-src 'self'` y path traversal.
-  - **Frontend**: 25 pruebas `node:test` de progreso v2, pasos, tokenización/highlight, lab,
-    presets, aislamiento, worker/ABI, `initCompareIndex`/copiar/abrir lab en comparador,
-    tokens/contraste y fixes de QA.
-  - **QA v2.1** real/visual completada en Chromium 161 (`docs/QA.md`): sonda HTTP/seguridad
-    **1823/1823 OK** (136 de `/es/go` y `/en/go` + 1687 de regresión v2), **71/71 OK** en
-    Chromium (52 del comparador + 19 de regresión, sobre baseline 233/233 de v2.0.0),
-    **17 capturas** en `docs/screenshots/`, **0 incidencias** y veredicto **APTO CON RESERVAS**
-    (reserva: Firefox no disponible en el entorno).
+  - **Frontend**: 28 pruebas `node:test` de progreso v2, pasos, tokenización/highlight
+    (lossless Blood/Go/shell/C/JS/ASM/JSON y `enhanceCodeBlock`), lab, presets, aislamiento,
+    worker/ABI, `initCompareIndex`/copiar/abrir lab en comparador, tokens/contraste y fixes de
+    QA.
+  - **QA v2.1.1** real/visual completada en Chromium 161 (`docs/QA.md`): **155/155 OK** (136
+    de syntax highlighting: spans `.tok`, `textContent` exacto vs SSR, paleta/contraste,
+    Copiar/borrador exactos, pasos, responsive y 0 errores/CSP/externos + 19 de regresión
+    rápida), **17 capturas** en `docs/screenshots/` (10 refrescadas por mostrar código),
+    **0 incidencias** (UX1 resuelta en PR #40) y veredicto **APTO CON RESERVAS** (reserva:
+    Firefox no disponible en el entorno). Sonda HTTP v2.1 conservada: 1823/1823 OK.
   - **Contenido**: catálogo de 16 lecciones por idioma, paridad de slugs, enlaces permitidos,
     pasos y directivas de medios, y ejemplos `bloodrun` validados con Blood real.
-  - **Docker**: `docker build -t bloody-manual:v2.1.0 .` (+ alias `bloody-manual:v2`) y
-    contenedor con healthcheck, usuario no-root, curls a `/healthz`, `/es/go`, `/en/go`,
-    assets/medios/JSON y Playwright contra el contenedor; evidencia final en `docs/DOCKER.md`.
-- PRs finales v2.1 fusionados en `dev`: #33–#36 (contrato Go ↔ Blood, backend, frontend y
-  QA), cerrados con la sincronización docs/release en este PR (#37).
+  - **Docker**: `docker build -t bloody-manual:v2.1.1 .` (tags `v2.1` y `v2`) y contenedor
+    con healthcheck, usuario no-root, curls a `/healthz`, `/es/install`, `/es/go`, `/es/lab`,
+    CSS/JSON y Playwright contra el contenedor confirmando spans `.tok` en `/es/install` y
+    `/es/go`; evidencia final en `docs/DOCKER.md`.
+- PRs finales v2.1.1 fusionados en `dev`: #40 (fix highlighting) y #41 (QA v2.1.1); cierre
+  docs/release en este PR (#42). PRs v2.1.0: #33–#38.
 - CI: `.github/workflows/ci.yml` (push/PR a `dev`/`main`): Ubuntu, Clang + lld, Python 3,
   Node 20, Blood 0.0.24 con el instalador oficial, `blood pkg fetch` y
   `./scripts/odd.sh validate all`. Sin secretos.
@@ -206,8 +227,10 @@ HTML, assets y errores llevan CSP, `X-Content-Type-Options: nosniff`,
 - Regenerar los medios Bloodshot requiere un checkout de Bloodshot y `ffmpeg`/`ffprobe`
   (`scripts/render-media.sh`); los 13 medios finales se versionan en `web/assets/media/`.
 - La imagen Docker se verificó en Linux `amd64`; `clang-16`/`lld-16` provienen de bookworm.
-- QA v2.1 verificada en Chromium 161; **Firefox no disponible** en el entorno (reserva
+- QA v2.1.1 verificada en Chromium 161; **Firefox no disponible** en el entorno (reserva
   declarada del veredicto APTO CON RESERVAS).
+- El resaltado de codeblocks estáticos es client-side (`app.js`); el SSR sirve texto plano
+  legible y sin JS se conserva íntegro (sin spans `.tok`).
 - El comparador Go ↔ Blood usa ejemplos Go 1.26 y Blood 0.0.24 verificados; no ejecuta Go en
   runtime ni añade editores/ejecución inline (solo copia y apertura de Blood en el lab).
 - Navegadores modernos con WebAssembly y Web Workers.
