@@ -517,22 +517,27 @@ test("app v2: borrador de laboratorio se valida y persiste con tolerancia a fall
   assert.equal(app.sanitizeLabDraft(""), null);
   assert.equal(app.sanitizeLabDraft("{roto"), null);
   assert.equal(app.sanitizeLabDraft({ title: "x" }), null);
-  assert.deepEqual(app.sanitizeLabDraft({ code: "fn a() {}", title: 7, lang: "blood" }), {
+  assert.deepEqual(app.sanitizeLabDraft({ code: "fn a() {}", title: 7, lang: "ES" }), {
     code: "fn a() {}",
     title: "",
-    lang: "blood"
+    lang: "es"
+  });
+  assert.deepEqual(app.sanitizeLabDraft({ code: "fn a() {}", title: "x", lang: "blood" }), {
+    code: "fn a() {}",
+    title: "x",
+    lang: ""
   });
 
   const storage = createMapStorage();
-  assert.equal(app.writeLabDraft(storage, { code: "test \"x\" {}", title: "Sintaxis", lang: "bloodrun" }), true);
+  assert.equal(app.writeLabDraft(storage, { code: "test \"x\" {}", title: "Sintaxis", lang: "en" }), true);
   assert.equal(
     storage.data.get(app.LAB_DRAFT_KEY),
-    '{"code":"test \\"x\\" {}","title":"Sintaxis","lang":"bloodrun"}'
+    '{"code":"test \\"x\\" {}","title":"Sintaxis","lang":"en"}'
   );
   assert.deepEqual(app.readLabDraft(storage), {
     code: 'test "x" {}',
     title: "Sintaxis",
-    lang: "bloodrun"
+    lang: "en"
   });
   storage.data.set(app.LAB_DRAFT_KEY, "{roto");
   assert.equal(app.readLabDraft(storage), null);
@@ -765,13 +770,13 @@ test("app v2: múltiples bloques de código tienen copiar y abrir-en-lab indepen
   assert.deepEqual(app.readLabDraft(storage), {
     code: "fn a() -> u64 { 1 }",
     title: "Sintaxis esencial",
-    lang: "blood"
+    lang: "es"
   });
   controllers[1].labLink.dispatch("click");
   assert.deepEqual(app.readLabDraft(storage), {
     code: 'test "x" { assert true }',
     title: "Sintaxis esencial",
-    lang: "bloodrun"
+    lang: "es"
   });
 
   controllers[0].copyButton.dispatch("click");
@@ -845,6 +850,7 @@ test("app v2: initLab carga preset, resalta, guarda borrador, ejecuta worker y r
   assert.equal(presetButtons[1].classList.contains("is-active"), true);
   assert.equal(presetButtons[0].classList.contains("is-active"), false);
   assert.equal(app.readLabDraft(storage).code, presets[1].code);
+  assert.equal(app.readLabDraft(storage).lang, "es");
 
   const edited = 'test "editado" {\n    assert 1 + 1 == 2\n}\n';
   editor.value = edited;
@@ -927,7 +933,7 @@ test("app v2: initLab carga preset, resalta, guarda borrador, ejecuta worker y r
 test("app v2: initLab prioriza borrador guardado sobre el primer preset", async () => {
   const presets = app.parsePresets(readFileSync(path.join(assetsDir, "lab-presets.json"), "utf8")).slice(0, 2);
   const storage = createMapStorage();
-  app.writeLabDraft(storage, { code: "// borrador\n", title: "Mi borrador", lang: "blood" });
+  app.writeLabDraft(storage, { code: "// borrador\n", title: "Mi borrador", lang: "es" });
   const doc = createFakeDocument({ page: "lab", lang: "es" });
   const win = createFakeWindow({ storage, presetsData: presets });
   const root = makeElement(doc, "main", { className: "lab" });
@@ -950,6 +956,39 @@ test("app v2: initLab prioriza borrador guardado sobre el primer preset", async 
   assert.equal(doc.querySelector("[data-lab-file]").textContent, "Mi borrador");
   assert.equal(doc.querySelectorAll("button.lab-preset").length, 2);
   assert.equal(doc.querySelector("button.lab-preset").classList.contains("is-active"), false);
+});
+
+test("app v2: initLab ignora borrador de otro idioma y carga el preset 0 localizado", async () => {
+  const presets = app.parsePresets(readFileSync(path.join(assetsDir, "lab-presets.json"), "utf8")).slice(0, 2);
+  const storage = createMapStorage();
+  app.writeLabDraft(storage, { code: "// borrador en español\n", title: "Suma básica", lang: "es" });
+  const doc = createFakeDocument({ page: "lab", lang: "en" });
+  const win = createFakeWindow({ storage, presetsData: presets });
+  const root = makeElement(doc, "main", { className: "lab" });
+  root.appendChild(makeElement(doc, "ul", { attrs: { "data-lab-presets": "" } }));
+  root.appendChild(makeElement(doc, "pre", { attrs: { "data-lab-output": "" } }));
+  root.appendChild(makeElement(doc, "span", { attrs: { "data-lab-file": "" } }));
+  const editor = makeElement(doc, "textarea", { attrs: { "data-lab-editor": "" } });
+  const highlight = makeElement(doc, "pre");
+  highlight.appendChild(makeElement(doc, "code", { attrs: { "data-lab-highlight": "" } }));
+  const wrap = makeElement(doc, "div", { className: "editor__wrap" });
+  wrap.appendChild(highlight);
+  wrap.appendChild(editor);
+  root.appendChild(wrap);
+  doc.body.appendChild(root);
+
+  app.initLab(doc, win, app.getLabels(doc));
+  await flushMicrotasks();
+  assert.equal(editor.value, presets[0].code);
+  assert.equal(doc.querySelector("[data-lab-file]").textContent, presets[0].title.en);
+  const buttons = doc.querySelectorAll("button.lab-preset");
+  assert.equal(buttons.length, 2);
+  assert.equal(buttons[0].textContent, presets[0].title.en);
+  assert.equal(buttons[0].classList.contains("is-active"), true);
+  assert.equal(buttons[0].getAttribute("aria-pressed"), "true");
+  assert.equal(app.readLabDraft(storage).lang, "en");
+  assert.equal(app.readLabDraft(storage).title, presets[0].title.en);
+  assert.equal(app.readLabDraft(storage).code, presets[0].code);
 });
 
 test("app v2: reveal sin IntersectionObserver y video con reduced-motion", () => {
@@ -1162,6 +1201,8 @@ test("assets: sin eval/innerHTML/URLs externas/@import y fuentes locales present
   assert.match(cssSource, /url\("\/assets\/fonts\/Anton-400\.woff2"\)/);
   assert.match(cssSource, /url\("\/assets\/fonts\/IBMPlexMono-400\.woff2"\)/);
   assert.doesNotMatch(workerSource, /blood_result_(ptr|len)/);
+  assert.match(cssSource, /\.lab__poster\s*\{/);
+  assert.match(cssSource, /\.lab__poster img\s*\{/);
 
   const fonts = [
     "Anton-400.woff2",
@@ -1179,10 +1220,17 @@ test("assets: sin eval/innerHTML/URLs externas/@import y fuentes locales present
 
 test("assets: contraste AA de --color-blood-bright y textos pequeños de acento", () => {
   const css = readFileSync(path.join(assetsDir, "styles.css"), "utf8");
-  const tokenValue = (name) => {
+  const tokenValue = (name, seen = new Set()) => {
     const match = new RegExp("^\\s*" + name + "\\s*:\\s*([^;]+);", "m").exec(css);
     assert.ok(match, "token no definido: " + name);
-    return match[1].trim();
+    const value = match[1].trim();
+    const ref = /^var\((--[a-z0-9-]+)\)$/.exec(value);
+    if (ref) {
+      assert.equal(seen.has(name), false, "referencia circular de token: " + name);
+      seen.add(name);
+      return tokenValue(ref[1], seen);
+    }
+    return value;
   };
   const luminance = (hex) => {
     const clean = hex.replace("#", "");
@@ -1206,6 +1254,15 @@ test("assets: contraste AA de --color-blood-bright y textos pequeños de acento"
     assert.match(block, /color:\s*var\(--color-blood-bright\)/, selector + " debe usar --color-blood-bright");
     assert.doesNotMatch(block, /color:\s*var\(--color-blood\)/, selector + " usa --color-blood en texto pequeño");
   }
+  const comment = tokenValue("--syntax-comment");
+  for (const bgToken of ["--color-ink", "--color-ink-2", "--color-panel"]) {
+    const bg = tokenValue(bgToken);
+    assert.ok(ratio(comment, bg) >= 4.5, `${comment} (--syntax-comment) sobre ${bgToken} (${bg}) no alcanza AA: ${ratio(comment, bg).toFixed(2)}`);
+  }
+  const commentStart = css.indexOf(".tok--comment {");
+  assert.ok(commentStart >= 0);
+  const commentBlock = css.slice(commentStart, css.indexOf("}", commentStart));
+  assert.match(commentBlock, /color:\s*var\(--syntax-comment\)/);
 });
 
 test("docs/DESIGN.md documenta todos los tokens usados por styles.css", () => {
