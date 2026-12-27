@@ -85,6 +85,12 @@ con `curl`; el estado se ve con `docker ps` (`healthy`/`unhealthy`) o `docker in
 | `BLOODY_MANUAL_CONTENT_DIR` | `/app/content` | Directorio de lecciones `.lesson` |
 | `BLOODY_MANUAL_WEB_DIR` | `/app/web` | Directorio de assets estáticos (`assets/` incluido) |
 
+> **Precedencia de `--host`/`--port` sobre el entorno**: el `CMD` de la imagen pasa
+> explícitamente `--host 0.0.0.0 --port 8080`; los flags del CLI prevalecen sobre `HOST` y
+> `PORT` del entorno. Para cambiar el puerto interno hay que sobrescribir el comando (por
+> ejemplo, `--port 9090`) y mapear ese puerto; para cambiar solo el puerto publicado en el host
+> basta con `-p 9090:8080`.
+
 También se puede sobrescribir el comando de arranque, por ejemplo:
 
 ```sh
@@ -104,37 +110,81 @@ curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/es/ruta
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/es/lab
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/es/playground
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/styles.css
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/lab-presets.json
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/fonts/Anton-400.woff2
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/playground.wasm
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/media/hero-loop.mp4
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/media/hero-poster.jpg
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/media/level-0.jpg
 ```
 
-Resultados esperados: `/healthz` → `200` con cuerpo `ok
-`; `/` → `302` a `/es/`; `/es/`,
-`/en/`, `/es/ruta`, `/es/lab` y `/es/playground` → `200` HTML; `/assets/styles.css` → `200`
-`text/css`; `/assets/fonts/Anton-400.woff2` → `200` `font/woff2`;
-`/assets/playground.wasm` → `200` con `Content-Type: application/wasm`; assets inexistentes o
+Resultados esperados: `/healthz` → `200` con cuerpo `ok\n` (dos bytes `ok` + salto de línea);
+`/` → `302` a `/es/`; `/es/`, `/en/`, `/es/ruta`, `/es/lab` y `/es/playground` → `200` HTML;
+`/assets/styles.css` → `200` `text/css`; `/assets/lab-presets.json` → `200` `application/json`;
+`/assets/fonts/Anton-400.woff2` → `200` `font/woff2`; `/assets/playground.wasm` → `200`
+`application/wasm`; `/assets/media/hero-loop.mp4` → `200` `video/mp4`;
+`/assets/media/hero-poster.jpg` y `level-0.jpg` → `200` `image/jpeg`; assets inexistentes o
 rutas sin idioma como `/ruta` o `/lab` → `404` localizada. Los assets anidados de
-`web/assets/` (`fonts/`, `media/` cuando existan) se copian completos en `/app/web`.
+`web/assets/` (`fonts/`, `media/`) se copian completos en `/app/web`.
 
 Para probar el playground en navegador abre `/es/lab` o `/es/playground`, pulsa **Ejecutar**
 y comprueba que aparece la salida del motor (`ok ...` / `summary`).
+
+### Evidencia de verificación (build v2 con medios Bloodshot)
+
+Comandos ejecutados con Docker 29 sobre Linux `amd64`:
+
+```sh
+docker build -t bloody-manual:v2 .
+docker run -d --name bm-v2-final -p 18080:8080 bloody-manual:v2
+docker inspect --format '{{.State.Health.Status}}' bm-v2-final
+docker exec bm-v2-final id
+docker image ls bloody-manual:v2
+```
+
+Resultados observados:
+
+- `blood pkg fetch` → `pkg: 7 verified dependencies`; build completo OK.
+- Contenedor `healthy` (healthcheck `curl /healthz` con `ExitCode: 0`, salida `ok\n`) y
+  proceso como `uid=10001(appuser) gid=10001(appgroup)`.
+- `docker image ls bloody-manual:v2`: **~158 MB de uso en disco / 44.4 MB de contenido**
+  (`158 271 808` bytes en `docker image inspect`), con los 13 archivos de
+  `web/assets/media/` y las 5 fuentes woff2 incluidos en `/app/web/assets/`.
+- Curls en `127.0.0.1:18080`: `/healthz` → `200 text/plain` (`ok`); `/es/` → `200 text/html`
+  (8302 bytes); `/en/` → `200 text/html` (8111 bytes); `/es/ruta` → `200`; `/es/lab` → `200`;
+  `/es/playground` → `200`; `/ruta` y `/lab` → `404` localizada;
+  `/assets/fonts/Anton-400.woff2` → `200 font/woff2` (18 612 bytes);
+  `/assets/lab-presets.json` → `200 application/json` (2900 bytes);
+  `/assets/media/hero-loop.mp4` → `200 video/mp4` (1 054 800 bytes);
+  `/assets/media/level-0.jpg` → `200 image/jpeg` (259 017 bytes);
+  `/assets/media/hero-poster.jpg` → `200 image/jpeg` (245 414 bytes).
+- Cabeceras: CSP con `media-src 'self'`, `nosniff`, `Referrer-Policy`,
+  `Permissions-Policy` y `Cache-Control` (`no-store` HTML, `no-cache` estáticos).
+- Playwright (Chromium headless) contra el contenedor: `/es/` carga fuente Anton (`fonts:
+  loaded`), `video` con `hero-loop.mp4` (`readyState: 4`, petición de rango `206`), póster
+  `hero-poster.jpg` 200 y `level-1.jpg` 200; `/es/lab` ejecuta el preset y devuelve
+  `dbg: 42 / ok suma básica / summary: 1 passed, 0 failed` sin errores de página/consola.
+- Precedencia verificada: con `-e PORT=9999`, el contenedor sigue escuchando en 8080 porque el
+  `CMD` pasa `--port 8080`; `/proc/1/cmdline` es
+  `./bloody-manual --host 0.0.0.0 --port 8080`.
 
 ## Tamaño y limpieza
 
 - La etapa builder incluye Node, Clang/LLVM y la toolchain Blood, por lo que es grande; la
   imagen final parte de `debian:bookworm-slim` y solo conserva binario, `web/` y `content/`.
-- Medición de referencia del build v2 sin medios Bloodshot todavía (`docker image ls` con
-  Docker 29): **~141 MB de uso en disco** (~36 MB de contenido), y crecerá ligeramente al
-  incorporar `web/assets/media/`. Consulta el valor actual con
-  `docker image ls bloody-manual:local` y libera espacio con `docker image rm
-  bloody-manual:local` o `docker builder prune`.
+- Medición de referencia del build v2 con medios Bloodshot (`docker image ls` con Docker 29):
+  **~158 MB de uso en disco** (~44.4 MB de contenido; `158 271 808` bytes). Consulta el valor
+  actual con `docker image ls bloody-manual:local` y libera espacio con
+  `docker image rm bloody-manual:local` o `docker builder prune`.
 
 ## Troubleshooting
 
 - **`Cannot connect to the Docker daemon`**: arranca/activa Docker (`docker info` debe
   responder) y comprueba permisos del usuario sobre el socket.
-- **`port is already allocated` / puerto 8080 ocupado**: usa otro mapeo, por ejemplo
-  `-p 9090:8080` (o `PORT`/`--port` si cambias también el puerto interno).
+- **`port is already allocated` / puerto 8080 ocupado**: publica otro puerto del host con
+  `-p 9090:8080` (el contenedor sigue escuchando en 8080); si cambias también el puerto
+  interno, sobrescribe el comando con `--port 9090` y mapea `-p 9090:9090` (el `--port` del
+  `CMD` prevalece sobre `PORT`).
 - **`--host` no reconocido**: el binario del backend debe incluir soporte para `--host`
   (backend v2); actualiza la rama antes de construir la imagen.
 - **Fallo en `blood pkg fetch`**: revisa conectividad y la integridad de `package.lock`; el
