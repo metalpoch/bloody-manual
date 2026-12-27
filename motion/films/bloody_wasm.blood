@@ -1,0 +1,198 @@
+/// Bloody Manual — wasm loop. NATIVE / WASM beside a pulsing module dot matrix.
+/// 6 s seamless loop at 1280x720 @ 30 fps (authored 640x360 pt at 2x). Silent.
+namespace bloodshot.bloody_wasm
+
+priv const SLOT_ANTON: u8 = 16u8
+priv const SLOT_MONO: u8 = 17u8
+priv const SLOT_MONO_BOLD: u8 = 18u8
+
+priv const BLOOD: ui.Color = ui.Color.srgb(220u8, 31u8, 58u8, 1.0)
+priv const BONE: ui.Color = ui.Color.srgb(227u8, 225u8, 221u8, 1.0)
+priv const BLOOD_TXT: ui.Color = ui.Color.srgb(255u8, 90u8, 114u8, 1.0)
+priv const PERIOD_S: f32 = 6.0
+priv const LOOP_FRAMES: u64 = 180u64
+priv const TAU: f32 = 6.2831855
+
+priv struct Rig {
+    anton: bloodshot.FaceTable
+    mono: bloodshot.FaceTable
+    mono_bold: bloodshot.FaceTable
+}
+
+priv fn box(
+    mut v: ui.View<bloodshot.PreviewMsg>, key: str, r: ui.Rect, rad: f32, shape: ui.CornerShape,
+    fill: ui.Color, border: ui.Color, bw: f32,
+) {
+    if r.w <= 0.01 || r.h <= 0.01 { return }
+    let eff: f32 = if bw > 0.0 && border.a > 0.001 { bw } else { 0.0 }
+    let g = bloodshot.place(mut v, key, r.x, r.y, r.w, r.h)
+    let st = v.style(ui.Style {
+        radius: ui.nonneg_f32(rad), corners: shape, border_w: eff
+        bg: if fill.a > 0.001 { .Some(fill) } else { .Some(ui.Color.clear()) }
+        border: if eff > 0.0 { .Some(border) } else { .None }
+    })
+    let body = v.open_stack(key, ui.Box { style: st, w: ui.Sizing.Fixed { pt: r.w }, h: ui.Sizing.Fixed { pt: r.h } })
+    v.end(move body)
+    v.end(move g)
+}
+
+priv fn dot(mut v: ui.View<bloodshot.PreviewMsg>, key: str, cx: f32, cy: f32, rad: f32, fill: ui.Color) {
+    if rad <= 0.08 { return }
+    box(mut v, key, ui.Rect.new(cx - rad, cy - rad, rad * 2.0, rad * 2.0), rad, ui.CornerShape.Circle, fill, ui.Color.clear(), 0.0)
+}
+
+priv fn loop_grade(frame: u64) -> bloodshot.gpu.CinemaGrade {
+    let g = bloodshot.gpu.CinemaGrade {
+        bloom_threshold: 0.66, bloom_radius_px: 22.0, bloom_intensity: 0.09
+        halation_intensity: 0.17, ca_px: 0.22, vignette: 0.22, grain: 0.018
+        ambient_rgb: ui.Color.srgb(18u8, 5u8, 8u8, 1.0), ambient_strength: 0.40, ambient_radius: 1.0
+    }
+    bloodshot.gpu.CinemaGrade.with_grain_frame(g, frame, LOOP_FRAMES)
+}
+
+impl bloodshot.Painter for Rig {
+    fn draw(r: Rig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t_s = bloodshot.secs(sample.t_ns)
+        let ph = TAU * (t_s / PERIOD_S)
+        let pulse = 0.5 + 0.5 * std.f32.sin(ph)
+        v.stack("root", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            let water = bloodshot.gpu.InkWater.new()
+                .with_drop(530.0, 170.0)
+                .looped(PERIOD_S)
+                .boosted(1.35, 1.0)
+                .with_pulse(0, bloodshot.gpu.InkPulse.fired(530.0, 170.0, 0.6, t_s, 0.8))
+            stage.ink_water(stage.canvas, water, t_s)
+
+            let sk = bloodshot.Sketch.new()
+            let grid_ink = ui.canvas.StrokeStyle { width: 1.0, ink: bloodshot.with_alpha(BONE, 0.09) }
+            let red_rule = ui.canvas.StrokeStyle { width: 1.0, ink: bloodshot.with_alpha(BLOOD, 0.55) }
+            let faint_rule = ui.canvas.StrokeStyle { width: 1.0, ink: bloodshot.with_alpha(BONE, 0.16) }
+            for i in 1..8 {
+                let x = 40.0 + i.to_f32() * 75.0
+                bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(x, 0.0), ui.canvas.Pt.new(x, 360.0), grid_ink)
+            }
+            for i in 1..5 {
+                let y = i.to_f32() * 72.0
+                bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(0.0, y), ui.canvas.Pt.new(640.0, y), grid_ink)
+            }
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(26.0, 52.0), ui.canvas.Pt.new(612.0, 52.0), red_rule)
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(26.0, 300.0), ui.canvas.Pt.new(612.0, 300.0), faint_rule)
+
+            // Module frame around the dot lattice.
+            let mx0: f32 = 430.0
+            let my0: f32 = 68.0
+            let mx1: f32 = 614.0
+            let my1: f32 = 248.0
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(mx0, my0), ui.canvas.Pt.new(mx1, my0), faint_rule)
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(mx0, my1), ui.canvas.Pt.new(mx1, my1), faint_rule)
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(mx0, my0), ui.canvas.Pt.new(mx0, my1), faint_rule)
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(mx1, my0), ui.canvas.Pt.new(mx1, my1), faint_rule)
+            for i in 0..6 {
+                let ty = my0 + 9.0 + i.to_f32() * 30.0
+                bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(mx0 - 8.0, ty), ui.canvas.Pt.new(mx0 - 2.0, ty), red_rule)
+            }
+            // Scan line through the module.
+            let scan_y = my0 + 14.0 + (my1 - my0 - 28.0) * (0.5 + 0.5 * std.f32.sin(ph * 1.0))
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(mx0 + 8.0, scan_y), ui.canvas.Pt.new(mx1 - 8.0, scan_y), red_rule)
+            // Left word underline / callout ticks.
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(38.0, 138.0), ui.canvas.Pt.new(220.0 + 36.0 * pulse, 138.0), red_rule)
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(38.0, 148.0), ui.canvas.Pt.new(180.0 + 20.0 * pulse, 148.0), faint_rule)
+            v.canvas("rules", ui.Size { w: 640.0, h: 360.0 }, { mut c, _ => let _ = bloodshot.paint_sketch(sk, mut c) })
+
+            // Pulsing module dot matrix: 9x9, radius follows a diagonal wave.
+            for row in 0..9 {
+                for col in 0..9 {
+                    let cx = 452.0 + col.to_f32() * 17.0
+                    let cy = 86.0 + row.to_f32() * 16.5
+                    let wv = 0.5 + 0.5 * std.f32.sin(ph * 2.0 - col.to_f32() * 0.55 - row.to_f32() * 0.40)
+                    let rad = 1.4 + 3.9 * wv
+                    let acc = (col + row * 2) % 5 == 0
+                    let ink = if acc { BLOOD } else if (col + row) % 3 == 0 { BONE } else { bloodshot.with_alpha(BONE, 0.58) }
+                    dot(mut v, "m_${row}_${col}", cx, cy, rad, ink)
+                }
+            }
+
+            // Giant type.
+            let sh1 = 2.4 * std.f32.sin(ph)
+            let sh2 = 2.8 * std.f32.sin(ph + 0.7)
+            r.anton.draw_text(mut v, mut stage, "w_native", "NATIVE", 42.0 + sh1, 70.0, 54.0, BONE, 1.0, 0)
+            r.anton.draw_text(mut v, mut stage, "w_wasm", "WASM", 40.0 + sh2, 150.0, 126.0, BLOOD, 1.0, 0)
+
+            r.mono_bold.draw_text(mut v, mut stage, "tag", "NATIVE TARGET / WASM32", 42.0, 57.0, 8.0, BLOOD_TXT, 0.0, 0)
+            // Move tag above NATIVE? keep below top rule; place at y=58? We'll adjust after still.
+
+            // Module labels.
+            r.mono_bold.draw_text(mut v, mut stage, "mod_l", "MODULE / 0x2a", 430.0, 55.0, 8.0, BONE, 0.0, 0)
+            let mr = "0 IMPORTS"
+            let mrw = r.mono_bold.advance(mr, 8.0)
+            r.mono_bold.draw_text(mut v, mut stage, "mod_r", mr, 614.0 - mrw, 55.0, 8.0, BLOOD_TXT, 0.0, 0)
+            r.mono.draw_text(mut v, mut stage, "m_desc1", "sandboxed · no fs · no net", 430.0, 256.0, 8.5, BONE, 0.0, 0)
+            r.mono.draw_text(mut v, mut stage, "m_desc2", "250k steps · deterministic", 430.0, 268.0, 8.5, bloodshot.with_alpha(BONE, 0.86), 0.0, 0)
+
+            // Header and footer.
+            r.mono.draw_text(mut v, mut stage, "eyebrow", "BLOODSHOT / RUNTIME", 26.0, 22.0, 9.0, BONE, 0.0, 0)
+            let meta = "NATIVE / WASM"
+            let mw = r.mono.advance(meta, 9.0)
+            r.mono.draw_text(mut v, mut stage, "meta", meta, 612.0 - mw, 22.0, 9.0, BONE, 0.0, 0)
+            r.mono.draw_text(mut v, mut stage, "foot_l", "ONE BINARY · ONE SANDBOX", 38.0, 330.0, 8.0, bloodshot.with_alpha(BONE, 0.78), 0.0, 0)
+            let fr = "04 / WASM LOOP"
+            let fw = r.mono_bold.advance(fr, 8.0)
+            r.mono_bold.draw_text(mut v, mut stage, "foot_r", fr, 602.0 - fw, 330.0, 8.0, BLOOD_TXT, 0.0, 0)
+
+            let _ = r.anton.advance("WASM", 126.0)
+            stage.set_cinema_grade(loop_grade(sample.frame))
+        }
+    }
+}
+
+priv fn wasm_scene() -> bloodshot.Scene<Rig> needs { std.sys.Env, bloodshot.TextHost } fails { bloodshot.Error } {
+    let dir = std.sys.Env.var("BLOODSHOT_FONT_DIR") ?? ""
+    if dir.len == 0 {
+        fail bloodshot.err(bloodshot.ErrorKind.Host, "BLOODSHOT_FONT_DIR is required (Anton-Regular.ttf, IBMPlexMono-Regular.ttf, IBMPlexMono-SemiBold.ttf)")
+    }
+    let pa = "$dir/Anton-Regular.ttf"
+    let pm = "$dir/IBMPlexMono-Regular.ttf"
+    let pb = "$dir/IBMPlexMono-SemiBold.ttf"
+    let _ = bloodshot.register_font_file(pa, SLOT_ANTON)
+    let _ = bloodshot.register_font_file(pm, SLOT_MONO)
+    let _ = bloodshot.register_font_file(pb, SLOT_MONO_BOLD)
+    let anton = match bloodshot.FaceTable.measure(SLOT_ANTON) {
+        Option.Some(t) => t
+        Option.None => fail bloodshot.err(bloodshot.ErrorKind.Host, "Anton font not registered from $dir")
+    }
+    let mono = match bloodshot.FaceTable.measure(SLOT_MONO) {
+        Option.Some(t) => t
+        Option.None => fail bloodshot.err(bloodshot.ErrorKind.Host, "IBM Plex Mono not registered from $dir")
+    }
+    let mono_bold = match bloodshot.FaceTable.measure(SLOT_MONO_BOLD) {
+        Option.Some(t) => t
+        Option.None => fail bloodshot.err(bloodshot.ErrorKind.Host, "IBM Plex Mono SemiBold not registered from $dir")
+    }
+    let seq = bloodshot.Seq.new()
+    bloodshot.Scene<Rig> {
+        title: "Bloody WASM"
+        duration_ns: bloodshot.ms(6000)
+        rig: Rig { anton, mono, mono_bold }
+        spec: bloodshot.CanvasSpec {
+            width_px: bloodshot.EvenPx(1280u32), height_px: bloodshot.EvenPx(720u32)
+            fps: bloodshot.Fps(30u32), scale: bloodshot.BackingScale.Retina2x
+            shutter_samples: bloodshot.SubSamples(1u8), shutter_deg: bloodshot.ShutterDeg(180u16)
+            ..bloodshot.CanvasSpec.hd1080p60()
+        }
+        fonts: [
+            bloodshot.FontSpec { slot: SLOT_ANTON, spec: pa },
+            bloodshot.FontSpec { slot: SLOT_MONO, spec: pm },
+            bloodshot.FontSpec { slot: SLOT_MONO_BOLD, spec: pb },
+        ]
+        tl: seq.compile_timeline()?
+        audio: []
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { bloodshot.run_cli(wasm_scene()?) } catch {
+            e => { std.sys.Stdio.eprintln("Bloody WASM: ${e.detail}"); 1u8 }
+        }
+    }
+}
