@@ -36,9 +36,9 @@ curl -si http://127.0.0.1:18080/healthz # 200 text/plain; charset=utf-8, cuerpo 
   cache, CSP (`media-src 'self'`, `'wasm-unsafe-eval'`), nosniff/Referrer/Permissions, métodos
   no permitidos (405 + `Allow`), path traversal, favicon, healthz, labels ES/EN, ausencia de
   `<textarea>`/editor/run en lecciones, allowlist de 4 enlaces externos y footer `v2.0.0 · MIT`.
-- **Navegador real**: Chromium 161
-  (`/home/poch/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome`, Playwright
-  `NODE_PATH=/home/poch/.npm/_npx/e41f203b7505f1fb/node_modules`), viewports `1440x1000`,
+- **Navegador real**: Chromium 161 del entorno (Playwright del entorno;
+  `NODE_PATH=$(npm root -g)` y navegador en `$HOME/.cache/ms-playwright` o Chromium del
+  sistema), viewports `1440x1000`,
   `1280x900`, `768x1024` y `390x844`:
   - revalidación focalizada I1–I4: **22/22 OK**;
   - visual/landing/video/fuentes/responsive/404/reduced-motion: **103/103 OK**;
@@ -66,11 +66,12 @@ curl -si http://127.0.0.1:18080/healthz # 200 text/plain; charset=utf-8, cuerpo 
   `bloody-manual:v2-qa` en `127.0.0.1:18081`.
 - **Navegador**: Chromium 161 headless real (Playwright). **Firefox NO PROBADO**: no hay
   binario de Firefox instalado en el entorno (`which firefox` vacío); queda como reserva.
-- **Referencias visuales**: se consultaron `https://blood-lang.org/` (fondo `#090909`,
-  Anton) y `https://blood-rite.org/` (fondo `#0a0a0a`, Anton + IBM Plex Mono, acento rojo y
-  gota) y se comparó cualitativamente con las capturas: la v2 usa `#050505`/`#0a0a0a`,
-  Anton + IBM Plex Mono, `#dc1f3a`, display gigante, marcadores rojos y bandas con medios
-  Bloodshot; identidad alineada sin copiar contenido ni recursos remotos.
+- **Referencias visuales**: se consultaron las referencias de diseño del proyecto (ver
+  `odd.config.json` → `design.references`: fondos `#090909`/`#0a0a0a`, Anton + IBM Plex
+  Mono, acento rojo y gota) y se comparó cualitativamente con las capturas: la v2 usa
+  `#050505`/`#0a0a0a`, Anton + IBM Plex Mono, `#dc1f3a`, display gigante, marcadores rojos
+  y bandas con medios Bloodshot; identidad alineada sin copiar contenido ni recursos
+  remotos.
 - **Versión**: binario, footer y manifiestos ya reportan **`2.0.0`** (PR #26 de release
   fusionado en `dev`); la revalidación se ejecutó sobre `dev` `0763c18` con fixes #28/#29.
 
@@ -90,10 +91,10 @@ curl -si http://127.0.0.1:18080/healthz # 200 text/plain; charset=utf-8, cuerpo 
 | H7 | i18n ES/EN y labels | contrato | HTTP + Chromium | `data-label-*` completos ES/EN, títulos/descripciones únicos en 34 páginas, contenido localizado | **OK** | sonda HTTP; `home-en.png`, `404-es.png` |
 | H8 | Selector de idioma conserva ruta | funcional | HTTP + Chromium | home/ruta/lección/lab/404 → equivalente en el otro idioma; `aria-current` correcto | **OK** | i18n Playwright 19/19 (clic ES↔EN en las 5 rutas) |
 | V1 | Landing hero y estructura | visual | Chromium 1440 | Hero con video `hero-loop.mp4` (1280×720, 16:9), poster local, autoplay muted loop playsinline, `readyState=4`, reproduciendo; fuentes Anton/Plex cargadas; negro `#050505` y rojo `#dc1f3a`; 3 bandas + 4 niveles + cierre | **OK** | Playwright (video `currentTime` avanza, fuentes `loaded`); `home-es.png`, `home-en.png`, `home-full-es.png` |
-| V2 | Comparación con referencias Blood | visual | Chromium + referencias | Identidad Blood cinematográfica alineada con `blood-lang.org`/`blood-rite.org` | **OK** | revisión de capturas y HTML/CSS de referencias; paleta/Anton/Plex/markers coinciden |
+| V2 | Comparación con referencias Blood | visual | Chromium + referencias | Identidad Blood cinematográfica alineada con las referencias de diseño del proyecto | **OK** | revisión de capturas y HTML/CSS de referencias de diseño; paleta/Anton/Plex/markers coinciden |
 | V3 | Medios en lecciones | visual | Chromium 1440 | `figure.media--video`/`still` con `figcaption`, poster/source locales; video de ownership reproduciendo `readyState>=2`, muted/loop/autoplay | **OK** | `/es/ownership`: `memory-loop.mp4` 1280×720; `leccion-ownership-media.png`; 12 figuras en 12 lecciones (6 ES + 6 EN) |
 | V4 | Responsive 390/768/1280/1440 | visual | Chromium | Sin desbordes horizontales en home, home EN, ruta, lección, ownership, lab y 404 en 4 anchos | **OK** | 28/28 comprobaciones `scrollWidth <= innerWidth + 1`; `home-mobile.png`, `leccion-mobile.png`, `lab-mobile.png` |
-| V5 | Contraste AA de tokens | accesibilidad | Chromium | Textos/superficies, estados y sintaxis ≥ 4.5:1 | **OK** | 21/21 pares OK; `--syntax-comment` ahora `var(--color-muted)` `#a9a59f`: comentario/editor 7.88 y /ink-2 8.32; bone/ink 15.61, muted/ink 8.32, faint/panel 5.41, blood-bright/ink 6.31, white/blood 4.88 |
+| V5 | Contraste AA de tokens | accesibilidad | Chromium | Textos/superficies, estados y sintaxis ≥ 4.5:1 | **OK** | 21/21 pares OK; `--syntax-comment` ahora `var(--color-muted)` `#a9a59f`: comentario/panel `#0e0e0e` 7.88, /ink-2 `#0a0a0a` 8.08 y /ink `#050505` 8.32; bone/ink 15.61, muted/ink 8.32, faint/panel 5.41, blood-bright/ink 6.31, white/blood 4.88 |
 | V6 | `prefers-reduced-motion` | accesibilidad | Chromium | Video pausado y sin `autoplay`/`data-motion="reduced"`; reveal visible directo; scroll/transiciones ~0 | **OK** | Playwright `reducedMotion:'reduce'` en `/es/` |
 | V7 | 404 localizada ES/EN | límites | Chromium | 404, `data-page="notfound"`, topbar/footer, mensaje y enlace a inicio localizados | **OK** | `404-es.png`; `/en/no-existe` con labels EN |
 | V8 | Estado activo de topbar | visual/a11y | Chromium | Ruta/Lab marcan `aria-current="page"` y línea roja en su página; ninguna en home/lección | **OK** (I3 resuelta) | Playwright en `/es/` `/es/ruta` `/es/lab` `/es/syntax` `/en/ruta` `/en/lab` `/en/syntax`; `ruta-es.png`, `lab-ejecutando.png` |
@@ -128,7 +129,8 @@ curl -si http://127.0.0.1:18080/healthz # 200 text/plain; charset=utf-8, cuerpo 
       feedback y restauración, progreso v2 y `.is-done` en el mapa.
 - [x] Movimiento reducido pausa videos, retira autoplay y elimina transiciones/scroll suave.
 - [x] Contraste AA: 21/21 pares ≥ 4.5:1; comentarios del editor ahora usan
-      `var(--color-muted)` (`7.88:1` sobre panel y `8.32:1` sobre ink-2).
+      `var(--color-muted)` (`7.88:1` sobre panel `#0e0e0e`, `8.08:1` sobre ink-2 `#0a0a0a` y
+      `8.32:1` sobre ink `#050505`).
 - [x] Estado activo de navegación en topbar (Ruta/Lab): `aria-current="page"` y línea roja;
       ninguna marca en home/lección.
 - [x] 13 capturas PNG reales en `docs/screenshots/` con los nombres exactos solicitados,
@@ -159,7 +161,7 @@ tras los fixes #28/#29 y optimizadas:
 
 | ID | Severidad | Descripción | Estado | PR/enlace |
 |----|-----------|-------------|--------|-----------|
-| I1 | **menor** (resuelta) | `--syntax-comment` era `#7c7771` (4.35:1 sobre editor). Ahora es `var(--color-muted)` `#a9a59f`: **7.88:1** sobre `#0e0e0e` y **8.32:1** sobre `#0a0a0a`. | **resuelta y revalidada** | PR #29 (`9b8b2f8`) |
+| I1 | **menor** (resuelta) | `--syntax-comment` era `#7c7771` (4.35:1 sobre editor). Ahora es `var(--color-muted)` `#a9a59f`: **7.88:1** sobre `#0e0e0e`, **8.08:1** sobre `#0a0a0a` y **8.32:1** sobre `#050505`. | **resuelta y revalidada** | PR #29 (`9b8b2f8`) |
 | I2 | **menor** (resuelta) | El draft del lab guarda `lang` del sitio (`es`/`en`), `sanitizeLabDraft` valida valores y `applyDraftOrFirst` solo lo aplica si `draft.lang === siteLang`; al cambiar `/es/lab`→`/en/lab` se ignora el draft ES y carga el preset 0 localizado (`Basic sum`, activo, `lang:"en"`). | **resuelta y revalidada** | PR #29 (`9b8b2f8`) |
 | I3 | **cosmética** (resuelta) | `render_shell` marca `aria-current="page"` en Ruta (mapa) y Laboratorio (lab), con estado activo rojo en CSS; home/lección no marcan ninguno. | **resuelta y revalidada** | PR #28 (`23a2f49`) |
 | I4 | **cosmética** (resuelta) | `render_lab` incluye `<figure class="lab__poster" aria-hidden="true"><img src="/assets/media/lab-poster.jpg" alt="" loading="lazy">` con estilos; visible/cargado en escritorio (1280×800) y oculto en móvil. | **resuelta y revalidada** | PR #28 (`23a2f49`) |
@@ -170,7 +172,8 @@ No quedan incidencias abiertas.
 
 - **I1**: en `/es/lab` con un comentario `// comentario de contraste`, el token computa
   `rgb(169, 165, 159)` (`--color-muted #a9a59f`) sobre editor `rgb(14, 14, 14)`; contraste
-  7.88:1 ≥ 4.5. `--syntax-comment` resuelve a `var(--color-muted)`.
+  7.88:1 sobre `#0e0e0e` (8.08:1 sobre `#0a0a0a` y 8.32:1 sobre `#050505`) ≥ 4.5.
+  `--syntax-comment` resuelve a `var(--color-muted)`.
 - **I2**: `/es/lab` guarda `{"title":"Suma básica","lang":"es"}`; al navegar a `/en/lab` se
   ignora y se carga preset 0 `Basic sum` (`aria-pressed=true`, `status=Ready`, draft
   `{"title":"Basic sum","lang":"en"}`); al volver a `/es/lab` carga `Suma básica`; un draft
