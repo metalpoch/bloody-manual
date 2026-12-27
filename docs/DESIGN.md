@@ -193,7 +193,7 @@ Mono; números y contadores con `font-variant-numeric: tabular-nums`; sin fuente
 | `--brand-mark-size` | `28px` | Logo de marca en topbar |
 | `--hero-copy-max` | `780px` | Ancho de reserva para copy hero |
 | `--hero-art-min` | `360px` | Ancho mínimo del arte hero |
-| `--hero-art-ratio` | `4 / 5` | Proporción del arte hero |
+| `--hero-art-ratio` | `16 / 9` | Proporción del arte hero (película Bloodshot 16:9 sin recorte) |
 | `--stage-rail` | `260px` | Columna rail de pasos |
 | `--stage-body-max` | `820px` | Ancho máximo del cuerpo de lección |
 | `--stage-gap` | `clamp(1.5rem, 4vw, 4rem)` | Separación rail/contenido |
@@ -258,7 +258,7 @@ Los media queries no admiten custom properties; se documentan aquí y se usan li
 
 | Breakpoint lógico | Valor | Comportamiento |
 |-------------------|-------|----------------|
-| `bp-lg` | `max-width: 1024px` | Hero 1 columna y arte 16/10; manifiesto 1 columna; level-strip 2 columnas; stage 1 columna con rail horizontal scroll; lab 1 columna (rail → editor → consola); se oculta arte de cabecera de nivel |
+| `bp-lg` | `max-width: 1024px` | Hero 1 columna y arte 16/9; manifiesto 1 columna; level-strip 2 columnas; stage 1 columna con rail horizontal scroll; lab 1 columna (rail → editor → consola); se oculta arte de cabecera de nivel |
 | `bp-md` | `max-width: 768px` | Topbar compacta (`--topbar-height-sm`); nav móvil con toggle opcional y backdrop; bandas y level-strip 1 columna; filas de lección en 3 áreas; acciones de lab apiladas; footer en columna |
 | `bp-sm` | `max-width: 520px` | Displays escalan (`--text-display-*`); padding táctil compacto; gutter y editor/consola compactos (`--lab-gutter-sm: 2.5rem`, `--lab-editor-height-sm: 22rem`, `--lab-console-min: 9rem`); acciones hero a ancho completo; editor/consola/código a `--text-xs` |
 | `max-width` | `1280px` / `1440px` | Sin media propia: layout fluido con `--page-max`/`--page-wide` y `clamp()` |
@@ -283,7 +283,9 @@ Los media queries no admiten custom properties; se documentan aquí y se usan li
 ### 5.2 Landing (`.landing`)
 
 - `.hero`: grid 2 columnas con `.hero__copy` y `.hero__art` (video `hero-loop.mp4` con
-  `poster`, `object-fit: cover`, marco rojo y aro decorativo CSS). `.hero__eyebrow` monopspaciado
+  `poster` real Bloodshot 16:9, `object-fit: cover` en una proporción `--hero-art-ratio`
+  idéntica a la película para no recortar su composición, marco rojo y aro decorativo CSS).
+  `.hero__eyebrow` monopspaciado
   con `.marker` rojo; `.hero__title.display` con `--text-display-xl` y `.hero__blood` en rojo;
   `.hero__lead` muted con `--measure`; `.hero__actions` con `.btn--blood` y `.btn--ghost`;
   `.hero__note` disclaimer pre-alpha en `--color-faint`.

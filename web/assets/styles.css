@@ -166,7 +166,7 @@
   --brand-mark-size: 28px;
   --hero-copy-max: 780px;
   --hero-art-min: 360px;
-  --hero-art-ratio: 4 / 5;
+  --hero-art-ratio: 16 / 9;
   --stage-rail: 260px;
   --stage-body-max: 820px;
   --stage-gap: clamp(1.5rem, 4vw, 4rem);
@@ -726,7 +726,6 @@ main {
 .hero__art {
   position: relative;
   aspect-ratio: var(--hero-art-ratio);
-  min-height: var(--hero-art-min);
   overflow: hidden;
   border: var(--border-width) solid var(--color-line);
   background:
@@ -763,7 +762,7 @@ main {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: contrast(1.06) saturate(0.95);
+  filter: contrast(1.04) saturate(1.04);
 }
 
 /* Manifesto */
@@ -900,7 +899,7 @@ main {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: contrast(1.06) saturate(0.96);
+  filter: contrast(1.04) saturate(1.06);
 }
 
 /* Preview de ruta */
@@ -958,7 +957,7 @@ main {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: contrast(1.05) saturate(0.95);
+  filter: contrast(1.04) saturate(1.06);
 }
 
 .level-card__num {
@@ -1072,7 +1071,7 @@ main {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: contrast(1.05) saturate(0.95);
+  filter: contrast(1.04) saturate(1.06);
 }
 
 .lesson-list {
@@ -2157,8 +2156,7 @@ main {
   }
 
   .hero__art {
-    aspect-ratio: 16 / 10;
-    min-height: 0;
+    aspect-ratio: var(--hero-art-ratio);
   }
 
   .manifesto__list {
