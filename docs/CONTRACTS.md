@@ -228,26 +228,31 @@ Rutas obligatorias producidas por mb-3:
     `app.js` también aplica timeout de 5 s por ejecución y termina/recrea el worker.
   - En el worker: `fetch('/assets/playground.wasm')`, `WebAssembly.instantiate(..., {})` con
     cero imports, llamar `__wasm_call_ctors()` si existe, usar `blood_alloc`/`blood_free` para
-    copiar el código fuente (UTF-8) en memoria, llamar `blood_run(ptr, len)`, releer
-    `memory.buffer` y leer `blood_result_len()` bytes desde `blood_result_ptr()`; devolver
-    `ok = (rc === 0)` y el texto decodificado. No ejecutar código Blood como JS; no usar `eval`.
+    copiar el código fuente (UTF-8) en memoria y reservar `out` (65540 bytes), llamar
+    `blood_run(src_ptr, src_len, out_ptr, out_cap)`, releer `memory.buffer`, leer los 4
+    primeros bytes de `out` como uint32 little-endian con `DataView` (longitud `N`, acotada a
+    `out_cap - 4`), decodificar los `N` bytes siguientes con `TextDecoder`, liberar ambos
+    buffers y devolver `{ ok: rc === 0, output }`. No ejecutar código Blood como JS; no usar
+    `eval`.
 
 ## 6. Motor Blood (`engine/`)
 
 - Paquete: `engine/package.blood` con `name: "bloody_engine"`, `caps: []` y
-  `ffi: Ffi { symbols: ["blood_run", "blood_result_ptr", "blood_result_len"] }`.
+  `ffi: Ffi { symbols: ["blood_run"] }`.
 - Build: `blood build bloody_engine.run --target wasm32-unknown-unknown --emit cdylib -o web/assets/playground.wasm`
   (ya invocado por `scripts/build.sh`).
-- Exportaciones Wasm:
-  - `blood_run(src_ptr, src_len) -> i32` (`@export("blood_run") pub fn run(src: [u8]) -> i32`):
-    compila/ejecuta el subconjunto de `docs/CONTENT.md` §6 y guarda la salida en un buffer
-    interno propiedad del motor. Devuelve `0` (todo ok), `1` (error de sintaxis/trap/test
-    fallido) o `2` (límite de pasos).
-  - `blood_result_ptr() -> u32` (`@export("blood_result_ptr")`): puntero al buffer de salida.
-  - `blood_result_len() -> u32` (`@export("blood_result_len")`): longitud en bytes UTF-8.
-  - El buffer de resultado es válido hasta la siguiente llamada a `blood_run`.
+- Exportación Wasm única (sin estado global mutable):
+  - `@export("blood_run") pub fn run(src: [u8], mut out: [u8]) -> i32` — recibe el código
+    fuente en `src` y un buffer de salida `out` de 65540 bytes asignado por el host vía
+    `blood_alloc`. Compila/ejecuta el subconjunto de `docs/CONTENT.md` §6 y escribe en `out`:
+    los 4 primeros bytes como uint32 little-endian con la longitud `N` del texto UTF-8, y a
+    continuación los `N` bytes de salida. Si el texto no cabe en `out.len() - 4`, trunca y
+    escribe la longitud resultante sin fallar por buffer pequeño. Devuelve `0` (todo ok), `1`
+    (error de sintaxis/trap/test fallido) o `2` (límite de pasos).
+  - No hay `blood_result_ptr`/`blood_result_len` ni buffers globales; el estado del intérprete
+    vive en la llamada a `run`.
 - Sin imports de Wasm (ni WASI ni funciones de host). Sin `std.sys.*` en el motor. Sin FFI
-  externa aparte de las declaraciones de exportación.
+  externa aparte de la declaración de exportación.
 - La salida y los estados deben cumplir `docs/CONTENT.md` §6.
 - Pruebas nativas en `engine/src/*_tests.blood` (`blood test engine`) y comprobación del wasm
   con Node: `WebAssembly.Module.imports` vacío, ejecución de ejemplos, errores y límite de pasos.
