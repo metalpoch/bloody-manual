@@ -506,196 +506,212 @@
     render();
   }
 
-  function initPlaygrounds(doc, win, labels) {
-    var blocks = doc.querySelectorAll("pre > code.language-bloodrun");
-    for (var i = 0; i < blocks.length; i += 1) {
-      var code = blocks[i];
-      if (!code || !code.parentElement) continue;
-      var pre = code.parentElement;
-      if (!pre.parentNode || (pre.closest && pre.closest(".playground"))) continue;
-      var initialSource = code.textContent === null || typeof code.textContent === "undefined" ? "" : code.textContent;
+  function createPlayground(doc, win, labels, code) {
+    if (!code || !code.parentElement) return null;
+    var pre = code.parentElement;
+    if (!pre.parentNode || (pre.closest && pre.closest(".playground"))) return null;
+    var initialSource = code.textContent === null || typeof code.textContent === "undefined" ? "" : code.textContent;
 
-      var root = doc.createElement("div");
-      root.className = "playground";
-      root.setAttribute("data-playground", "");
+    var root = doc.createElement("div");
+    root.className = "playground";
+    root.setAttribute("data-playground", "");
 
-      var bar = doc.createElement("div");
-      bar.className = "playground__bar";
-      var title = doc.createElement("span");
-      title.className = "playground__title";
-      title.textContent = "Blood";
-      var controls = doc.createElement("div");
-      controls.className = "playground__controls";
-      var runButton = doc.createElement("button");
-      runButton.type = "button";
-      runButton.className = "button button--primary playground__button";
-      runButton.setAttribute("data-run", "");
-      runButton.textContent = labels.run;
-      var resetButton = doc.createElement("button");
-      resetButton.type = "button";
-      resetButton.className = "button playground__button";
-      resetButton.setAttribute("data-reset", "");
-      resetButton.textContent = labels.reset;
-      controls.appendChild(runButton);
-      controls.appendChild(resetButton);
-      bar.appendChild(title);
-      bar.appendChild(controls);
+    var bar = doc.createElement("div");
+    bar.className = "playground__bar";
+    var title = doc.createElement("span");
+    title.className = "playground__title";
+    title.textContent = "Blood";
+    var controls = doc.createElement("div");
+    controls.className = "playground__controls";
+    var runButton = doc.createElement("button");
+    runButton.type = "button";
+    runButton.className = "button button--primary playground__button";
+    runButton.setAttribute("data-run", "");
+    runButton.textContent = labels.run;
+    var resetButton = doc.createElement("button");
+    resetButton.type = "button";
+    resetButton.className = "button playground__button";
+    resetButton.setAttribute("data-reset", "");
+    resetButton.textContent = labels.reset;
+    controls.appendChild(runButton);
+    controls.appendChild(resetButton);
+    bar.appendChild(title);
+    bar.appendChild(controls);
 
-      var editor = doc.createElement("textarea");
-      editor.className = "playground__editor";
-      editor.value = initialSource;
-      editor.spellcheck = false;
-      editor.setAttribute("spellcheck", "false");
-      editor.setAttribute("autocapitalize", "off");
-      editor.setAttribute("autocomplete", "off");
-      editor.setAttribute("wrap", "off");
-      editor.setAttribute("aria-label", "Blood");
+    var editor = doc.createElement("textarea");
+    editor.className = "playground__editor";
+    editor.value = initialSource;
+    editor.spellcheck = false;
+    editor.setAttribute("spellcheck", "false");
+    editor.setAttribute("autocapitalize", "off");
+    editor.setAttribute("autocomplete", "off");
+    editor.setAttribute("wrap", "off");
+    editor.setAttribute("aria-label", "Blood");
 
-      var output = doc.createElement("pre");
-      output.className = "playground__output";
-      output.setAttribute("data-output", "");
-      output.setAttribute("aria-live", "polite");
-      output.textContent = labels.placeholder;
+    var output = doc.createElement("pre");
+    output.className = "playground__output";
+    output.setAttribute("data-output", "");
+    output.setAttribute("aria-live", "polite");
+    output.textContent = labels.placeholder;
 
-      root.appendChild(bar);
-      root.appendChild(editor);
-      root.appendChild(output);
-      pre.parentNode.replaceChild(root, pre);
+    root.appendChild(bar);
+    root.appendChild(editor);
+    root.appendChild(output);
+    pre.parentNode.replaceChild(root, pre);
 
-      var worker = null;
-      var nextId = 0;
-      var pending = null;
+    var worker = null;
+    var nextId = 0;
+    var pending = null;
 
-      function cleanupWorker() {
-        if (worker) {
-          try {
-            worker.terminate();
-          } catch (_err) {
-            /* ignora */
-          }
-          worker = null;
+    function cleanupWorker() {
+      if (worker) {
+        try {
+          worker.terminate();
+        } catch (_err) {
+          /* ignora */
         }
+        worker = null;
       }
+    }
 
-      function setBusy(busy) {
-        runButton.disabled = busy;
-        runButton.textContent = busy ? labels.running : labels.run;
+    function setBusy(busy) {
+      runButton.disabled = busy;
+      runButton.textContent = busy ? labels.running : labels.run;
+    }
+
+    function finish() {
+      if (pending && pending.timer) win.clearTimeout(pending.timer);
+      pending = null;
+      root.classList.remove("is-running");
+      setBusy(false);
+    }
+
+    function showError(message) {
+      root.classList.remove("is-ok", "is-running");
+      root.classList.add("is-error");
+      output.textContent = message || labels.error;
+      finish();
+    }
+
+    function showResult(data) {
+      root.classList.remove("is-running", "is-ok", "is-error");
+      root.classList.add(data && data.ok ? "is-ok" : "is-error");
+      output.textContent = data && data.output !== null && typeof data.output !== "undefined" ? String(data.output) : "";
+      finish();
+    }
+
+    function ensureWorker() {
+      if (worker) return worker;
+      if (typeof win.Worker !== "function" || typeof win.WebAssembly === "undefined") {
+        throw new Error("unsupported");
       }
+      var created = new win.Worker(WORKER_URL);
+      created.onmessage = function (event) {
+        var data = event ? event.data : null;
+        if (!pending || !data || typeof data !== "object" || data.id !== pending.id) return;
+        if (data.type === "result") {
+          showResult(data);
+        } else if (data.type === "error") {
+          showError(cleanText(data.message) || labels.error);
+        } else {
+          showError(labels.error);
+        }
+      };
+      created.onerror = function (event) {
+        if (event && typeof event.preventDefault === "function") event.preventDefault();
+        cleanupWorker();
+        if (pending) {
+          showError(labels.error);
+        }
+      };
+      created.onmessageerror = function () {
+        cleanupWorker();
+        if (pending) {
+          showError(labels.error);
+        }
+      };
+      worker = created;
+      return worker;
+    }
 
-      function finish() {
-        if (pending && pending.timer) win.clearTimeout(pending.timer);
+    function run() {
+      if (pending) return;
+      if (typeof win.Worker !== "function" || typeof win.WebAssembly === "undefined") {
+        showError(labels.error);
+        return;
+      }
+      var instance;
+      try {
+        instance = ensureWorker();
+      } catch (_err) {
+        showError(labels.error);
+        return;
+      }
+      var id = nextId + 1;
+      nextId = id;
+      var timer = win.setTimeout(function () {
+        if (!pending || pending.id !== id) return;
+        cleanupWorker();
+        root.classList.remove("is-running", "is-ok");
+        root.classList.add("is-error");
+        output.textContent = labels.timeout;
         pending = null;
+        setBusy(false);
+      }, RUN_TIMEOUT_MS);
+      pending = { id: id, timer: timer };
+      root.classList.remove("is-ok", "is-error");
+      root.classList.add("is-running");
+      output.textContent = labels.loading;
+      setBusy(true);
+      try {
+        instance.postMessage({ id: id, type: "run", source: editor.value });
+      } catch (_err) {
+        cleanupWorker();
+        showError(labels.error);
+      }
+    }
+
+    function reset() {
+      if (pending) {
+        if (pending.timer) win.clearTimeout(pending.timer);
+        pending = null;
+        cleanupWorker();
         root.classList.remove("is-running");
         setBusy(false);
       }
-
-      function showError(message) {
-        root.classList.remove("is-ok", "is-running");
-        root.classList.add("is-error");
-        output.textContent = message || labels.error;
-        finish();
-      }
-
-      function showResult(data) {
-        root.classList.remove("is-running", "is-ok", "is-error");
-        root.classList.add(data && data.ok ? "is-ok" : "is-error");
-        output.textContent = data && data.output !== null && typeof data.output !== "undefined" ? String(data.output) : "";
-        finish();
-      }
-
-      function ensureWorker() {
-        if (worker) return worker;
-        if (typeof win.Worker !== "function" || typeof win.WebAssembly === "undefined") {
-          throw new Error("unsupported");
-        }
-        var created = new win.Worker(WORKER_URL);
-        created.onmessage = function (event) {
-          var data = event ? event.data : null;
-          if (!pending || !data || typeof data !== "object" || data.id !== pending.id) return;
-          if (data.type === "result") {
-            showResult(data);
-          } else if (data.type === "error") {
-            showError(cleanText(data.message) || labels.error);
-          } else {
-            showError(labels.error);
-          }
-        };
-        created.onerror = function (event) {
-          if (event && typeof event.preventDefault === "function") event.preventDefault();
-          cleanupWorker();
-          if (pending) {
-            showError(labels.error);
-          }
-        };
-        created.onmessageerror = function () {
-          cleanupWorker();
-          if (pending) {
-            showError(labels.error);
-          }
-        };
-        worker = created;
-        return worker;
-      }
-
-      function run() {
-        if (pending) return;
-        if (typeof win.Worker !== "function" || typeof win.WebAssembly === "undefined") {
-          showError(labels.error);
-          return;
-        }
-        var instance;
-        try {
-          instance = ensureWorker();
-        } catch (_err) {
-          showError(labels.error);
-          return;
-        }
-        var id = nextId + 1;
-        nextId = id;
-        var timer = win.setTimeout(function () {
-          if (!pending || pending.id !== id) return;
-          cleanupWorker();
-          root.classList.remove("is-running", "is-ok");
-          root.classList.add("is-error");
-          output.textContent = labels.timeout;
-          pending = null;
-          setBusy(false);
-        }, RUN_TIMEOUT_MS);
-        pending = { id: id, timer: timer };
-        root.classList.remove("is-ok", "is-error");
-        root.classList.add("is-running");
-        output.textContent = labels.loading;
-        setBusy(true);
-        try {
-          instance.postMessage({ id: id, type: "run", source: editor.value });
-        } catch (_err) {
-          cleanupWorker();
-          showError(labels.error);
-        }
-      }
-
-      function reset() {
-        if (pending) {
-          if (pending.timer) win.clearTimeout(pending.timer);
-          pending = null;
-          cleanupWorker();
-          root.classList.remove("is-running");
-          setBusy(false);
-        }
-        editor.value = initialSource;
-        output.textContent = labels.placeholder;
-        root.classList.remove("is-ok", "is-error", "is-running");
-      }
-
-      runButton.addEventListener("click", run);
-      resetButton.addEventListener("click", reset);
-      editor.addEventListener("keydown", function (event) {
-        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-          event.preventDefault();
-          run();
-        }
-      });
+      editor.value = initialSource;
+      output.textContent = labels.placeholder;
+      root.classList.remove("is-ok", "is-error", "is-running");
     }
+
+    runButton.addEventListener("click", run);
+    resetButton.addEventListener("click", reset);
+    editor.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        run();
+      }
+    });
+
+    return {
+      root: root,
+      editor: editor,
+      output: output,
+      runButton: runButton,
+      resetButton: resetButton,
+      run: run,
+      reset: reset
+    };
+  }
+
+  function initPlaygrounds(doc, win, labels) {
+    var blocks = doc.querySelectorAll("pre > code.language-bloodrun");
+    var controllers = [];
+    for (var i = 0; i < blocks.length; i += 1) {
+      var controller = createPlayground(doc, win, labels, blocks[i]);
+      if (controller) controllers.push(controller);
+    }
+    return controllers;
   }
 
   function init() {
@@ -732,6 +748,8 @@
     getLabels: getLabels,
     readProgress: readProgress,
     writeProgress: writeProgress,
+    createPlayground: createPlayground,
+    initPlaygrounds: initPlaygrounds,
     init: init
   };
 
