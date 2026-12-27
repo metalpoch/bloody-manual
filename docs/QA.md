@@ -1,9 +1,8 @@
 # Plan de QA — bloody-manual
 
-> Configuración: `odd.config.json` → `qa`. Este documento registra el plan y los resultados
-> reales de cada hito/release. Última revalidación: **2026-12-27** (worktree `mbqa`, rama
-> `docs/qa-evidence`, merge de `origin/dev` `a716042` con PR #11 y PR #12; commit de merge
-> `11323af`, versión `1.0.0`).
+> Configuración: `odd.config.json` → `qa`. Resultados reales de la **QA v2** (rediseño
+> visual/etapa/lab/Bloodshot/Docker) sobre `dev` `627d38a` (rama `docs/qa-v2`, worktree
+> `mbqa`). Fecha: **2026-12-27**.
 
 ## Validación automática
 
@@ -11,195 +10,177 @@
 TMPDIR="$HOME/.tmp" ./scripts/odd.sh validate all
 ```
 
-Resultado real tras el merge de fixes: **verde** (check, test, lint y build ejecutados; no se
-omitió ningún comando).
+Resultado real: **verde** (check, test, lint y build ejecutados; nada omitido).
 
 | Comando | Definición en `odd.config.json` | Resultado |
 |---------|----------------------------------|-----------|
 | check | `blood check` | OK (`ok: check`) |
-| test | `./scripts/test.sh` | OK: 48/48 pruebas Blood + 12/12 pruebas Node (`node --test web/tests/*.test.mjs`, incluye aislamiento de playgrounds) |
+| test | `./scripts/test.sh` | OK: **56/56** pruebas Blood + **20/20** pruebas Node |
 | lint | `blood lint` | OK (`0 lint findings`) |
-| build | `./scripts/build.sh` | OK: `target/bloody-manual` (`1.0.0`) y `web/assets/playground.wasm` regenerados |
+| build | `./scripts/build.sh` | OK: `target/bloody-manual` y `web/assets/playground.wasm` regenerados |
 
-Comprobaciones adicionales ejecutadas:
+Otras comprobaciones ejecutadas:
 
 ```sh
-node engine/check-wasm.mjs             # 9/9 ok (imports vacíos, ABI blood_run, errores, límite, buffer)
-./target/bloody-manual --version       # bloody-manual 1.0.0
-./target/bloody-manual --help          # ayuda y salida 0
-./target/bloody-manual --port 0        # salida 1 y error en stderr (puerto inválido)
-./target/bloody-manual --port 18080    # servidor real en 127.0.0.1:18080
-curl -si http://127.0.0.1:18080/healthz # 200, text/plain; charset=utf-8, cuerpo "ok\n"
+node engine/check-wasm.mjs          # 9/9 ok (sin imports, ABI blood_run, errores, límite)
+./target/bloody-manual --version    # bloody-manual 1.0.0
+./target/bloody-manual --help       # ayuda y salida 0
+./target/bloody-manual --port 0     # salida 1 + error en stderr
+./target/bloody-manual --port 18080 # servidor real en 127.0.0.1:18080
+curl -si http://127.0.0.1:18080/healthz # 200 text/plain; charset=utf-8, cuerpo "ok\n"
 ```
 
-- Sonda HTTP real de revalidación (Node `fetch`, sin modificar el repo): **601 comprobaciones
-  OK, 0 FALLA** sobre redirecciones, 32 lecciones ES/EN, homes, 404, assets, cabeceras de
-  seguridad (incluida CSP con `'wasm-unsafe-eval'` en documento y worker), Content-Type/cache,
-  métodos no permitidos, path traversal y asset ausente.
-- Navegador real: **Chromium 161** (`/home/poch/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome`,
-  Playwright en `NODE_PATH=/home/poch/.npm/_npx/e41f203b7505f1fb/node_modules`), sesiones
-  nuevas con viewports `1440x1000`, `768x1024` y `390x844`.
-  - Matriz funcional completa previa a los fixes (home, 32 lecciones, idioma, progreso, copiar,
-    teclado, responsive, contraste, assets): **475 OK / 3 FALLA**, las 3 atribuibles a I1/I2.
-  - Revalidación post-fix (I1/I2 y regresión del playground en `/es/playground`,
-    `/es/exercises`, `/en/playground` y `/es/syntax`, con ejecución válida, error, reset,
-    atajos, aislamiento, wasm ausente y móvil): **65 OK / 0 FALLA**.
-- Los scripts auxiliares de QA se ejecutaron fuera del repo con `TMPDIR=$HOME/.tmp`; no se
-  dejaron temporales ni artefactos en el diff (solo `docs/QA.md` y `docs/screenshots/**`).
+- **Sonda HTTP/seguridad**: **1686/1686 OK**. Cubre redirecciones, `/es/` y `/en/`, mapa,
+  lab, 32 lecciones, 404 (`/es/no-existe`, `/en/no-existe`, `/ruta`, `/lab`), assets anidados
+  (5 fuentes `woff2`, 13 medios, `lab-presets.json`, wasm, CSS/JS/SVG), MIME, Content-Type,
+  cache, CSP (`media-src 'self'`, `'wasm-unsafe-eval'`), nsifff/Referrer/Permissions, métodos
+  no permitidos (405 + `Allow`), path traversal, favicon, healthz, labels ES/EN, ausencia de
+  `<textarea>`/editor/run en lecciones y allowlist de 4 enlaces externos.
+- **Navegador real**: Chromium 161
+  (`/home/poch/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome`, Playwright
+  `NODE_PATH=/home/poch/.npm/_npx/e41f203b7505f1fb/node_modules`), viewports `1440x1000`,
+  `1280x900`, `768x1024` y `390x844`:
+  - visual/landing/video/fuentes/responsive/404/reduced-motion: **101 OK / 2 FALLA**
+    (ambas fallas son la misma incidencia I1 de contraste de comentarios en el editor);
+  - aprendizaje por etapas: **36/36 OK**;
+  - laboratorio dedicado (presets, ejecución, error, reset, copia, atajos, draft, timeout,
+    wasm ausente, móvil): **46 OK / 1 FALLA** (I2, título de draft al cambiar ES→EN);
+  - routing/i18n/labels/skip-link: **19/19 OK**;
+  - Docker (contenedor): **6/6 OK**.
+  - Total aserciones Chromium: **208 OK / 3 FALLA** (2 de I1 + 1 de I2).
+- **Medios**: los **13** archivos `/assets/media/*` responden **200** con MIME correcto y
+  tamaño válido; 4 MP4 H.264 1280×720 (hero 7 s; memory/effects/wasm 6 s, sin pista de audio)
+  y 9 JPG 1280×720/800. Revisión visual de los 13 (hoja de contacto temporal) + capturas
+  confirman estética Bloodshot real (negro/rojo/tipografía/halftone), sin placeholders ni
+  imágenes de referencia.
+- **Docker**: `docker build -t bloody-manual:v2-qa .` → OK (35 s, capas base cacheadas);
+  imagen **158 MB** (`158271712` bytes). Contenedor `healthy` en ~6 s, `uid=10001(appuser)`,
+  13/13 medios `200`, fuentes/presets/wasm `200`, CSP correcta; Playwright contra
+  `127.0.0.1:18081` (home/video/fuentes, ruta, lección, lab) **6/6 OK**. Contenedor eliminado
+  tras la prueba.
+- Los scripts auxiliares se ejecutaron fuera del repo con `TMPDIR=$HOME/.tmp`; no quedaron
+  temporales en el diff. Solo se modificaron `docs/QA.md` y `docs/screenshots/**`.
 
-## Entornos
+## Entornos y referencias
 
-- **Sistema**: Linux x86-64 local (desarrollo), Blood `0.0.24`, Node `v26.3.0`, Python 3.
-- **Servidor**: binario real `./target/bloody-manual --port 18080` (directorio raíz del repo).
+- **Sistema**: Linux x86-64 local, Blood `0.0.24`, Node `v26.3.0`, Python 3, Docker 29.
+- **Servidor**: `./target/bloody-manual --port 18080` (binario real) y contenedor
+  `bloody-manual:v2-qa` en `127.0.0.1:18081`.
 - **Navegador**: Chromium 161 headless real (Playwright). **Firefox NO PROBADO**: no hay
-  binario de Firefox instalado en el entorno (`which firefox` no lo encuentra); queda como
-  limitación declarada, no como aprobado.
-- **Viewports**: escritorio `1440x1000`, tablet `768x1024`, móvil `390x844`.
-- **Datos**: contenido `content/{es,en}` del repo (16 lecciones por idioma), almacenamiento
-  local limpio entre casos; sin credenciales ni datos sensibles.
+  binario de Firefox instalado en el entorno (`which firefox` vacío); queda como reserva.
+- **Referencias visuales**: se consultaron `https://blood-lang.org/` (fondo `#090909`,
+  Anton) y `https://blood-rite.org/` (fondo `#0a0a0a`, Anton + IBM Plex Mono, acento rojo y
+  gota) y se comparó cualitativamente con las capturas: la v2 usa `#050505`/`#0a0a0a`,
+  Anton + IBM Plex Mono, `#dc1f3a`, display gigante, marcadores rojos y bandas con medios
+  Bloodshot; identidad alineada sin copiar contenido ni recursos remotos.
+- **Nota de versión**: el binario/footer aún muestran `1.0.0` (`v1.0.0 · MIT`); el bump a
+  `v2.0.0` corresponde al PR de docs/release. La QA v2.0.0 se ejecuta sobre `dev` `627d38a`.
 
 ## Matriz de pruebas
 
 | ID | Caso | Tipo | Entorno | Esperado | Resultado | Evidencia |
 |----|------|------|---------|----------|-----------|-----------|
-| E1 | Build y arranque desde cero | humo | local | `validate all` verde; binario y wasm generados | **OK** | sección anterior; `target/bloody-manual`, `web/assets/playground.wasm` |
-| E2 | CLI `--help`, `--version`, `--port` inválido | límites | local | salida 0 / 0 / 1 con error legible | **OK** | comandos de la sección anterior |
-| E3 | `/healthz` GET/HEAD | humo | HTTP | 200 `text/plain; charset=utf-8`, cuerpo `ok\n` | **OK** | `curl -si http://127.0.0.1:18080/healthz` |
-| H1 | Redirecciones `/`, `/es`, `/en` | funcional | HTTP | 302 a `/es/` o `/<lang>/` | **OK** | sonda HTTP (601 OK) |
-| H2 | Home ES y EN | funcional/visual | Chromium 1440/768/390 | 200, `data-page="home"`, `lang` correcto, sidebar 16, activo `overview`, labels traducidos, CTA y 16 tarjetas | **OK** | `docs/screenshots/home-es.png`, `home-en.png`, `tablet-home.png`, `mobile-home.png`, `mobile-home-en.png` |
-| H3 | 16 lecciones ES + 16 EN | funcional/visual | Chromium + HTTP | 200, `data-page="lesson"`, slug y activo correctos, título/prosa, sidebar 16, sin `{{lang}}`, TOC rellenado por JS, pager anterior/siguiente, labels traducidos | **OK** (32/32) | Playwright por las 32 rutas; sonda HTTP; `lesson-syntax-es.png`, `mobile-lesson.png`, `tablet-lesson.png` |
-| H4 | 404 localizada (`/es/no-existe`, `/en/no-existe`, `/ruta-desconocida`) | límites | HTTP + Chromium | 404, `data-page="notfound"`, idioma correcto, enlace a inicio, sidebar 16 | **OK** | `docs/screenshots/notfound-es.png`; sonda HTTP |
-| H5 | Cabeceras de seguridad | seguridad | HTTP | CSP (con `'wasm-unsafe-eval'`), nosniff, Referrer-Policy, Permissions-Policy, Cache-Control en HTML/assets/healthz/404/405 | **OK** | sonda HTTP (601 OK); CSP verificada en documento y worker |
-| H6 | Content-Type y cache de assets | contrato | HTTP | CSS `text/css`, JS `javascript`, SVG `image/svg+xml`, wasm `application/wasm`; estáticos `no-cache`, HTML `no-store` | **OK** | sonda HTTP |
-| H7 | Métodos no permitidos, traversal y asset ausente | seguridad/límites | HTTP | POST/PUT/DELETE/OPTIONS → 405 con `Allow: GET, HEAD`; traversal → 404; asset inexistente → 404 | **OK** | sonda HTTP |
-| H8 | Enlaces externos y recursos remotos | seguridad | Chromium + HTTP | Todos los `<a href^="http">` en allowlist de `odd.config.json`; footer con `target="_blank"` y `rel="noopener noreferrer"`; 0 requests externos | **OK** | Playwright en home/32 lecciones y revalidación playground; requests solo mismo origen |
-| H9 | CSP sin inline, sin eval, CSS sin remotos | seguridad | Chromium + HTTP | Sin `style=""`/scripts inline; `app.js`/`playground-worker.js` sin `eval`/`new Function`; CSS sin `@import` ni `url(http…)` | **OK** | asserts Playwright + inspección de assets servidos |
-| L1 | Selector de idioma ES↔EN | funcional | Chromium | Home y lección cambian al mismo slug; `aria-current` correcto; labels traducidos | **OK** | Playwright en `/es/`→`/en/` y `/es/syntax`→`/en/syntax` (y vuelta) |
-| N1 | Navegación por teclado y foco visible | accesibilidad | Chromium 1440 | Primer Tab muestra skip-link (`outline` sólido 2px), Enter va a `#main`; foco visible en nav/enlaces/botones; botones activan con Enter | **OK** | Playwright: 12 tabs + skip-link + toggle |
-| N2 | Menú móvil off-canvas por teclado | accesibilidad/responsive | Chromium 390 | Enter abre (`aria-expanded`, label “Cerrar”, backdrop, foco al primer enlace), Escape cierra y devuelve foco al botón | **OK** | `docs/screenshots/mobile-nav-open.png` |
-| P1 | Copiar código (clipboard) | funcional | Chromium 1440 | Botón `.code-copy` cambia a “Copiado”/`.is-copied` con `aria-live`, copia el texto exacto y se restaura | **OK** | Playwright en `/es/syntax` |
-| P2 | Copiar con clipboard denegado (fallback) | límites | Chromium 1440 | Selecciona el código como fallback, sin errores ni ruptura de página | **OK** | Playwright con `navigator.clipboard.writeText` rechazando |
-| P3 | Progreso y persistencia | funcional | Chromium 1440 | Marcar actualiza `aria-pressed`, texto `1 / 16`, `<progress value="1">`, `.is-done` y `localStorage`; recarga persiste; desmarcar vuelve a `0 / 16` | **OK** | Playwright en `/es/syntax` |
-| P4 | `localStorage` corrupto | límites | Chromium 1440 | JSON roto se ignora sin errores y progreso queda `0 / 16` | **OK** | Playwright con `{roto` en `bloody-manual:progress:v1` |
-| G1 | Playground válido en `/es/playground`, `/en/playground` y lección | funcional/visual | Chromium 1440/390 | Ejecutar produce salida con `ok` y `summary: 1 passed, 0 failed` | **OK** | `playground-success.png`; `/es/playground`: `suma básica` y `suma de cuadrados`; `/en/playground`: `computes a BMI` y `sums evens and stops early`; `/es/syntax`: `sintaxis y operadores`; móvil OK |
-| G2 | Aislamiento entre bloques `bloodrun` múltiples | funcional | Chromium 1440 | Cada botón/editor/salida actúa solo sobre su bloque | **OK** | `/es/playground` (2 bloques), `/es/exercises` (5 bloques, 5 salidas independientes), `/en/playground` (2 bloques); `playground-multiblock.png` |
-| G3 | Código inválido en playground | límites | Chromium 1440 | Error de sintaxis controlado del motor sin colgar ni romper la página | **OK** | `fn roto() -> u64 { let x = }` → `.is-error`, `error: line 3, col 1: expected expression`, sin `pageerror`; `playground-error.png` |
-| G4 | Restablecer en playground | funcional | Chromium 1440 | Restablece editor y salida al placeholder del bloque pulsado | **OK** | Reset bloque 0/1 en `/es/playground`, bloque 2 en `/es/exercises` y bloque 0 EN restaura su fuente y no altera los demás bloques `is-ok` |
-| G5 | Atajo Ctrl/Cmd+Enter | funcional | Chromium 1440 | Dispara ejecución del bloque activo | **OK** | Ctrl+Enter bloque 0 ES ok sin tocar bloque 1; Meta+Enter bloque 1 ES ok; Ctrl/Meta+Enter en `/es/syntax` ok |
-| G6 | Límite de pasos | límites | Chromium + Node | Estado controlado sin trap | **OK** | browser `test "inf" { for i in 0..1000000 ... }` → `.is-error`, `error: step limit exceeded`; `node engine/check-wasm.mjs` 9/9 |
-| G7 | Timeout de ejecución (5 s) | límites | Chromium | Mensaje localizado y worker recreado | **NO PROBADO** | no se simuló un worker colgado; el límite de pasos del motor devuelve estado 2 antes de 5 s; el timeout de `app.js` queda sin prueba dedicada |
-| G8 | `playground.wasm` ausente | límites | Chromium 1440 | Error claro y controlado, sin `pageerror` | **OK** | Playwright abortando `/assets/playground.wasm`: `.is-error` con mensaje claro y 0 `pageerror` |
-| G9 | Worker/recursos del playground | seguridad | Chromium | Solo mismo origen, pide `/assets/playground.wasm` y worker, sin `eval` | **OK** | requests registrados por Playwright (incluye `/assets/playground.wasm`); CSP respuesta doc y worker con `'wasm-unsafe-eval'`; sin violaciones CSP |
-| V1 | Responsive escritorio 1440 | visual | Chromium 1440 | Sin desbordes (`scrollWidth <= innerWidth + 1`), jerarquía y estados legibles | **OK** | `home-es.png`, `home-en.png`, `lesson-syntax-es.png`, `notfound-es.png`, `playground-success.png`, `playground-error.png`, `playground-multiblock.png` |
-| V2 | Responsive tablet 768 y móvil 390 | visual | Chromium 768/390 | Sin desbordes, sidebar off-canvas, nav toggle visible, menú operable | **OK** | `tablet-home.png`, `tablet-lesson.png`, `mobile-home.png`, `mobile-home-en.png`, `mobile-lesson.png`, `mobile-nav-open.png`, `mobile-playground.png` |
-| V3 | Contraste AA de tokens | accesibilidad | Chromium 1440 | ≥ 4.5:1 en texto/superficies y estados | **OK** | ratios calculados: texto/bg 17.93, muted/bg 8.26, faint/surface 5.29, accent-text/bg 6.59, blanco/acento 4.88, danger/bg 7.03, success/surface 8.77 |
-| V4 | `prefers-reduced-motion` | accesibilidad | Chromium 1440 | `scroll-behavior: auto` y transiciones ~0 | **OK** | Playwright con `reducedMotion: 'reduce'` |
-| V5 | Firefox de escritorio | cross-browser | Firefox | Flujo principal y visual equivalentes | **NO PROBADO** | Firefox no está instalado en el entorno (limitación declarada) |
+| E1 | Build y validación completa | humo | local | `validate all` verde, binario/wasm generados | **OK** | 56 Blood + 20 Node, lint 0, build; `node engine/check-wasm.mjs` 9/9 |
+| E2 | CLI, arranque y `/healthz` | humo | local | `--version`/`--help`, puerto inválido 1, healthz `ok\n` | **OK** | comandos de la sección anterior |
+| E3 | Docker build + contenedor | despliegue | Docker 29 | Imagen construida, `healthy`, no-root, medios 200, Playwright OK | **OK** | `docker build -t bloody-manual:v2-qa .`; `healthy`, `uid=10001`; `docs/DOCKER.md` coherente (~158 MB) |
+| H1 | Rutas y redirecciones | contrato | HTTP | `/`→`/es/`, `/es`→`/es/`, `/en`→`/en/`; home/map/lab/lesson/404 con `data-page` correcto | **OK** | sonda HTTP 1686 OK |
+| H2 | Cabeceras de seguridad y cache | seguridad | HTTP | CSP con `media-src 'self'` y `'wasm-unsafe-eval'`, nosniff, Referrer, Permissions, cache HTML `no-store`/assets `no-cache` en todas las respuestas | **OK** | sonda HTTP en HTML, redirects, 404, 405, assets, healthz |
+| H3 | Métodos, traversal, favicon y asset ausente | límites/seguridad | HTTP | POST/PUT/DELETE/OPTIONS → 405 con `Allow: GET, HEAD`; traversal → 400/403/404; asset ausente → 404; favicon 302 | **OK** | sonda HTTP |
+| H4 | Assets anidados y MIME | contrato | HTTP | 5 fuentes `font/woff2`; 13 medios `video/mp4` o `image/jpeg`; JSON `application/json`; wasm `application/wasm`; CSS/JS/SVG correctos | **OK** | sonda HTTP; `web/assets/media/` contiene exactamente 13 archivos |
+| H5 | 13 medios Bloodshot reales | visual/datos | HTTP + revisión visual | Todos 200, no vacíos, sin placeholders ni imágenes de referencia | **OK** | 13/13 200; ffprobe de MP4 y dimensiones JPG; hoja de contacto revisada |
+| H6 | Enlaces externos y recursos remotos | seguridad | HTTP + Chromium | Solo allowlist (`blood-lang.org`, `anomalyco/blood`, `keiberup.dev`, repo), `rel/target` seguros; 0 requests externos; sin `eval`/`innerHTML`/`@import` | **OK** | sonda HTTP + Playwright (todos los requests al mismo origen) |
+| H7 | i18n ET/EN y labels | contrato | HTTP + Chromium | `data-label-*` completos ES/EN, títulos/descripciones únicos en 34 páginas, contenido localizado | **OK** | sonda HTTP; `home-en.png`, `404-es.png` |
+| H8 | Selector de idioma conserva ruta | funcional | HTTP + Chromium | home/ruta/lección/lab/404 → equivalente en el otro idioma; `aria-current` correcto | **OK** | i18n Playwright 19/19 (clic ES↔EN en las 5 rutas) |
+| V1 | Landing hero y estructura | visual | Chromium 1440 | Hero con video `hero-loop.mp4` (1280×720, 16:9), poster local, autoplay muted loop playsinline, `readyState=4`, reproduciendo; fuentes Anton/Plex cargadas; negro `#050505` y rojo `#dc1f3a`; 3 bandas + 4 niveles + cierre | **OK** | Playwright (video `currentTime` avanza, fuentes `loaded`); `home-es.png`, `home-en.png`, `home-full-es.png` |
+| V2 | Comparación con referencias Blood | visual | Chromium + referencias | Identidad Blood cinematográfica alineada con `blood-lang.org`/`blood-rite.org` | **OK** | revisión de capturas y HTML/CSS de referencias; paleta/Anton/Plex/markers coinciden |
+| V3 | Medios en lecciones | visual | Chromium 1440 | `figure.media--video`/`still` con `figcaption`, poster/source locales; video de ownership reproduciendo `readyState>=2`, muted/loop/autoplay | **OK** | `/es/ownership`: `memory-loop.mp4` 1280×720; `leccion-ownership-media.png`; 12 figuras en 12 lecciones (6 ES + 6 EN) |
+| V4 | Responsive 390/768/1280/1440 | visual | Chromium | Sin desbordes horizontales en home, home EN, ruta, lección, ownership, lab y 404 en 4 anchos | **OK** | 28/28 comprobaciones `scrollWidth <= innerWidth + 1`; `home-mobile.png`, `leccion-mobile.png`, `lab-mobile.png` |
+| V5 | Contraste AA de tokens | accesibilidad | Chromium | Textos/superficies y estados ≥ 4.5:1 | **FALLA (I1, menor)** | 19/21 pares OK; `--syntax-comment`/panel 4.35 y /ink-2 4.46 (resto: bone/ink 15.61, muted/ink 8.32, faint/panel 5.41, blood-bright/ink 6.31, white/blood 4.88, success/ink 11.29, danger/ink 7.20) |
+| V6 | `prefers-reduced-motion` | accesibilidad | Chromium | Video pausado y sin `autoplay`/`data-motion="reduced"`; reveal visible directo; scroll/transiciones ~0 | **OK** | Playwright `reducedMotion:'reduce'` en `/es/` |
+| V7 | 404 localizada ES/EN | límites | Chromium | 404, `data-page="notfound"`, topbar/footer, mensaje y enlace a inicio localizados | **OK** | `404-es.png`; `/en/no-existe` con labels EN |
+| A1 | Lección por etapas (solo paso activo) | funcional | Chromium 1440 | 7 pasos en DOM, solo 1 visible; rail 7 botones, `aria-current="step"`, `progress`, prev/next, finish oculto hasta el final | **OK** | Playwright (36/36) en `/es/syntax`; `leccion-syntax-paso1.png`, `leccion-syntax-paso2.png` |
+| A2 | Navegación, URL/hash y teclado | funcional/accesibilidad | Chromium 1440 | Siguiente/Anterior y rail actualizan paso, `?paso=N`, `history.replaceState`, `#paso-N`; flechas ←/→; Enter en botones; skip-link visible y `#main` | **OK** | Playwright: `?paso=2`, recarga conserva paso, `#paso-3`, flechas, skip-link |
+| A3 | Progreso v2 y persistencia | funcional | Chromium 1440 | `bloody-manual:progress:v2` = `{sections,steps}`; `steps.syntax=2` al navegar; finish guarda `sections.syntax=true` y `steps=7`; mapa marca `.is-done`; JSON corrupto se ignora | **OK** | Playwright + `/es/ruta` con `.lesson-row.is-done` |
+| A4 | Bloques de código en lecciones | funcional | Chromium 1440 | Copiar por bloque (independiente, feedback y restauración); botón Abrir en laboratorio guarda el snippet correcto; sin `<textarea>`, editor, worker ni ejecución inline | **OK** | Playwright en `/es/syntax` (copiar 2 bloques distintos); `bad.workers=0` en lecciones |
+| L1 | Laboratorio y 7 presets | funcional | Chromium 1440 | 7 presets con título ES/EN, `aria-pressed`, activo único, editor cargado, reset al preset | **OK** | Playwright: los 7 cargan, activan y ejecutan con `summary: 1 passed, 0 failed`; `lab-ejecutando.png` |
+| L2 | Ejecución válida/error/reset/copia/atajos | funcional | Chromium 1440 | `is-ok` con salida `dbg`/`ok`/`summary`; error de sintaxis `.is-error`; reset restaura código+placeholder; copiar feedback; `Ctrl/Cmd+Enter` | **OK** | Playwright; `lab-ejecutando.png`, `lab-error.png` |
+| L3 | Editor: highlight, gutter, líneas | funcional | Chromium 1440 | Overlay de tokens conserva el texto; gutter/líneas/contador se actualizan; tokens keyword/type/string/number/function/comment | **OK** | Playwright con código multilínea; 9 líneas / gutter 1..9; tokens presentes |
+| L4 | Borrador del lab (`lab-draft:v2`) | funcional | Chromium 1440 | Edición persiste en `localStorage`; recarga carga borrador sobre preset; JSON corrupto se ignora; reset usa código base | **OK** | Playwright: reload con borrador, ejecución, reset y `{roto` ignorado |
+| L5 | Abrir en laboratorio desde lección | funcional | Chromium 1440 | Guarda `{code,title,lang}` en `bloody-manual:lab-draft:v2`; lab carga borrador (sin preset activo), ejecuta y reset restaura | **OK** | Playwright desde `/es/syntax?paso=6` (bloque `bloodrun`), ejecución `ok sintaxis y operadores` |
+| L6 | Timeout 5 s y wasm ausente | límites | Chromium 1440 | `.is-running` + botón ocupado; a los 5 s `.is-error` con “Tiempo de ejecución agotado”; worker se recrea y siguiente ejecución OK; wasm ausente error claro sin `pageerror` | **OK** | Playwright con worker de ruta que no responde y ruta wasm abortada |
+| L7 | Worker/wasm solo en lab | seguridad | Chromium 1440 | Lab crea worker y pide wasm solo al ejecutar; lecciones 0 workers; requests mismo origen; sin violaciones CSP | **OK** | Playwright `workers` en lab vs lecciones; `bad.req` solo `127.0.0.1:18080` |
+| L8 | Lab i18n ES/EN y ruta | funcional | Chromium 1440 | `/es/lab`↔`/en/lab` conserva ruta, labels y preset localizados; lab EN fresco muestra “Basic sum” | **FALLA parcial (I2, menor)** | EN fresco OK; tras abrir ES lab y cambiar a EN lab el header muestra “Suma básica” (draft de ES) y ningún preset activo |
+| T1 | Estado activo de topbar | visual/a11y | Chromium | Ruta/Lab marcan `aria-current="page"` y línea roja en su página | **FALLA (I3, cosmética)** | `/es/ruta` y `/es/lab`: ambos `.topbar__link` con `cur=null`, borde `rgba(0,0,0,0)` |
+| D1 | Docker real | despliegue | Docker 29 | Imagen v2-qa, contenedor healthy, no-root, medios 200, Playwright | **OK** | `bloody-manual:v2-qa` 158 MB; 6/6 Playwright contra `:18081` |
+| F1 | Firefox de escritorio | cross-browser | Firefox | Flujo principal y visual equivalentes | **NO PROBADO** | Firefox no instalado en el entorno (reserva declarada) |
 
 ## Checklist de interfaz
 
-- [x] Regiones delimitadas y títulos legibles (header, sidebar, contenido, TOC, footer).
-- [x] Sin desbordes/truncados en 1440×1000, 768×1024 y 390×844 (incluido menú abierto).
-- [x] Estados vacío/carga/error/éxito correctos: placeholder inicial, error de sintaxis
-      controlado, límite de pasos controlado, wasm ausente controlado y éxito con `ok` +
-      `summary` en los bloques independientes; ejecución en lección y móvil.
-- [x] Colores/contraste según `docs/DESIGN.md` (ratios AA medidos); foco visible y
-      movimiento reducido respetados.
-- [x] Capturas reales guardadas en `docs/screenshots/` y referenciadas, incluida
-      `playground-success.png`; resto de estados y responsive cubiertos.
+- [x] Regiones y jerarquía claras: hero + manifiesto + bandas + preview de ruta + cierre;
+      mapa por niveles; stage con rail; lab en 3 columnas; 404 con topbar/footer.
+- [x] Identidad Blood: negro `#050505`/`#0a0a0a`, rojo `#dc1f3a`, Anton + IBM Plex Mono,
+      display gigante, marcadores y halftone/grid; sin look dashboard ni radios blandos.
+- [x] Hero con video Bloodshot real (`readyState=4`, muteado, loop, 16:9 sin deformar) y
+      fuentes locales cargadas; sin fuentes ni medios remotos.
+- [x] Lecciones con `figure.media` (video/still + caption), solo paso activo, sin editor ni
+      ejecución inline; lab dedicado con presets, highlight/gutter, consola y estados.
+- [x] Responsive sin desbordes en 390/768/1280/1440; capturas móviles de home, lección y lab.
+- [x] Estados vacío/carga/error/éxito del lab (incluido timeout 5 s y wasm ausente), copiar con
+      feedback y restauración, progreso v2 y `.is-done` en el mapa.
+- [x] Movimiento reducido pausa videos, retira autoplay y elimina transiciones/scroll suave.
+- [ ] Contraste AA estricto: 19/21 pares cumulan ≥ 4.5:1; los comentarios de sintaxis
+      (`--syntax-comment`) quedan en 4.35–4.46:1 (I1, menor).
+- [ ] Estado activo de navegación en topbar (Ruta/Lab): CSS listo pero falta `aria-current`
+      en el HTML (I3, cosmética).
+- [x] 13 capturas PNG reales en `docs/screenshots/` con los nombres exactos solicitados,
+      todas < 400 KB; capturas v1 obsoletas eliminadas.
 
 ## Capturas
 
-Todas son capturas PNG reales de Chromium sobre el binario real, optimizadas (< ~400 KB):
+Capturas reales de Chromium 161 sobre el servidor real (`docs/screenshots/`), optimizadas:
 
-| Archivo | Dimensiones | Descripción |
-|---------|-------------|-------------|
-| [home-es.png](screenshots/home-es.png) | 1440×1000 | Home en español (hero, CTA, currículo, sidebar y TOC) |
-| [home-en.png](screenshots/home-en.png) | 1440×1000 | Home en inglés tras cambiar idioma |
-| [lesson-syntax-es.png](screenshots/lesson-syntax-es.png) | 1440×1000 | Lección `syntax` ES con TOC, código y playground |
-| [playground-success.png](screenshots/playground-success.png) | 1440×1000 | Playground en `/es/syntax` ejecutado con éxito (`dbg: 1`, `ok sintaxis y operadores`, `summary`) |
-| [playground-error.png](screenshots/playground-error.png) | 1440×1000 | Error de sintaxis controlado en `/es/syntax` (`error: line 3, col 1: expected expression`) |
-| [playground-multiblock.png](screenshots/playground-multiblock.png) | 740×1088 | `/es/playground`: ambos bloques ejecutados de forma independiente con éxito (`suma básica` y `suma de cuadrados`) |
-| [notfound-es.png](screenshots/notfound-es.png) | 1440×1000 | 404 localizada en español |
-| [tablet-home.png](screenshots/tablet-home.png) | 768×1024 | Home ES en tablet |
-| [tablet-lesson.png](screenshots/tablet-lesson.png) | 768×1024 | Lección `syntax` ES en tablet con sidebar off-canvas |
-| [mobile-home.png](screenshots/mobile-home.png) | 390×844 | Home ES en móvil |
-| [mobile-home-en.png](screenshots/mobile-home-en.png) | 390×844 | Home EN en móvil |
-| [mobile-lesson.png](screenshots/mobile-lesson.png) | 390×844 | Lección `syntax` ES en móvil |
-| [mobile-nav-open.png](screenshots/mobile-nav-open.png) | 390×844 | Menú móvil abierto con foco en el primer enlace |
-| [mobile-playground.png](screenshots/mobile-playground.png) | 390×844 | Playground en móvil con ejecución válida del primer bloque |
+| Archivo | Dimensiones | Peso | Descripción |
+|---------|-------------|------|-------------|
+| [home-es.png](screenshots/home-es.png) | 1440×1000 | 163 KB | Landing ES: hero con video Bloodshot, Anton, negro/rojo y CTAs |
+| [home-en.png](screenshots/home-en.png) | 1440×1000 | 164 KB | Landing EN |
+| [home-full-es.png](screenshots/home-full-es.png) | 1440×4484 | 360 KB | Landing ES completa (manifiesto, 3 bandas, ruta y cierre) |
+| [home-mobile.png](screenshots/home-mobile.png) | 390×844 | 133 KB | Landing ES en móvil |
+| [ruta-es.png](screenshots/ruta-es.png) | 1440×3150 | 301 KB | Mapa completo: 4 niveles con medios y 16 filas |
+| [leccion-syntax-paso1.png](screenshots/leccion-syntax-paso1.png) | 1440×1000 | 324 KB | Lección `syntax` paso 1/7 con rail y bloque de código |
+| [leccion-syntax-paso2.png](screenshots/leccion-syntax-paso2.png) | 1440×1000 | 310 KB | Mismo lección, paso 2/7 (solo el paso activo visible) |
+| [leccion-ownership-media.png](screenshots/leccion-ownership-media.png) | 1440×1000 | 186 KB | Ownership con `figure.media--video` y caption |
+| [leccion-mobile.png](screenshots/leccion-mobile.png) | 390×844 | 91 KB | Lección por pasos en móvil |
+| [lab-ejecutando.png](screenshots/lab-ejecutando.png) | 1440×1000 | 237 KB | Lab ES con preset ejecutado, consola `OK` y gutter/highlight |
+| [lab-error.png](screenshots/lab-error.png) | 1440×1000 | 224 KB | Lab con error de sintaxis controlado |
+| [lab-mobile.png](screenshots/lab-mobile.png) | 390×844 | 77 KB | Lab en móvil con estado `CORRECTO` |
+| [404-es.png](screenshots/404-es.png) | 1440×1000 | 227 KB | 404 localizada en español |
 
 ## Incidencias
 
-| ID | Severidad | Descripción | Estado | PR/enlace |
+| ID | Severidad | Descripción | Estado | Evidencia |
 |----|-----------|-------------|--------|-----------|
-| I1 | **bloqueante** | La CSP `script-src 'self'` bloqueaba `WebAssembly.compile()` en Chromium; se añadió `'wasm-unsafe-eval'` a `script-src` en documento y worker, con contrato y tests actualizados. | **resuelta** | PR #11 (`502f52c`), fusionado en `dev` `be26b3e`; revalidada en `docs/qa-evidence` |
-| I2 | **bloqueante** | `initPlaygrounds` compartía variables `var` y closures entre bloques `bloodrun`; se extrajo `createPlayground` con estado/closure independiente por bloque y tests de aislamiento. | **resuelta** | PR #12 (`a7ea195`), fusionado en `dev` `a716042`; revalidada en `docs/qa-evidence` |
+| I1 | **menor** | `--syntax-comment` (`#7c7771`) sobre el fondo del editor (`--color-panel #0e0e0e`) da **4.35:1** y sobre `--color-ink-2` 4.46:1 (< 4.5 AA); los comentarios del editor del lab son texto de 13px. | abierta (no bloqueante) | `web/assets/styles.css:93,1962-1963`; `docs/DESIGN.md:111`; cálculo Playwright y `lab-ejecutando.png` / `lab-error.png` |
+| I2 | **menor** | Al abrir `/es/lab` se guarda el draft con `title:"Suma básica"`; al cambiar a `/en/lab` el editor carga ese draft y muestra `[data-lab-file]` = “Suma básica” (ES) y ningún preset activo, aunque la UI esté en inglés. En `/en/lab` fresco sí muestra “Basic sum”. | abierta (no bloqueante) | `web/assets/app.js` (`activatePreset` → `persistDraft`, `applyDraftOrFirst(readLabDraft)`); log i18n: `{"file":"Suma básica","active":0,"status":"Ready"}` |
+| I3 | **cosmética** | `topbar__link` no recibe `aria-current="page"` en `/es/ruta` ni `/es/lab` (ni en EN), por lo que no se pinta el estado activo con línea roja definido en `docs/DESIGN.md` §5.1 / `styles.css`. | abierta (no bloqueante) | `app/src/view.blood` `render_shell`; observación Playwright: ambos enlaces con `aria-current=null` y `border-bottom-color: rgba(0,0,0,0)` |
+| I4 | **cosmética** | `lab-poster.jpg` (1280×800, 152 KB) se sirve 200 y forma parte de los 13 medios, pero no se referencia en el markup/CSS/JS actual del sitio (solo en docs/motion). Si debía ser portada del lab, falta integrarla. | abierta (no bloqueante) | `web/assets/media/lab-poster.jpg`; búsqueda sin referencias en `app/`, `web/`, `content/` |
 
-No quedan incidencias abiertas.
-
-### Resolución y revalidación de I1
-
-- `app/src/site.blood` define ahora la CSP:
-  `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`.
-  `docs/CONTRACTS.md` y `app/src/site_tests.blood` están sincronizados (PR #11).
-- En Chromium 161 real, la cabecera CSP de `/es/` y de `/assets/playground-worker.js` incluye
-  `'wasm-unsafe-eval'`; el worker carga `/assets/playground.wasm` y ejecuta sin violaciones CSP.
-- `/es/syntax` produce `dbg: 1\nok   sintaxis y operadores\nsummary: 1 passed, 0 failed\n`
-  (captura `playground-success.png`); `/es/playground` produce `suma básica` y
-  `suma de cuadrados`; `/en/playground` produce `computes a BMI` y `sums evens and stops early`.
-- Código inválido devuelve `.is-error` con `error: line 3, col 1: expected expression` sin
-  `pageerror` (`playground-error.png`); `node engine/check-wasm.mjs` sigue 9/9 OK.
-
-### Resolución y revalidación de I2
-
-- `web/assets/app.js` extrae `createPlayground(doc, win, labels, code)` y `initPlaygrounds`
-  itera llamándola; cada bloque tiene su propio `root`, editor, salida, worker, `pending` y
-  listeners (PR #12; test Node `initPlaygrounds aisla handlers y workers por cada bloque bloodrun`).
-- Revalidación real en `/es/playground` (2 bloques): ejecutar bloque 0 deja bloque 1 en
-  placeholder; ejecutar bloque 1 mantiene la salida del bloque 0; código inválido en bloque 0
-  no altera bloque 1; reset de cada bloque solo restaura el suyo; Ctrl/Cmd+Enter actúa sobre
-  el bloque enfocado (`playground-multiblock.png`).
-- `/es/exercises` (5 bloques): cada bloque ejecuta y muestra su propia salida; el bloque 2
-  inválido queda en error sin alterar los otros 4 (que siguen `is-ok`); reset del bloque 2
-  solo restaura ese bloque.
-- `/en/playground` (2 bloques, labels `Run`/`Reset`): ambos ejecutan y permanecen
-  independientes ante ejecución, error y reset.
+No se detectaron incidencias bloqueantes ni mayores.
 
 ## Resultados por release
 
-### v0.1.0 — Fundaciones
+### v2.0.0 — QA de rediseño (2026-12-27)
 
-- Build/arranque real, `/healthz`, redirecciones, cabeceras de seguridad (CSP incluida):
-  **OK**.
-- Layout responsive, tokens, foco visible, menú móvil y contraste AA: **OK**.
-
-### v0.2.0 — Contenido por niveles
-
-- 16 lecciones ES + 16 EN (32/32) servidas y renderizadas en Chromium con TOC, pager, activo,
-  labels, selector de idioma, progreso persistente y copiar código: **OK**.
-- Bloques `bloodrun` de `exercises` (5) y lecciones con varios bloques: **OK** tras I2
-  (aislamiento y reset independientes revalidados).
-
-### v0.3.0 — Aplicaciones reales y ejecución segura
-
-- Contenido de CLI, servidor web, escritorio y ASM/FFI/WASM presente y navegable: **OK**.
-- Aislamiento del worker y allowlist de recursos: **OK** (solo mismo origen, sin `eval`, CSP
-  sin violaciones, wasm sin imports).
-- Ejecución real de Blood en el navegador (`bloodrun`): **OK** tras I1/I2; ejemplos válidos,
-  error de sintaxis, límite de pasos, reset, atajos y wasm ausente controlados.
-
-### v1.0.0 — Pulido y release (revalidación 2026-12-27)
-
-- Validación automática: **verde** (`check`, `test`, `lint`, `build`); `engine/check-wasm.mjs`
-  9/9 OK.
-- Sonda HTTP de revalidación: **601/601 OK**.
-- Playwright Chromium 161: matriz funcional previa 475 OK / 3 FALLA (I1/I2) + revalidación
-  post-fix 65 OK / 0 FALLA; 0 errores de página/consola, 0 violaciones CSP, requests solo al
-  mismo origen.
-- Incidencias bloqueantes: **0 abiertas** (I1 e I2 resueltas en PR #11 y PR #12 y revalidadas).
-- Capturas: **14** PNG reales en `docs/screenshots/`, incluida `playground-success.png`.
-- Limitación declarada: Firefox no disponible en el entorno (V5 NO PROBADO).
-- Veredicto QA: **APTO CON RESERVAS**. Reserva única: falta ejecutar la matriz en Firefox de
-  escritorio cuando haya binario disponible; no quedan defectos bloqueantes ni funcionales
-  abiertos en Chromium 161. La rama/PR de QA (`#10`) queda lista para revisión/merge.
+- Validación automática: **verde** (`validate all`: 56 Blood + 20 JS, lint 0, build; wasm 9/9).
+- Sonda HTTP/seguridad: **1686/1686 OK**; recursos y cabeceras completos.
+- Chromium 161: **208 OK / 3 FALLA** en aserciones (2 de I1 + 1 de I2); etapas 36/36, lab
+  46/47, visual 101/103, i18n 19/19; 13 capturas reales (< 400 KB) con los nombres exactos.
+- Docker: imagen `bloody-manual:v2-qa` construida, contenedor `healthy`, no-root, 13/13 medios
+  200 y Playwright **6/6 OK**.
+- Incidencias: **0 bloqueantes/mayores**; 2 menores (I1 contraste de comentarios, I2 draft
+  bilingüe) y 2 cosméticas (I3 topbar activo, I4 lab-poster sin referenciar), todas abiertas
+  y documentadas para seguimiento.
+- Reservas: **Firefox no disponible** en el entorno (F1 NO PROBADO); bump de versión a
+  `v2.0.0` en binario/footer pendiente del PR de docs/release.
+- **Veredicto QA: APTO CON RESERVAS** para v2.0.0: flujo principal, medios Bloodshot, etapas,
+  laboratorio, seguridad, responsive, reduced-motion, i18n de rutas y Docker verificados en
+  Chromium 161; quedan como reservas Firefox y las 4 incidencias no bloqueantes.
