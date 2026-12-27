@@ -39,14 +39,14 @@ Lee antes de empezar:
 ## Requisitos
 
 1. **Workspace/paquete**:
-   - `app/package.blood`: `name: "bloody_manual"`, `version: "0.1.0"`,
+   - `app/package.blood`: `name: "bloody_manual"`, `version: "1.0.0"`,
      `entry: "bloody_manual.main"`, deps `http` y `md` (fijadas al toolchain 0.0.24; usa
      `blood pkg add`/`blood pkg lock` y aplica `caps`/`grants` que indique la herramienta).
    - Mantén el workspace (`workspace.blood` raíz) compilando: `blood check` y `blood test`
      desde la raíz deben cubrir `app` y `engine`.
 2. **CLI (`app/src/main.blood`)**:
    - `--port N` o env `PORT` (por defecto 8080; validar `1..65535`, error claro y salida 1),
-     `--help` (ayuda y salida 0), `--version` (`bloody-manual 0.1.0` y salida 0).
+     `--help` (ayuda y salida 0), `--version` (`bloody-manual 1.0.0` y salida 0).
    - Raíces configurables por env `BLOODY_MANUAL_CONTENT_DIR` (def. `content`) y
      `BLOODY_MANUAL_WEB_DIR` (def. `web`); resuelve rutas relativas al cwd.
    - Arranca `http.serve(port)` (127.0.0.1) con `std.sys.Host` y la capa `App`.

@@ -25,7 +25,7 @@ frontend **no** edita `app/**`; solo consume el HTML/atributos del contrato. El 
 - Uso: `target/bloody-manual [--port N] [--help] [--version]`.
   - `--port N` (o `PORT` en entorno; por defecto `8080`). N entero `1..65535`; si es inválido,
     mensaje en stderr y salida `1`.
-  - `--help`: ayuda breve y salida `0`; `--version`: `bloody-manual 0.1.0` y salida `0`.
+  - `--help`: ayuda breve y salida `0`; `--version`: `bloody-manual 1.0.0` y salida `0`.
 - Escucha en `127.0.0.1` (usar `http.serve(port)`).
 - Directorio de trabajo: raíz del repo (o donde estén `content/` y `web/`). Overrides por
   entorno opcionales: `BLOODY_MANUAL_CONTENT_DIR` (por defecto `content`) y

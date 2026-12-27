@@ -50,17 +50,19 @@ Lee antes de empezar:
 2. Límites y seguridad: máximo 250 000 pasos evaluados (estado 2), profundidad de llamadas 256,
    salida máxima 64 KiB, sin pánicos por entrada inválida (errores recuperables, nunca traps
    no controlados en el wasm). Sin imports de host, sin `std.sys.*`, sin `std.Unsafe`, sin FFI
-   externa; `caps: []` y `ffi: Ffi { symbols: ["blood_run", "blood_result_ptr", "blood_result_len"] }`.
-3. Exportaciones Wasm exactas (ver `docs/CONTRACTS.md` §6):
-   - `@export("blood_run") pub fn run(src: [u8]) -> i32` → 0 ok, 1 error de sintaxis/trap/test
-     fallido, 2 límite de pasos.
-   - `@export("blood_result_ptr") pub fn result_ptr() -> u32`
-   - `@export("blood_result_len") pub fn result_len() -> u32`
-   - El buffer de resultado (UTF-8) es propiedad del motor y válido hasta la próxima llamada a
-     `blood_run`. Formato de salida legible según `docs/CONTENT.md` §6 (`dbg: …`,
-     `ok   <test>`, `FAIL <test>: …`, `summary: N passed, M failed`, errores `error: …`).
-   - Si el buffer crece durante `blood_run`, los punteros devueltos tras la llamada deben ser
-     válidos (JS relee `memory.buffer`).
+   externa; `caps: []` y `ffi: Ffi { symbols: ["blood_run"] }`.
+3. Exportación Wasm exacta (ver `docs/CONTRACTS.md` §6):
+   - `@export("blood_run") pub fn run(src: [u8], mut out: [u8]) -> i32` — recibe la fuente y
+     un buffer de salida `out` (65540 bytes reservado por el host con `blood_alloc`), escribe
+     en `out` los 4 primeros bytes como u32 little-endian con la longitud `N` del texto UTF-8
+     y a continuación los `N` bytes de salida; si no cabe, trunca (`out.len() - 4`) y escribe
+     la longitud resultante. Devuelve 0 (ok), 1 (error de sintaxis/trap/test fallido) o 2
+     (límite de pasos).
+   - Sin `blood_result_ptr`/`blood_result_len` ni buffers globales; el estado del intérprete
+     vive en la llamada a `run`. Formato de salida legible según `docs/CONTENT.md` §6
+     (`dbg: …`, `ok   <test>`, `FAIL <test>: …`, `summary: N passed, M failed`, errores
+     `error: …`).
+   - Si la memoria del wasm crece, el host relee `memory.buffer` antes de leer `out`.
 4. Pruebas significativas en `engine/src/*_tests.blood` (se ejecutan con `blood test engine` o
    `blood test` desde la raíz del worktree):
    - Lexer/parser: literales, interpolación, precedencia, errores de sintaxis con ubicación.
@@ -86,7 +88,7 @@ Lee antes de empezar:
 
 - [ ] Motor funcional para todo `docs/CONTENT.md` §6 y salida/estados del contrato.
 - [ ] `wasm` compila, tiene cero imports y se ejecuta correctamente desde Node con
-      `blood_alloc`/`blood_run`/`blood_result_*`.
+      `blood_alloc`/`blood_free`/`blood_run` y buffer `out`.
 - [ ] Tests Blood significativos y en verde; `blood lint` sin errores nuevos.
 - [ ] Sin cambios fuera de `engine/**` (y, como máximo, precisión de §6 en `docs/CONTENT.md`).
 - [ ] Sin temporales, binarios `.wasm` ni secretos en el diff.
