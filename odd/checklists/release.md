@@ -1,56 +1,55 @@
-# Checklist de release ODD — v1.0.0
+# Checklist de release ODD — v2.0.0
 
 ## Antes del merge a la rama estable
 
-- [x] PRs del hito fusionados en `dev` con veredicto APROBADO del revisor: #1–#14
-      (implementadores, docs/release #9, QA #10, fixes #11/#12, CI #13 y sincronización
-      pre-release #14).
-- [x] `./scripts/odd.sh validate all` en verde en `dev`: check OK, test (48 pruebas Blood +
-      12 JS) en verde, lint 0 findings y build OK (`target/bloody-manual` y
-      `web/assets/playground.wasm`).
-- [x] CI en GitHub Actions verde: run `52063388299`, job `validate all` en 1m57s (incluye
-      `blood pkg fetch` antes de validar y sin secretos).
-- [x] Build/ejecución real comprobados por QA: binario real `./target/bloody-manual` y
-      Chromium 161 headless en `1440x1000`, `768x1024` y `390x844`; sonda HTTP 601/601 OK.
-- [x] QA visual/funcional registrada en `docs/QA.md`: 14 capturas reales en
-      `docs/screenshots/`, I1/I2 resueltas y revalidadas, sin incidencias abiertas; veredicto
-      **APTO CON RESERVAS** con reserva declarada (Firefox no disponible en el entorno,
-      V5 `NO PROBADO`; G7 timeout de 5 s sin prueba dedicada, no bloqueante).
-- [x] Capturas finales guardadas en `docs/screenshots/` (14 PNG, incluidas
-      `home-es.png` y `playground-success.png`) y referenciadas en README y `docs/QA.md`.
-- [x] Versión actualizada a `1.0.0` en manifiestos (`app/package.blood`, `engine/package.blood`),
-      `odd.config.json` (`project.version: "v1.0.0"`), `--version` del CLI
-      (`bloody-manual 1.0.0`) y test correspondiente; coherente con `docs/PLAN.md`.
-- [x] README, guía de uso (inicio rápido/CLI), arquitectura, contratos, plan, notas de release
-      (`docs/release-notes-v1.0.0.md`) y checklist sincronizados con el código real; CI y
-      plantilla de PR añadidos. `docs/DESIGN.md` lo mantiene frontend y `docs/QA.md`/capturas
-      los mantiene QA.
+- [x] Rediseño v2 definido e implementado en `dev` con PRs #17–#25 fusionados: contrato
+      (`docs/REDESIGN.md` #17), contenido EN/ES por pasos y medios (#18/#19), backend v2 con
+      `--host`/`HOST` (#20), frontend v2 (#21/#25), medios Bloodshot (#23) y Docker
+      (#22/#24).
+- [ ] QA v2 real/visual completada y registrada en `docs/QA.md`, con incidencias cerradas y
+      capturas v2 en `docs/screenshots/` (en curso por `mb-qa`: `home-es.png`,
+      `home-full-es.png`, `ruta-es.png`, `leccion-syntax-paso1.png`,
+      `leccion-ownership-media.png`, `lab-ejecutando.png`, `home-mobile.png`, `404-es.png`).
+      Este PR de docs no toca `docs/QA.md` ni `docs/screenshots/**`.
+- [x] `./scripts/odd.sh validate all` en verde en la rama `docs/release-v2` sobre `dev`:
+      check OK, test (**56 pruebas Blood + 20 JS**), lint 0 findings y build OK
+      (`target/bloody-manual` y `web/assets/playground.wasm`). Revalidar en `dev` tras
+      fusionar docs/release-v2 y QA v2.
+- [x] Docker final reconstruido y verificado con medios Bloodshot reales
+      (`docker build -t bloody-manual:v2 .`): healthcheck `healthy`, proceso no-root
+      `uid=10001(appuser)`, curls a `/healthz`, `/es/`, `/es/ruta`, `/es/lab`,
+      `/assets/media/hero-loop.mp4`, `/assets/fonts/Anton-400.woff2`,
+      `/assets/lab-presets.json`, etc., y footer visible con `v2.0.0`. Evidencia en
+      `docs/DOCKER.md`.
+- [x] Versión actualizada a `2.0.0` en `app/package.blood`, `engine/package.blood`,
+      `odd.config.json` (`project.version: "v2.0.0"` y milestone `v2.0.0`), `APP_VERSION` del
+      CLI, footer (`v2.0.0 · MIT`) y tests correspondientes; `--version` devuelve
+      `bloody-manual 2.0.0`.
+- [x] Documentación v2 sincronizada con el código real: README (experiencia v2, quickstart
+      local/Docker, capturas v2 previstas), `docs/PLAN.md` (hito v2.0.0 preparado para tag,
+      v1.0.0 histórico superseded), `docs/ARCHITECTURE.md`, `docs/CONTRACTS.md`,
+      `docs/CONTENT.md`, `docs/DOCKER.md`, `docs/release-notes-v2.0.0.md` y este checklist.
+      `docs/QA.md`/capturas los mantiene QA; `docs/DESIGN.md` lo mantiene frontend.
 - [x] Sin secretos, temporales ni artefactos generados (`target/`,
       `web/assets/playground.wasm`) en el diff.
 
-## Merge y publicación
+## Merge y publicación (pendiente del orquestador)
 
-- [x] PR o merge `dev` → `main` revisado y fusionado: PR #15 (commit `1f66305`).
-- [x] Tag anotado `v1.0.0` creado y pusheado.
-- [x] Release en GitHub publicada con `docs/release-notes-v1.0.0.md` (features, fixes,
-      requisitos/limitaciones y veredicto QA): https://github.com/metalpoch/bloody-manual/releases/tag/v1.0.0
-- [x] Capturas adjuntas/enlazadas si aplica (`docs/screenshots/` con 14 PNG).
-- [x] `docs/PLAN.md` actualizado con el estado `publicado` tras el tag/release.
+- [ ] PR de sincronización docs/release-v2 (`docs/release-v2`) y PR de QA v2 fusionados en
+      `dev`; revalidación final de `./scripts/odd.sh validate all` en `dev`.
+- [ ] PR o merge `dev` → `main` revisado y fusionado.
+- [ ] Tag anotado `v2.0.0` creado y pusheado.
+- [ ] Release en GitHub publicada con `docs/release-notes-v2.0.0.md` (rediseño, medios,
+      laboratorio, Docker, cambios desde v1.0.0 y limitaciones).
+- [ ] Capturas v2 adjuntas/enlazadas (`docs/screenshots/`).
+- [ ] `docs/PLAN.md` actualizado con el estado `publicado` tras el tag/release de `v2.0.0`.
 - [ ] Worktrees/paneles/ramas temporales: el orquestador los conserva/cierra tras la
       publicación (nota operativa; fuera de este PR).
 
 ## Después
 
-- [x] Aprendizajes anotados para la siguiente etapa:
-  - El CI debe ejecutar `blood pkg fetch` para verificar los recibos de procedencia de
-    `package.lock` antes de `validate all`.
-  - La CSP necesita `'wasm-unsafe-eval'` en documento y worker para permitir
-    `WebAssembly.compile()`; conviene validar la CSP con navegador real, no solo con tests.
-  - Los bloques `bloodrun` múltiples exigen estado, worker y listeners aislados por bloque y
-    tests JS específicos de aislamiento.
-  - Declarar las limitaciones del entorno (Firefox no disponible) como reserva de QA, sin
-    marcarlas como probadas.
-  - Mantener documentación y versión sincronizadas en una rama dedicada antes del merge final.
+- [ ] Anotar aprendizajes/ajustes de la etapa v2 (rediseño por pasos, laboratorio dedicado,
+      medios Bloodshot reproducibles, Docker multi-stage y `--host`).
 - [ ] Definir el siguiente hito y repartir workstreams disjuntos.
-      Candidatos: QA en Firefox de escritorio (reserva declarada), prueba dedicada del timeout
-      de 5 s (G7) y hosting/despliegue público continuo.
+      Candidatos: QA en Firefox de escritorio (reserva declarada desde v1.0.0), prueba dedicada
+      del timeout de 5 s (G7), hosting/despliegue público continuo y ampliación de medios.

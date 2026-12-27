@@ -275,10 +275,12 @@
     }
     if (!data || typeof data !== "object" || Array.isArray(data)) return null;
     if (typeof data.code !== "string") return null;
+    var rawLang = typeof data.lang === "string" ? cleanText(data.lang).toLowerCase() : "";
+    var lang = rawLang === "es" || rawLang === "en" ? rawLang : "";
     return {
       code: data.code,
       title: typeof data.title === "string" ? data.title : "",
-      lang: typeof data.lang === "string" ? data.lang : ""
+      lang: lang
     };
   }
 
@@ -920,7 +922,7 @@
         var draft = {
           code: source,
           title: getLessonTitle(doc),
-          lang: lang
+          lang: siteLang
         };
         writeLabDraft(getStorage(win), draft);
       });
@@ -973,7 +975,6 @@
     var activePresetId = null;
     var baseCode = "";
     var currentTitle = "";
-    var currentLang = "blood";
     var worker = null;
     var nextId = 0;
     var pending = null;
@@ -1033,7 +1034,7 @@
       return {
         code: editor.value === null || typeof editor.value === "undefined" ? "" : String(editor.value),
         title: currentTitle || labels.lab_file,
-        lang: currentLang || "blood"
+        lang: siteLang
       };
     }
 
@@ -1204,7 +1205,6 @@
       activePresetId = preset.id;
       baseCode = preset.code;
       currentTitle = localizedPresetTitle(preset, siteLang);
-      currentLang = "blood";
       clearPending();
       cleanupWorker();
       setRunButtonEnabled(true);
@@ -1217,10 +1217,9 @@
     }
 
     function applyDraftOrFirst(draft) {
-      if (draft) {
+      if (draft && draft.lang === siteLang) {
         baseCode = draft.code;
         currentTitle = draft.title || labels.lab_file;
-        currentLang = draft.lang || "blood";
         activePresetId = null;
         setEditorCode(draft.code);
         updateFileLabel();
@@ -1235,7 +1234,6 @@
       }
       baseCode = editor.value || "";
       currentTitle = labels.lab_file;
-      currentLang = "blood";
       updateEditorView();
       updateFileLabel();
       showPlaceholder();

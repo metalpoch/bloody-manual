@@ -4,6 +4,12 @@ Contrato entre el backend Blood (`app/`), el frontend estático (`web/`), el mot
 playground (`engine/`) y el contenido (`content/`). Cualquier cambio de contrato debe pedirse al
 orquestador; los agentes no editan archivos de otro workstream.
 
+> **Nota de supersesión v2.0.0**: el contrato de experiencia v2 (landing, ruta, lecciones por
+> pasos `##`, directivas `video`/`still`, laboratorio dedicado, topbar sin sidebar/TOC y
+> medios Bloodshot) vive en `docs/REDESIGN.md`. Este documento mantiene la fuente de verdad de
+> CLI, rutas HTTP, cabeceras, assets, worker y motor; donde §4 describa el HTML v1
+> (sidebar/TOC/playground inline), prevalece `docs/REDESIGN.md` §2–§6.
+
 ## 1. Estructura y propiedad de archivos
 
 | Ruta | Responsable | Contenido |
@@ -28,7 +34,7 @@ frontend **no** edita `app/**`; solo consume el HTML/atributos del contrato. El 
   - `--host HOST` (o `HOST` en entorno; por defecto `127.0.0.1`). Valores válidos: `127.0.0.1`
     (loopback) o `0.0.0.0` (todas las interfaces, p.ej. contenedores); si es inválido, mensaje en
     stderr y salida `1`.
-  - `--help`: ayuda breve y salida `0`; `--version`: `bloody-manual 1.0.0` y salida `0`.
+  - `--help`: ayuda breve y salida `0`; `--version`: `bloody-manual 2.0.0` y salida `0`.
 - Escucha en `127.0.0.1` por defecto (`http.serve(port)`) o en `0.0.0.0` con
   `--host 0.0.0.0`/`HOST=0.0.0.0` (`http.serve_with(port, ServeOptions { addr: http.ANY_ADDR }, ...)`).
 - Directorio de trabajo: raíz del repo (o donde estén `content/` y `web/`). Overrides por
@@ -46,7 +52,7 @@ frontend **no** edita `app/**`; solo consume el HTML/atributos del contrato. El 
 | GET/HEAD | `/{lang}/ruta` | `200` HTML mapa del curso (`data-page="map"`, 4 niveles y 16 lecciones) |
 | GET/HEAD | `/{lang}/lab` | `200` HTML laboratorio dedicado (`data-page="lab"`) |
 | GET/HEAD | `/es/<slug>` o `/en/<slug>` | `200` HTML lección por pasos (`data-page="lesson"`), o `404` HTML localizada si el slug no existe |
-| GET/HEAD | `/assets/<path...>` | `200` estático desde `<web_dir>/assets/<path...>`, incluidos subdirectorios `fonts/` y `media/` (Content-Type correcto; `text/css`, `text/javascript`, `image/svg+xml`, `application/wasm`, `font/woff2`, `video/mp4`, `image/jpeg`). Solo GET/HEAD; otros métodos `405`. Nada de path traversal |
+| GET/HEAD | `/assets/<path...>` | `200` estático desde `<web_dir>/assets/<path...>`, incluidos subdirectorios `fonts/` y `media/` (Content-Type correcto; `text/css`, `text/javascript`, `image/svg+xml`, `application/wasm`, `application/json` para `lab-presets.json`, `font/woff2`, `video/mp4`, `image/jpeg`). Solo GET/HEAD; otros métodos `405`. Nada de path traversal |
 | GET/HEAD | `/favicon.ico` | opcional: `302` a `/assets/favicon.svg` o `204`; no requerido |
 | GET/HEAD | `/healthz` | `200` `text/plain; charset=utf-8`, cuerpo `ok\n` |
 | Otro método en rutas HTML | cualquiera | `405` (lo gestiona el router) o `404` controlado |
@@ -66,7 +72,12 @@ frontend **no** edita `app/**`; solo consume el HTML/atributos del contrato. El 
 
 ## 4. HTML esperado (backend → frontend)
 
-El backend genera HTML5 completo, en UTF-8, con `<html lang="es|en" data-lang="..." data-page="home|lesson|notfound" data-slug="<slug>">` y `<body data-labels...>` con las etiquetas
+> **Superseded en v2.0.0 por `docs/REDESIGN.md` §2–§6**: el backend v2 emite topbar/footer
+> (con versión visible), landing `data-page="home"`, mapa `data-page="map"`, laboratorio
+> `data-page="lab"` y lección por pasos `data-page="lesson"`, sin sidebar ni TOC; el ejemplo
+> siguiente se conserva como referencia histórica del contrato v1 y no describe el DOM v2.
+
+El backend genera HTML5 completo, en UTF-8, con `<html lang="es|en" data-lang="..." data-page="home|map|lab|lesson|notfound" data-slug="<slug>">` y `<body data-labels...>` con las etiquetas
 para JS. El frontend asume estos ganchos (clases y atributos):
 
 ```html
@@ -214,17 +225,20 @@ Rutas obligatorias producidas por mb-3:
 
 | Archivo | Uso |
 |---------|-----|
-| `web/assets/styles.css` | todos los estilos; tokens como CSS custom properties en `:root`; responsive |
-| `web/assets/app.js` | mejora progresiva: menú móvil, TOC, copiar código, progreso localStorage, playground |
+| `web/assets/styles.css` | todos los estilos v2; tokens como CSS custom properties en `:root`; responsive |
+| `web/assets/app.js` | mejora progresiva v2: topbar/menú, reveals, pasos, copiar, abrir en lab, progreso v2, editor del laboratorio y worker |
 | `web/assets/playground-worker.js` | Web Worker: carga `/assets/playground.wasm`, protocolo de mensajes |
+| `web/assets/lab-presets.json` | 7 retos bilingües del laboratorio (MIME `application/json`) |
+| `web/assets/fonts/*.woff2` | fuentes locales Anton e IBM Plex Mono + `OFL.txt` |
+| `web/assets/media/*` | 13 medios Bloodshot (4 loops mp4 + pósters + 5 stills jpg) |
 | `web/assets/logo.svg` | marca Bloody Manual (SVG local, sin fuentes externas) |
 | `web/assets/favicon.svg` | favicon SVG |
 
 - `web/assets/playground.wasm` es generado por `./scripts/build.sh` (no se commitea; ignorado
   en `.gitignore`). El worker debe mostrar un error claro si falta o falla la carga.
 - Sin dependencias npm, sin CDN, sin fuentes externas, sin recursos remotos.
-- `app.js` debe funcionar en todas las páginas (home/lesson/notfound) sin errores si faltan
-  elementos (TOC vacío, sin playground, etc.).
+- `app.js` debe funcionar en todas las páginas v2 (home/map/lab/lesson/notfound) sin errores
+  si faltan elementos (sin preset, sin pasos, etc.); en lecciones no crea editor ni worker.
 - Protocolo Worker (`playground-worker.js` ↔ `app.js`):
   - `app.js` crea `new Worker('/assets/playground-worker.js')` al pulsar Ejecutar por primera
     vez (o al cargar la página; perezoso recomendado).
