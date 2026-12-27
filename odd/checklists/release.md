@@ -6,7 +6,7 @@
   contrato/tareas (`docs/GO-COMPARE.md`, PR #33), frontend (CSS/índice/CTA, PR #34), backend
   (`app/src/go_compare.blood`, 14 casos ES/EN, ruta `/{lang}/go`, topbar Go, banner y CTA,
   PR #35) y QA v2.1 (PR #36). El cierre docs/release se entrega en este PR
-  (`docs/release-v2.1`, PR #37).
+  (`docs/release-v2.1`, PR #37; sincronización post-release en `docs/post-release-v2.1`).
 - [x] **QA v2.1 completada** y registrada en `docs/QA.md` (PR #36): sonda HTTP/seguridad
   **1823/1823 OK** (136 de `/es/go` y `/en/go` + 1687 de regresión v2), Chromium 161
   **71/71 OK** (52 del comparador + 19 de regresión; baseline v2.0.0 233/233), **0
@@ -31,8 +31,8 @@
   `bloody-manual 2.1.0`.
 - [x] Documentación v2.1 sincronizada con el código real: `README.md` (estado v2.1.0,
   comparador Go ↔ Blood, 17 capturas con `go-compare-es.png` embebida, quickstart local/Docker
-  `v2.1.0`, resumen QA), `docs/PLAN.md` (hito v2.1.0 preparado para merge/tag/release; v2.0.0
-  histórico; workstreams PRs #33–#37), `docs/ARCHITECTURE.md` (ruta/módulo Go, topbar,
+  `v2.1.0`, resumen QA), `docs/PLAN.md` (hito v2.1.0 **publicado** con merge PR #38, tag y
+  GitHub Release; v2.0.0 histórico; workstreams PRs #33–#38), `docs/ARCHITECTURE.md` (ruta/módulo Go, topbar,
   `initCompareIndex`, 85 tests, QA v2.1 y Docker), `docs/CONTRACTS.md`, `docs/REDESIGN.md`,
   `docs/GO-COMPARE.md`, `docs/DOCKER.md`, `docs/release-notes-v2.1.0.md` y este checklist.
 - [x] `docs/QA.md` y `docs/screenshots/**` no modificados por este PR de docs (los mantiene
@@ -41,12 +41,16 @@
 - [x] Sin secretos, temporales ni artefactos generados (`target/`,
   `web/assets/playground.wasm`) en el diff.
 
-## Publicación (pendiente del orquestador)
+## Publicación (completada por el orquestador)
 
-- [ ] Merge `dev` → `main` revisado y fusionado.
-- [ ] Tag anotado `v2.1.0` creado y pusheado.
-- [ ] Release en GitHub publicada con `docs/release-notes-v2.1.0.md` y las 17 capturas.
-- [ ] Worktrees/paneles/ramas temporales: el orquestador conserva el tablero visible/archivado
+- [x] Merge `dev` → `main` revisado y fusionado: PR #38 (commit `70122e2`).
+- [x] Tag anotado `v2.1.0` creado y pusheado.
+- [x] Release en GitHub publicada con `docs/release-notes-v2.1.0.md` y las 17 capturas:
+      https://github.com/metalpoch/bloody-manual/releases/tag/v2.1.0
+- [x] Capturas v2/v2.1 y artefactos adjuntos/enlazados (`docs/screenshots/`, 17 PNG; evidencia
+      Docker en `docs/DOCKER.md`).
+- [x] `docs/PLAN.md` actualizado con el estado `publicado` tras el tag/release de `v2.1.0`.
+- [x] Worktrees/paneles/ramas temporales: el orquestador conserva el tablero visible/archivado
       tras la publicación (nota operativa; no se eliminan desde este PR).
 
 ## Aprendizajes y siguientes pasos
