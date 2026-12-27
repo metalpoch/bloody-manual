@@ -146,7 +146,10 @@ impl bloodshot.Painter for Rig {
 }
 
 priv fn wasm_scene() -> bloodshot.Scene<Rig> needs { std.sys.Env, bloodshot.TextHost } fails { bloodshot.Error } {
-    let dir = std.sys.Env.var("BLOODSHOT_FONT_DIR") ?? "/home/poch/.tmp/fonts"
+    let dir = std.sys.Env.var("BLOODSHOT_FONT_DIR") ?? ""
+    if dir.len == 0 {
+        fail bloodshot.err(bloodshot.ErrorKind.Host, "BLOODSHOT_FONT_DIR is required (Anton-Regular.ttf, IBMPlexMono-Regular.ttf, IBMPlexMono-SemiBold.ttf)")
+    }
     let pa = "$dir/Anton-Regular.ttf"
     let pm = "$dir/IBMPlexMono-Regular.ttf"
     let pb = "$dir/IBMPlexMono-SemiBold.ttf"

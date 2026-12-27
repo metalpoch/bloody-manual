@@ -1,44 +1,66 @@
 #!/usr/bin/env bash
-# Renderiza los medios Bloodshot de motion/films a web/assets/media/.
-# Uso: ./scripts/render-media.sh
-# Variables: BLOODSHOT_SRC (checkout con scripts/bloodshot) y BLOODSHOT_FONT_DIR.
+# Renderiza los medios Bloodshot de motion/films/ a web/assets/media/.
+# Uso: BLOODSHOT_SRC=/ruta/a/bloodshot ./scripts/render-media.sh
+# Variables: BLOODSHOT_SRC (obligatoria), BLOODSHOT_FONT_DIR (opcional; por defecto
+# motion/fonts/), BLOODSHOT_CC (opcional; se exporta como BLOOD_CC), WGPU_HOME (opcional).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SRC="${BLOODSHOT_SRC:-/home/poch/bsbuild/src}"
-FONTS="${BLOODSHOT_FONT_DIR:-/home/poch/.tmp/fonts}"
-OUT="$ROOT/web/assets/media"
-
-for f in Anton-Regular.ttf IBMPlexMono-Regular.ttf IBMPlexMono-SemiBold.ttf; do
-  if [[ ! -s "$FONTS/$f" ]]; then
-    echo "render-media: falta la fuente $FONTS/$f (usa BLOODSHOT_FONT_DIR)" >&2
-    exit 1
-  fi
-done
+SRC="${BLOODSHOT_SRC:-}"
+if [[ -z "$SRC" ]]; then
+  echo "render-media: BLOODSHOT_SRC es obligatoria (ruta a un checkout de Bloodshot con scripts/bloodshot)" >&2
+  exit 2
+fi
+if [[ ! -d "$SRC" ]]; then
+  echo "render-media: BLOODSHOT_SRC no existe: $SRC" >&2
+  exit 1
+fi
+SRC="$(cd "$SRC" && pwd)"
 if [[ ! -x "$SRC/scripts/bloodshot" ]]; then
-  echo "render-media: no hay checkout de Bloodshot en $SRC (usa BLOODSHOT_SRC)" >&2
+  echo "render-media: no hay scripts/bloodshot ejecutable en $SRC" >&2
   exit 1
 fi
 
-# Entorno local del checkout (si existe); respeta overrides ya exportados.
-if [[ -z "${BLOOD_CC:-}" && -x /home/poch/bsbuild/cc ]]; then export BLOOD_CC=/home/poch/bsbuild/cc; fi
-if [[ -z "${WGPU_HOME:-}" && -f /home/poch/bsbuild/wgpu/lib/libwgpu_native.so ]]; then export WGPU_HOME=/home/poch/bsbuild/wgpu; fi
-if [[ -d /home/poch/bsbuild/fakebin ]]; then export PATH="/home/poch/bsbuild/fakebin:$PATH"; fi
-if [[ -d /home/poch/.local/lib/bloodshot ]]; then
-  export LD_LIBRARY_PATH="/home/poch/.local/lib/bloodshot${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+FONTS="${BLOODSHOT_FONT_DIR:-$ROOT/motion/fonts}"
+if [[ ! -d "$FONTS" ]]; then
+  echo "render-media: no existe BLOODSHOT_FONT_DIR=$FONTS" >&2
+  exit 1
 fi
+FONTS="$(cd "$FONTS" && pwd)"
+for f in Anton-Regular.ttf IBMPlexMono-Regular.ttf IBMPlexMono-SemiBold.ttf; do
+  if [[ ! -s "$FONTS/$f" ]]; then
+    echo "render-media: falta la fuente $FONTS/$f (usa BLOODSHOT_FONT_DIR o motion/fonts/)" >&2
+    exit 1
+  fi
+done
+
+for tool in ffmpeg ffprobe; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "render-media: falta $tool en PATH (se usa para JPG y verificación de MP4)" >&2
+    exit 1
+  fi
+done
+
+# El compilador de Blood lee BLOOD_CC; el script expone BLOODSHOT_CC sin forzar
+# ninguna ruta: si no se define, se usan cc/clang del PATH.
+if [[ -n "${BLOODSHOT_CC:-}" ]]; then
+  export BLOOD_CC="$BLOODSHOT_CC"
+fi
+# WGPU_HOME es opcional; si existe, sus librerías quedan visibles para los binarios.
 if [[ -n "${WGPU_HOME:-}" && -d "$WGPU_HOME/lib" ]]; then
   export LD_LIBRARY_PATH="$WGPU_HOME/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi
-if [[ -d /home/poch/.tmp && -z "${TMPDIR:-}" ]]; then export TMPDIR=/home/poch/.tmp; fi
 export BLOODSHOT_FONT_DIR="$FONTS"
 
+OUT="$ROOT/web/assets/media"
 STUDIES="$SRC/src/examples/studies"
 mkdir -p "$STUDIES" "$OUT"
 cp "$ROOT"/motion/films/*.blood "$STUDIES"/
 if ! grep -q 'src/examples/studies/\*\.blood' "$SRC/src/package.blood"; then
   if grep -q 'src/examples/flagship/\*\.blood' "$SRC/src/package.blood"; then
-    sed -i 's#"src/examples/flagship/\*\.blood",#"src/examples/flagship/*.blood", "src/examples/studies/*.blood",#' "$SRC/src/package.blood"
+    sed 's#"src/examples/flagship/\*\.blood",#"src/examples/flagship/*.blood", "src/examples/studies/*.blood",#' \
+      "$SRC/src/package.blood" > "$SRC/src/package.blood.tmp"
+    mv "$SRC/src/package.blood.tmp" "$SRC/src/package.blood"
     echo "render-media: añadido src/examples/studies/*.blood al batch leaf de $SRC/src/package.blood"
   else
     echo "render-media: no se pudo registrar studies en $SRC/src/package.blood" >&2

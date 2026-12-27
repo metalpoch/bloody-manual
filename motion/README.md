@@ -24,44 +24,66 @@ Estética: negro `#050505`/`#0A0A0A`, rojo sangre `#dc1f3a`, blanco hueso `#e3e1
 condensada para display, IBM Plex Mono para etiquetas/código, rejilla editorial, halftone,
 grano/halación de película y movimiento periódico para que los loops cierren sin salto.
 
-## Cómo renderizar
+## Fuentes
+
+Los TTF viajan en `motion/fonts/` (Anton e IBM Plex Mono, SIL Open Font License 1.1; ver
+`motion/fonts/OFL.txt`):
+
+- `motion/fonts/Anton-Regular.ttf`
+- `motion/fonts/IBMPlexMono-Regular.ttf`
+- `motion/fonts/IBMPlexMono-SemiBold.ttf`
+
+Los films leen obligatoriamente `BLOODSHOT_FONT_DIR` (sin fallback a rutas personales);
+`scripts/render-media.sh` exporta esa variable apuntando a `motion/fonts/` por defecto o al
+directorio indicado en `BLOODSHOT_FONT_DIR`. En los films las fuentes se registran dos veces:
+`Scene.fonts` (`Window.font`, para pintar los glifos) y `register_font_file` +
+`FaceTable.measure` (métricas exactas para componer y evitar overflow del verificador).
+
+## Requisitos y cómo renderizar
+
+Necesitas:
+
+- Un checkout de Bloodshot con `scripts/bloodshot` (y su toolchain Blood/Clang/wgpu).
+- `ffmpeg` y `ffprobe` en `PATH` (conversión PNG → JPG `-q:v 2` y verificación de los MP4).
+- Bash y `grep`/`sed`/`mktemp`.
 
 ```sh
-./scripts/render-media.sh
+BLOODSHOT_SRC=/ruta/a/bloodshot ./scripts/render-media.sh
 ```
-
-El script:
-
-1. Copia `motion/films/*.blood` a `$BLOODSHOT_SRC/src/examples/studies/` y registra
-   `src/examples/studies/*.blood` en el batch `leaf` de `$BLOODSHOT_SRC/src/package.blood`
-   solo si falta (checkouts de Bloodshot donde `leaf` aún solo incluía `flagship/`).
-2. Compila y verifica cada film con `./scripts/bloodshot build` y
-   `./target/<film> --lint --no-audio --json` (`"clean":true` obligatorio).
-3. Renderiza posters y stills (PNG de Bloodshot → JPG `-q:v 2` con ffmpeg local) y los loops
-   con `--render --preset print --crf 20 --no-audio` (H.264, sin pista de audio).
-4. Comprueba que todas las salidas existen y que los MP4 son H.264, sin audio.
 
 Variables de entorno:
 
-- `BLOODSHOT_SRC` — checkout de Bloodshot (defecto `/home/poch/bsbuild/src`).
-- `BLOODSHOT_FONT_DIR` — carpeta con `Anton-Regular.ttf`, `IBMPlexMono-Regular.ttf`,
-  `IBMPlexMono-SemiBold.ttf` (defecto `/home/poch/.tmp/fonts`). Las fuentes no se versionan
-  aquí; el frontend sirve sus `.woff2` locales.
-- En Linux sin toolchain en `PATH`, el script usa si existen `/home/poch/bsbuild/cc`,
-  `/home/poch/bsbuild/wgpu` y `/home/poch/.local/lib/bloodshot` (override con `BLOOD_CC`,
-  `WGPU_HOME`, `LD_LIBRARY_PATH`).
+- `BLOODSHOT_SRC` (obligatoria, sin valor por defecto): checkout de Bloodshot. El script falla
+  con un mensaje claro si falta o no contiene `scripts/bloodshot`.
+- `BLOODSHOT_FONT_DIR` (opcional): carpeta con los tres TTF; por defecto `motion/fonts/` del repo.
+- `BLOODSHOT_CC` (opcional): se exporta como `BLOOD_CC` para el compilador de Blood (útil para
+  apuntar a un wrapper de clang concreto). Si no se define, se usa `cc`/`clang` del `PATH`.
+- `WGPU_HOME` (opcional): si se define y tiene `lib/`, el script añade `$WGPU_HOME/lib` a
+  `LD_LIBRARY_PATH` para ejecutar los binarios; el wrapper de Bloodshot lo usa para
+  `include/` y `lib/`.
+- `TMPDIR` (opcional): directorio temporal para stills/PNG intermedios.
 
-En los films las fuentes se registran dos veces: `Scene.fonts` (`Window.font`, para pintar
-los glifos) y `register_font_file` + `FaceTable.measure` (métricas exactas para componer y
-evitar overflow del verificador).
+`./scripts/render-media.sh`:
+
+1. Copia `motion/films/*.blood` a `$BLOODSHOT_SRC/src/examples/studies/` y registra
+   `src/examples/studies/*.blood` en el batch `leaf` de `$BLOODSHOT_SRC/src/package.blood`
+   solo si falta (checkouts donde `leaf` aún solo incluía `flagship/`).
+2. Compila y verifica cada film con `./scripts/bloodshot build` y
+   `./target/<film> --lint --no-audio --json` (`"clean":true` obligatorio).
+3. Renderiza posters y stills (PNG de Bloodshot → JPG `-q:v 2` con `ffmpeg`) y los loops
+   con `--render --preset print --crf 20 --no-audio` (H.264, sin pista de audio).
+4. Comprueba con `ffprobe` que todas las salidas existen y que los MP4 son H.264, sin audio.
 
 ## Verificación
 
 ```sh
-# Verificador CPU de Bloodshot en cada film
+# Verificador CPU de Bloodshot en cada film (con BLOODSHOT_FONT_DIR apuntando a motion/fonts/)
 for f in bloody_hero bloody_memory bloody_effects bloody_wasm bloody_stills; do
   "$BLOODSHOT_SRC/scripts/bloodshot" verify "$f" --no-audio
 done
+
+# Validación del repo (en la base v2 integrada en dev: 56 pruebas Blood + 20 JS)
+TMPDIR=/tmp ./scripts/odd.sh validate all
 ```
 
 Los loops usan `InkWater.looped(periodo)` y movimiento periódico (`sin`/`cos` del mismo
@@ -71,4 +93,4 @@ cerrar el loop. Los stills declaran `Scene.cuts` en 1.5/3.0/4.5/6.0 s.
 
 QA de entrega: `bloodshot verify` limpio en los 5 films; `ffprobe` confirma H.264 1280×720
 30 fps sin pista de audio; revisión visual de stills y frames decodificados de los MP4;
-`./scripts/odd.sh validate all` en verde (TMPDIR=/home/poch/.tmp).
+`./scripts/odd.sh validate all` en verde (56 pruebas Blood + 20 JS en la base v2).
