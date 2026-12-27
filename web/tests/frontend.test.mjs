@@ -126,24 +126,132 @@ test("worker: protocolo result/error y validación de mensajes", async () => {
   assert.equal(calls, 3);
 });
 
-test("worker: validateEngine y decodeResult", () => {
+test("worker: validateEngine exige el ABI nuevo sin result_ptr/len", () => {
   const exportsOk = {
     memory: {},
     blood_alloc() {},
     blood_free() {},
-    blood_run() {},
-    blood_result_ptr() {},
-    blood_result_len() {}
+    blood_run() {}
   };
+  assert.equal(worker.OUT_CAP, 65540);
   assert.doesNotThrow(() => worker.validateEngine(exportsOk));
   assert.throws(() => worker.validateEngine({ memory: {} }), /no exporta/);
   assert.throws(() => worker.validateEngine({ ...exportsOk, blood_run: 1 }), /blood_run/);
+  assert.ok(!worker.REQUIRED_EXPORTS.includes("blood_result_ptr"));
+  assert.ok(!worker.REQUIRED_EXPORTS.includes("blood_result_len"));
+});
 
-  const bytes = new TextEncoder().encode("hola Blood");
+test("worker: decodeResult lee longitud u32 little-endian y clampa a outCap-4", () => {
   const buffer = new ArrayBuffer(32);
-  new Uint8Array(buffer).set(bytes, 4);
-  assert.equal(worker.decodeResult(buffer, 4, bytes.length), "hola Blood");
-  assert.equal(worker.decodeResult(buffer, 0, 0), "");
+  const bytes = new TextEncoder().encode("hola Blood");
+  new DataView(buffer).setUint32(4, bytes.length, true);
+  new Uint8Array(buffer, 8, bytes.length).set(bytes);
+  assert.equal(worker.decodeResult(buffer, 4, 28), "hola Blood");
+  assert.equal(worker.decodeResult(buffer, 4, 4), "");
+
+  const clamped = new ArrayBuffer(16);
+  new DataView(clamped).setUint32(4, 100, true);
+  new Uint8Array(clamped, 8, 4).set([104, 111, 108, 97]);
+  assert.equal(worker.decodeResult(clamped, 4, 8), "hola");
+
+  const zero = new ArrayBuffer(8);
+  new DataView(zero).setUint32(0, 0, true);
+  assert.equal(worker.decodeResult(zero, 0, 4), "");
+  assert.equal(worker.decodeResult(new ArrayBuffer(4), 2, 10), "");
+  assert.equal(worker.decodeResult(null, 0, 10), "");
+});
+
+test("worker: runWithExports usa blood_run(ptr,len,out,cap), relee memory.buffer y libera", () => {
+  const source = 'test "ok" { assert true }';
+  const sourceSize = new TextEncoder().encode(source).length;
+  const outputText = "ok   ok\nsummary: 1 passed, 0 failed\n";
+  const initial = new ArrayBuffer(128);
+  const grown = new ArrayBuffer(worker.OUT_CAP * 2 + 256);
+  let current = initial;
+  let nextPtr = 16;
+  const allocCalls = [];
+  const freeCalls = [];
+  const runCalls = [];
+
+  const exports = {
+    memory: {
+      get buffer() { return current; }
+    },
+    blood_alloc(size, align) {
+      const ptr = nextPtr;
+      allocCalls.push({ ptr, size, align });
+      nextPtr += Math.ceil(size / 16) * 16 + 16;
+      return ptr;
+    },
+    blood_free(ptr, size) {
+      freeCalls.push([ptr, size]);
+    },
+    blood_run(srcPtr, srcLen, outPtr, outCap) {
+      runCalls.push([srcPtr, srcLen, outPtr, outCap]);
+      assert.equal(new TextDecoder().decode(new Uint8Array(current, srcPtr, srcLen)), source);
+      const copy = new Uint8Array(grown);
+      copy.set(new Uint8Array(current));
+      current = grown;
+      const output = new TextEncoder().encode(outputText);
+      new DataView(current).setUint32(outPtr, output.length, true);
+      new Uint8Array(current, outPtr + 4, output.length).set(output);
+      return 0;
+    }
+  };
+
+  const result = worker.runWithExports(exports, source);
+  assert.deepEqual(result, { ok: true, output: outputText });
+  assert.equal(allocCalls.length, 2);
+  assert.equal(allocCalls[0].size, sourceSize);
+  assert.equal(allocCalls[1].size, 65540);
+  assert.deepEqual(runCalls, [[allocCalls[0].ptr, sourceSize, allocCalls[1].ptr, 65540]]);
+  assert.deepEqual(freeCalls, [
+    [allocCalls[0].ptr, sourceSize],
+    [allocCalls[1].ptr, 65540]
+  ]);
+});
+
+test("worker: runWithExports marca ok=false para estado 1/2 y libera también si hay trap", () => {
+  for (const status of [1, 2]) {
+    const buffer = new ArrayBuffer(worker.OUT_CAP + 128);
+    let nextPtr = 16;
+    const frees = [];
+    const exports = {
+      memory: { get buffer() { return buffer; } },
+      blood_alloc(size) {
+        const ptr = nextPtr;
+        nextPtr += 16 + Math.ceil(size / 16) * 16;
+        return ptr;
+      },
+      blood_free(ptr) { frees.push(ptr); },
+      blood_run(_srcPtr, _srcLen, outPtr) {
+        const output = new TextEncoder().encode("error: fallo");
+        new DataView(buffer).setUint32(outPtr, output.length, true);
+        new Uint8Array(buffer, outPtr + 4, output.length).set(output);
+        return status;
+      }
+    };
+    const result = worker.runWithExports(exports, "x");
+    assert.equal(result.ok, false);
+    assert.equal(result.output, "error: fallo");
+    assert.equal(frees.length, 2);
+  }
+
+  const buffer = new ArrayBuffer(worker.OUT_CAP + 128);
+  let nextPtr = 16;
+  const frees = [];
+  const exports = {
+    memory: { get buffer() { return buffer; } },
+    blood_alloc(size) {
+      const ptr = nextPtr;
+      nextPtr += 16 + Math.ceil(size / 16) * 16;
+      return ptr;
+    },
+    blood_free(ptr) { frees.push(ptr); },
+    blood_run() { throw new Error("trap de ejecución"); }
+  };
+  assert.throws(() => worker.runWithExports(exports, "x"), /trap de ejecución/);
+  assert.equal(frees.length, 2);
 });
 
 test("assets: sin eval, sin scripts inline, sin URLs externas ni @import en CSS/JS", () => {
@@ -161,4 +269,5 @@ test("assets: sin eval, sin scripts inline, sin URLs externas ni @import en CSS/
   assert.doesNotMatch(cssSource, /@import\b/);
   assert.doesNotMatch(cssSource, /url\(\s*["']?https?:/i);
   assert.doesNotMatch(cssSource, /https?:\/\//);
+  assert.doesNotMatch(workerSource, /blood_result_(ptr|len)/);
 });

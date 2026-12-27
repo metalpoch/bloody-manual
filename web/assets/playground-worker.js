@@ -3,13 +3,12 @@
   "use strict";
 
   var WASM_URL = "/assets/playground.wasm";
+  var OUT_CAP = 65540;
   var REQUIRED_EXPORTS = [
     "memory",
     "blood_alloc",
     "blood_free",
-    "blood_run",
-    "blood_result_ptr",
-    "blood_result_len"
+    "blood_run"
   ];
 
   var engineState = null;
@@ -38,9 +37,16 @@
     }
   }
 
-  function decodeResult(buffer, ptr, length) {
-    if (!length) return "";
-    var view = new Uint8Array(buffer, ptr, length);
+  function decodeResult(buffer, outPtr, outCap) {
+    var capacity = Math.max(0, outCap - 4);
+    if (!buffer || capacity === 0) return "";
+    if (outPtr + 4 > buffer.byteLength) return "";
+    var dataView = new DataView(buffer);
+    var rawLength = dataView.getUint32(outPtr, true);
+    var available = Math.max(0, buffer.byteLength - (outPtr + 4));
+    var length = Math.min(rawLength, capacity, available);
+    if (length === 0) return "";
+    var view = new Uint8Array(buffer, outPtr + 4, length);
     return new TextDecoder("utf-8").decode(view);
   }
 
@@ -111,33 +117,49 @@
     return request;
   }
 
-  async function runSource(source) {
-    var engine = await loadEngine();
-    var exports = engine.exports;
+  function runWithExports(exports, source) {
     var encoded = new TextEncoder().encode(source);
     var sourceSize = encoded.length;
-    var allocSize = sourceSize > 0 ? sourceSize : 1;
-    var ptr = exports.blood_alloc(allocSize, 1) >>> 0;
-    if (!ptr) {
-      throw new Error("No se pudo reservar memoria en el motor WebAssembly.");
-    }
+    var sourceAlloc = sourceSize > 0 ? sourceSize : 1;
+    var srcPtr = 0;
+    var outPtr = 0;
     try {
+      srcPtr = exports.blood_alloc(sourceAlloc, 1) >>> 0;
+      if (!srcPtr) {
+        throw new Error("No se pudo reservar memoria para el código fuente en el motor WebAssembly.");
+      }
+      outPtr = exports.blood_alloc(OUT_CAP, 1) >>> 0;
+      if (!outPtr) {
+        throw new Error("No se pudo reservar memoria para la salida en el motor WebAssembly.");
+      }
       if (sourceSize > 0) {
-        var target = new Uint8Array(exports.memory.buffer, ptr, sourceSize);
+        var target = new Uint8Array(exports.memory.buffer, srcPtr, sourceSize);
         target.set(encoded);
       }
-      var rc = exports.blood_run(ptr, sourceSize) | 0;
-      var resultPtr = exports.blood_result_ptr() >>> 0;
-      var resultLen = exports.blood_result_len() >>> 0;
-      var output = resultLen > 0 ? decodeResult(exports.memory.buffer, resultPtr, resultLen) : "";
-      return { ok: rc === 0, output: output };
+      var status = exports.blood_run(srcPtr, sourceSize, outPtr, OUT_CAP) | 0;
+      var output = decodeResult(exports.memory.buffer, outPtr, OUT_CAP);
+      return { ok: status === 0, output: output };
     } finally {
-      try {
-        exports.blood_free(ptr, allocSize);
-      } catch (_error) {
-        /* la liberación no debe ocultar el resultado ni el error de ejecución */
+      if (srcPtr) {
+        try {
+          exports.blood_free(srcPtr, sourceAlloc);
+        } catch (_error) {
+          /* la liberación no debe ocultar el resultado ni el error de ejecución */
+        }
+      }
+      if (outPtr) {
+        try {
+          exports.blood_free(outPtr, OUT_CAP);
+        } catch (_error) {
+          /* la liberación no debe ocultar el resultado ni el error de ejecución */
+        }
       }
     }
+  }
+
+  async function runSource(source) {
+    var engine = await loadEngine();
+    return runWithExports(engine.exports, source);
   }
 
   function createMessageHandler(runner) {
@@ -186,10 +208,12 @@
 
   var api = {
     WASM_URL: WASM_URL,
+    OUT_CAP: OUT_CAP,
     REQUIRED_EXPORTS: REQUIRED_EXPORTS,
     errorMessage: errorMessage,
     validateEngine: validateEngine,
     decodeResult: decodeResult,
+    runWithExports: runWithExports,
     createMessageHandler: createMessageHandler
   };
 
