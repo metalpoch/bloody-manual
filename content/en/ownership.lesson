@@ -1,0 +1,253 @@
+---
+slug: ownership
+level: 2
+order: 8
+minutes: 18
+title: Ownership and memory
+summary: Borrows, mut and move call sites, views, linear types, 24-byte buffers and practical ownership rules.
+---
+
+## Objective
+
+You will learn Blood's ownership model without lifetime annotations: how read borrows,
+`mut` borrows and `move` transfer work at call sites, how views and slices behave, what the
+24-byte buffer layout means, how `linear` types enforce one-time consumption, and which
+patterns produce compiler errors and how to fix them.
+
+## One owner, many readers, no hidden reference counting
+
+A value in Blood has one owner. The owner is responsible for freeing the value, and it is
+freed after its last use, not by a garbage collector and not by reference counting. Other
+places borrow the value as a read-only view or as an exclusive `mut` borrow.
+
+There is **no lifetime syntax**: you never write `'a` or annotate how long a reference
+lives. The compiler tracks the origin of every view through locals and paths and checks
+that views do not outlive their lender.
+
+Copying is explicit: `.clone()` duplicates an owner. `.to_owned()` turns a view into an
+owned value, and `.to_vec()` copies a slice into a `Vec`.
+
+## Call sites: borrow, `mut` and `move`
+
+Function parameters borrow by default. The caller repeats `mut` or `move`:
+
+```blood
+pub fn bump(mut n: u64) {
+    n += 1
+}
+
+pub fn greeting(user: User) -> str {
+    "Hello, ${user.name}"
+}
+
+pub fn into_name(move user: User) -> str {
+    user.name
+}
+
+let user = User { name: "Ada" }
+assert greeting(user) == "Hello, Ada"
+let name = into_name(move user)
+```
+
+- `fn f(x: T)` borrows `x` for reading. The caller does not write anything special.
+- `fn f(mut x: T)` takes an exclusive borrow; the caller writes `f(mut x)`.
+- `fn f(move x: T)` takes ownership; the caller writes `f(move x)` and cannot use `x`
+  afterwards until it is reassigned.
+- A dot method call whose receiver parameter is `mut` or `move` handles the mode
+  automatically: `v.push(1)` does not need `mut v`.
+- For a mutable loop, write `for x in mut xs { x += 1 }`. A plain `for x in xs` only reads,
+  and `for x in move xs` consumes the collection.
+
+Read parameters cannot be moved out. To return or store a value from a read parameter,
+either change the parameter to `move` and pass `move value` at the call site, or clone it:
+
+```blood
+pub fn identity_bad<T>(x: T) -> T { x }       // error: moved_read_param
+pub fn identity<T: std.Copy>(x: T) -> T { x }  // Copy types can be copied out
+```
+
+## Views and slices
+
+A slice `s[a..b]`, `v.view_of()`, `v.get_view(i)` or a `view str` from a parameter is a
+view into storage owned elsewhere:
+
+```blood
+pub fn first_word(s: str) -> view str {
+    s[0..(s.find(" ") ?? s.len())]
+}
+
+let phrase = "blood manual"
+let word: view str = first_word(phrase)
+assert word.len() == 5
+```
+
+Rules to keep in mind:
+
+- A live view blocks writes to the place it borrows. Sibling fields remain writable, but
+  modifying the viewed vector or string while the view is live is a `live_view` error.
+- Views do not keep buffers alive. Do not store a view past the lifetime of its lender.
+- To keep text or a slice after the lender is gone, own it with `.clone()`, `.to_owned()`
+  or `.to_vec()`: `let owned: str = word.clone()`.
+- Returning a slice of a borrowed parameter is allowed for a `view` return type. Returning
+  an owned `str` from a slice needs `.clone()`.
+- `let r = rows[i]` creates a view of the element. To change the element in place, write
+  through the index: `rows[i].n += 1`.
+- You cannot move out of an index (`move rows[i]` is rejected). Use `std.Vec.take` or
+  `std.Vec.replace` to swap values out safely.
+
+## 24-byte buffers and `Box`
+
+On 64-bit targets, Blood's buffers have a compact, predictable layout:
+
+| Type | Size | Notes |
+|------|-----:|-------|
+| `str` | 24 bytes | Up to 23 bytes are stored inline; longer text uses a heap buffer |
+| `buf<T>` | 24 bytes | `{ ptr, len, cap }` basis for `Vec<T>` |
+| `Vec<T>` | 24 bytes | Wraps one buffer |
+| `Box<T>` | 8 bytes | Owns one value on the heap |
+
+You can verify the layout in a test:
+
+```blood
+let _boxed = Box.new(10u64)
+assert std.mem.size_of<str>() == 24
+assert std.mem.size_of<Box<u64>>() == 8
+assert std.mem.size_of<Vec<u64>>() == 24
+```
+
+There are no hidden refcounts. `Vec` and `Box` have one owner. Recursive types use `Vec` or
+`Box` to break the size cycle. For shared ownership across threads or tasks, Blood has
+explicit `Shared<T>` and `Channel<T>` types with atomics; they are outside the scope of
+this lesson and are marked `linear`.
+
+## Linear types
+
+Most types are affine: they can be moved and used once, or cloned if they implement
+`Clone`. A `linear` type must be **consumed exactly once** and cannot be cloned or
+discarded implicitly:
+
+```blood
+pub linear struct Ticket {
+    pub id: u64
+}
+
+pub fn use_ticket(move ticket: Ticket) -> u64 {
+    let Ticket { id } = move ticket
+    id
+}
+
+let ticket = Ticket { id: 7 }
+assert use_ticket(move ticket) == 7
+```
+
+A linear value left unconsumed at scope exit produces `linear_not_consumed`. Destructure
+with `move` or pass it to a consuming function. Standard library linear types include
+`std.os.Fd`, test `TempDir` handles and `Shared<T>`. Use `defer close(move fd)` for cleanup;
+remember that `defer` does not run on traps.
+
+## The clone ladder
+
+When you need a value, choose the cheapest option that fits:
+
+1. **Borrow a view:** pass the value, use `v[i]`, `v.view_of()`, `v.get_view(i)`,
+   `s[a..b]`.
+2. **Move into a single-call sink:** pass `move value` when the callee may keep it.
+3. **Take ownership:** `.to_owned()`, `.to_vec()` or `.clone()` when the value must outlive
+   the lender or be duplicated.
+
+Reusing a buffer with `.clear()` avoids repeated allocations. `Vec.with_capacity(n)` and
+`Bytes.with_capacity(n)` reserve space up front.
+
+## A complete ownership example
+
+```blood
+namespace ownership_demo
+
+@derive(Show)
+pub struct User {
+    pub name: str
+}
+
+pub linear struct Ticket {
+    pub id: u64
+}
+
+pub fn greeting(user: User) -> str {
+    "Hello, ${user.name}"
+}
+
+pub fn into_name(move user: User) -> str {
+    user.name
+}
+
+pub fn first_word(s: str) -> view str {
+    s[0..(s.find(" ") ?? s.len())]
+}
+
+pub fn use_ticket(move ticket: Ticket) -> u64 {
+    let Ticket { id } = move ticket
+    id
+}
+
+pub fn bump(mut xs: Vec<u64>) {
+    for x in mut xs {
+        x += 1
+    }
+}
+
+pub fn total(xs: Vec<u64>) -> u64 {
+    xs.fold(0u64, { acc, x => acc + x })
+}
+
+test "ownership and views" {
+    let user = User { name: "Ada" }
+    assert greeting(user) == "Hello, Ada"
+    assert user.name == "Ada"
+    let name = into_name(move user)
+    assert name == "Ada"
+
+    let phrase = "blood manual"
+    let word: view str = first_word(phrase)
+    assert word.len() == 5
+    assert word == "blood"
+
+    let ticket = Ticket { id: 7 }
+    assert use_ticket(move ticket) == 7
+
+    let nums: Vec<u64> = [1, 2, 3]
+    bump(mut nums)
+    assert nums[0] == 2
+    assert total(nums) == 9
+
+    let _boxed = Box.new(10u64)
+    assert std.mem.size_of<str>() == 24
+    assert std.mem.size_of<Box<u64>>() == 8
+    assert std.mem.size_of<Vec<u64>>() == 24
+}
+```
+
+## Practical warnings
+
+- `use_after_move`: after `f(move x)`, `x` is gone. Reassign it or clone before moving.
+- `cannot_mutate_immutable_borrow`: a read parameter cannot be modified. Change it to
+  `mut x: T` and call with `f(mut value)`.
+- `moved_read_param`: return or store the value from a `move` parameter, or clone it.
+- `live_view`: do not mutate a place while a view of it is alive. Let the view's last use
+  finish, or clone the viewed value.
+- `move_from_index`: never move out of a vector element; use `std.Vec.take(mut v, i)?` or
+  `std.Vec.replace(mut v, i, move x)?`.
+- `std.mem.take(mut place)` and `std.mem.replace(mut place, move value)` are the standard
+  ways to replace a value in place.
+
+## Practice
+
+1. Write a function `longest_word(text: view str) -> str` that returns an owned clone of the
+   longest space-separated word. Use `text.split(" ")` or scan slices.
+2. Write `drain_sum(move xs: Vec<u64>) -> u64` using `for x in move xs` and compare it with
+   a `total(xs: Vec<u64>)` that borrows.
+3. Create a `linear struct Permit { id: u64 }` and a `consume(move p: Permit) -> u64`
+   function. Confirm the compiler rejects using the permit twice.
+4. Trigger a `live_view` error by mutating a vector while a `get_view` result is still used,
+   then fix it by cloning or ending the view's use first.
+
+Next, explore the [Standard library](/{{lang}}/stdlib).
