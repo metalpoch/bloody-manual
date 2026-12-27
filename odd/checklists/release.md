@@ -5,7 +5,8 @@
 - [x] Patch de syntax highlighting implementado e integrado en `dev` con **PRs #40 y #41
   fusionados**: `fix/codeblock-highlight` (tokenizadores lossless, spans `.tok`, estilos y
   tests JS, PR #40) y `docs/qa-v2.1.1` (QA v2.1.1 y capturas actualizadas, PR #41). El cierre
-  docs/release se entrega en este PR (`docs/release-v2.1.1`, PR #42).
+  docs/release se entregó en PR #42 (`docs/release-v2.1.1`) y la sincronización post-release
+  en este PR (`docs/post-release-v2.1.1`).
 - [x] **QA v2.1.1 completada** y registrada en `docs/QA.md` (PR #41): Chromium 161
   **155/155 OK** (136 de syntax highlighting + 19 de regresión rápida), incidente **UX1
   resuelta**, **0 incidencias abiertas**, sonda HTTP v2.1 conservada (1823/1823) y veredicto
@@ -30,8 +31,8 @@
   `bloody-manual 2.1.1`.
 - [x] Documentación v2.1.1 sincronizada con el código real: `README.md` (estado v2.1.1,
   syntax highlighting static codeblocks, capturas que reflejan el resaltado, 60 Blood + 28 JS
-  = 88, QA 155/155, Docker v2.1.1/v2.1/v2), `docs/PLAN.md` (hito patch v2.1.1 preparado para
-  merge/tag/release; v2.1.0 histórico; workstreams PRs #40–#42), `docs/ARCHITECTURE.md`
+  = 88, QA 155/155, Docker v2.1.1/v2.1/v2), `docs/PLAN.md` (hito patch v2.1.1 **publicado**
+  con merge PR #43, tag y GitHub Release; v2.1.0 histórico; workstreams PRs #40–#43), `docs/ARCHITECTURE.md`
   (tokenizadores lossless, `.tok`, `text/plain`, copia/borrador exactos, 88 tests, QA
   v2.1.1, Docker), `docs/DESIGN.md` (ya documentaba `.tok`/`--syntax-*` en codeblocks
   estáticos; verificado), `docs/DOCKER.md` y `docs/release-notes-v2.1.1.md` nuevos; este
@@ -42,12 +43,16 @@
 - [x] Sin secretos, temporales ni artefactos generados (`target/`,
   `web/assets/playground.wasm`) en el diff.
 
-## Publicación (pendiente del orquestador)
+## Publicación (completada por el orquestador)
 
-- [ ] Merge `dev` → `main` revisado y fusionado.
-- [ ] Tag anotado `v2.1.1` creado y pusheado.
-- [ ] Release en GitHub publicada con `docs/release-notes-v2.1.1.md` y las 17 capturas.
-- [ ] Worktrees/paneles/ramas temporales: el orquestador conserva el tablero visible/archivado
+- [x] Merge `dev` → `main` revisado y fusionado: PR #43 (commit `7af3c2c`).
+- [x] Tag anotado `v2.1.1` creado y pusheado.
+- [x] Release en GitHub publicada con `docs/release-notes-v2.1.1.md` y las 17 capturas:
+      https://github.com/metalpoch/bloody-manual/releases/tag/v2.1.1
+- [x] Capturas v2/v2.1/v2.1.1 y artefactos adjuntos/enlazados (`docs/screenshots/`, 17 PNG;
+      evidencia Docker en `docs/DOCKER.md`).
+- [x] `docs/PLAN.md` actualizado con el estado `publicado` tras el tag/release de `v2.1.1`.
+- [x] Worktrees/paneles/ramas temporales: el orquestador conserva el tablero visible/archivado
       tras la publicación (nota operativa; no se eliminan desde este PR).
 
 ## Aprendizajes y siguientes pasos
