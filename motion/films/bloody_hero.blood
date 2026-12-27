@@ -1,0 +1,193 @@
+/// Bloody Manual — hero loop. Kinetic Anton title, caustic drop, ink water and halftone.
+/// 7 s seamless loop at 1280x720 @ 30 fps (authored 640x360 pt at 2x). Silent.
+namespace bloodshot.bloody_hero
+
+priv const SLOT_ANTON: u8 = 16u8
+priv const SLOT_MONO: u8 = 17u8
+priv const SLOT_MONO_BOLD: u8 = 18u8
+
+priv const BLOOD: ui.Color = ui.Color.srgb(220u8, 31u8, 58u8, 1.0)
+priv const BONE: ui.Color = ui.Color.srgb(227u8, 225u8, 221u8, 1.0)
+priv const BLOOD_TXT: ui.Color = ui.Color.srgb(255u8, 90u8, 114u8, 1.0)
+priv const PERIOD_S: f32 = 7.0
+priv const LOOP_FRAMES: u64 = 210u64
+priv const TAU: f32 = 6.2831855
+
+priv struct Rig {
+    anton: bloodshot.FaceTable
+    mono: bloodshot.FaceTable
+    mono_bold: bloodshot.FaceTable
+}
+
+priv fn box(
+    mut v: ui.View<bloodshot.PreviewMsg>, key: str, r: ui.Rect, rad: f32, shape: ui.CornerShape,
+    fill: ui.Color, border: ui.Color, bw: f32,
+) {
+    if r.w <= 0.01 || r.h <= 0.01 { return }
+    let eff: f32 = if bw > 0.0 && border.a > 0.001 { bw } else { 0.0 }
+    let g = bloodshot.place(mut v, key, r.x, r.y, r.w, r.h)
+    let st = v.style(ui.Style {
+        radius: ui.nonneg_f32(rad), corners: shape, border_w: eff
+        bg: if fill.a > 0.001 { .Some(fill) } else { .Some(ui.Color.clear()) }
+        border: if eff > 0.0 { .Some(border) } else { .None }
+    })
+    let body = v.open_stack(key, ui.Box { style: st, w: ui.Sizing.Fixed { pt: r.w }, h: ui.Sizing.Fixed { pt: r.h } })
+    v.end(move body)
+    v.end(move g)
+}
+
+priv fn dot(mut v: ui.View<bloodshot.PreviewMsg>, key: str, cx: f32, cy: f32, rad: f32, fill: ui.Color) {
+    if rad <= 0.08 { return }
+    box(mut v, key, ui.Rect.new(cx - rad, cy - rad, rad * 2.0, rad * 2.0), rad, ui.CornerShape.Circle, fill, ui.Color.clear(), 0.0)
+}
+
+priv fn hero_grade(frame: u64) -> bloodshot.gpu.CinemaGrade {
+    let g = bloodshot.gpu.CinemaGrade {
+        bloom_threshold: 0.66, bloom_radius_px: 24.0, bloom_intensity: 0.10
+        halation_intensity: 0.20, ca_px: 0.25, vignette: 0.22, grain: 0.018
+        ambient_rgb: ui.Color.srgb(20u8, 5u8, 7u8, 1.0), ambient_strength: 0.42, ambient_radius: 1.0
+    }
+    bloodshot.gpu.CinemaGrade.with_grain_frame(g, frame, LOOP_FRAMES)
+}
+
+impl bloodshot.Painter for Rig {
+    fn draw(r: Rig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t_s = bloodshot.secs(sample.t_ns)
+        let ph = TAU * (t_s / PERIOD_S)
+        let pulse_phase = 0.5 + 0.5 * std.f32.sin(ph)
+        v.stack("root", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            let water = bloodshot.gpu.InkWater.new()
+                .with_drop(505.0, 205.0)
+                .looped(PERIOD_S)
+                .boosted(1.5, 1.15)
+                .with_pulse(0, bloodshot.gpu.InkPulse.fired(505.0, 205.0, 0.6, t_s, 0.9))
+                .with_pulse(1, bloodshot.gpu.InkPulse.fired(505.0, 205.0, 3.8, t_s, 0.75))
+            stage.ink_water(stage.canvas, water, t_s)
+
+            // Editorial grid, orbital arcs and diagonal hairlines under the composition.
+            let sk = bloodshot.Sketch.new()
+            let grid_rule = ui.canvas.StrokeStyle { width: 1.0, ink: bloodshot.with_alpha(BONE, 0.055) }
+            let red_rule = ui.canvas.StrokeStyle { width: 1.0, ink: bloodshot.with_alpha(BLOOD, 0.42) }
+            let faint_rule = ui.canvas.StrokeStyle { width: 1.0, ink: bloodshot.with_alpha(BONE, 0.10) }
+            for i in 1..8 {
+                let x = 40.0 + i.to_f32() * 75.0
+                bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(x, 0.0), ui.canvas.Pt.new(x, 360.0), grid_rule)
+            }
+            for i in 1..5 {
+                let y = i.to_f32() * 72.0
+                bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(0.0, y), ui.canvas.Pt.new(640.0, y), grid_rule)
+            }
+            let dc = ui.canvas.Pt.new(505.0, 205.0)
+            let spin = ph
+            bloodshot.Sketch.arc(mut sk, dc, 122.0 + 4.0 * pulse_phase, spin, spin + 4.6, red_rule)
+            bloodshot.Sketch.arc(mut sk, dc, 146.0, -spin, -spin + 2.2, faint_rule)
+            bloodshot.Sketch.arc(mut sk, dc, 166.0, spin * 2.0 + 3.2, spin * 2.0 + 5.4, faint_rule)
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(24.0, 52.0), ui.canvas.Pt.new(612.0, 52.0), faint_rule)
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(24.0, 304.0), ui.canvas.Pt.new(612.0, 304.0), faint_rule)
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(24.0, 28.0), ui.canvas.Pt.new(24.0, 332.0), faint_rule)
+            v.canvas("rules", ui.Size { w: 640.0, h: 360.0 }, { mut c, _ => let _ = bloodshot.paint_sketch(sk, mut c) })
+
+            // Halftone field, lower left: a breathing dot matrix in ink red and bone.
+            for row in 0..4 {
+                for col in 0..20 {
+                    let cx = 39.0 + col.to_f32() * 10.6
+                    let cy = 277.0 + row.to_f32() * 8.6
+                    let wv = 0.5 + 0.5 * std.f32.sin(ph * 2.0 + col.to_f32() * 0.42 + row.to_f32() * 0.58)
+                    let rad = 0.7 + 1.55 * wv * (0.45 + 0.55 * (row.to_f32() + 1.0) / 4.0)
+                    let ink = if col < 7 { bloodshot.with_alpha(BLOOD, 0.86) } else { bloodshot.with_alpha(BONE, 0.34) }
+                    dot(mut v, "ht_${row}_${col}", cx, cy, rad, ink)
+                }
+            }
+
+            // Small status chips (solid separate quads, never overlapping).
+            box(mut v, "chip_bar", ui.Rect.new(38.0, 30.0, 22.0, 3.0), 1.5, ui.CornerShape.Capsule, BLOOD, ui.Color.clear(), 0.0)
+            box(mut v, "chip_dot", ui.Rect.new(600.0, 27.0, 6.0, 6.0), 3.0, ui.CornerShape.Circle, BLOOD, ui.Color.clear(), 0.0)
+
+            // Caustic Blood drop, breathing on the loop clock.
+            let drop_h: f32 = 238.0 + 7.0 * std.f32.sin(ph + 0.8)
+            let drop_w = drop_h * 0.752 / 0.98272
+            let drop_x = 428.0 + 3.0 * std.f32.sin(ph * 1.0)
+            let drop_y = 64.0 + 5.0 * std.f32.cos(ph)
+            stage.shader(
+                ui.Rect.new(drop_x, drop_y, drop_w, drop_h),
+                bloodshot.gpu.ShaderKind.CausticDrop { time_scale: 0.55, sheet: true, solid: false },
+                0.0, 1.0,
+            )
+
+            // Giant kinetic wordmark.
+            let title_pt: f32 = 126.0
+            let title_x = 36.0 + 2.5 * std.f32.sin(ph + 0.35)
+            let title_y = 76.0 + 1.5 * std.f32.cos(ph)
+            r.anton.draw_text(mut v, mut stage, "title", "BLOOD", title_x, title_y, title_pt, BONE, 1.0, 0)
+            // Thin red rule under the wordmark.
+            box(mut v, "title_rule", ui.Rect.new(38.0, 226.0, 74.0 + 34.0 * pulse_phase, 2.0), 0.0, ui.CornerShape.Sharp, BLOOD, ui.Color.clear(), 0.0)
+
+            let sub_pt: f32 = 26.0
+            r.mono_bold.draw_text(mut v, mut stage, "sub", "LANGUAGE / 0.0.24", 38.0, 236.0, sub_pt, BONE, 0.0, 0)
+
+            // Top labels.
+            let l1 = "BLOODSHOT / MOTION"
+            r.mono.draw_text(mut v, mut stage, "eyebrow", l1, 68.0, 22.0, 9.0, BONE, 0.0, 0)
+            let l2 = "PRE-ALPHA · NO AUDIO"
+            let l2w = r.mono.advance(l2, 9.0)
+            r.mono.draw_text(mut v, mut stage, "meta", l2, 588.0 - l2w, 22.0, 9.0, BONE, 0.0, 0)
+
+            // Bottom editorial row.
+            r.mono.draw_text(mut v, mut stage, "foot_l", "A CODE-FIRST FILM STUDIO", 38.0, 326.0, 8.0, bloodshot.with_alpha(BONE, 0.78), 0.0, 0)
+            let foot_r = "01 / HERO LOOP"
+            let frw = r.mono_bold.advance(foot_r, 8.0)
+            r.mono_bold.draw_text(mut v, mut stage, "foot_r", foot_r, 602.0 - frw, 326.0, 8.0, BLOOD_TXT, 0.0, 0)
+
+            stage.set_cinema_grade(hero_grade(sample.frame))
+        }
+    }
+}
+
+priv fn hero_scene() -> bloodshot.Scene<Rig> needs { std.sys.Env, bloodshot.TextHost } fails { bloodshot.Error } {
+    let dir = std.sys.Env.var("BLOODSHOT_FONT_DIR") ?? "/home/poch/.tmp/fonts"
+    let pa = "$dir/Anton-Regular.ttf"
+    let pm = "$dir/IBMPlexMono-Regular.ttf"
+    let pb = "$dir/IBMPlexMono-SemiBold.ttf"
+    let _ = bloodshot.register_font_file(pa, SLOT_ANTON)
+    let _ = bloodshot.register_font_file(pm, SLOT_MONO)
+    let _ = bloodshot.register_font_file(pb, SLOT_MONO_BOLD)
+    let anton = match bloodshot.FaceTable.measure(SLOT_ANTON) {
+        Option.Some(t) => t
+        Option.None => fail bloodshot.err(bloodshot.ErrorKind.Host, "Anton font not registered from $dir")
+    }
+    let mono = match bloodshot.FaceTable.measure(SLOT_MONO) {
+        Option.Some(t) => t
+        Option.None => fail bloodshot.err(bloodshot.ErrorKind.Host, "IBM Plex Mono not registered from $dir")
+    }
+    let mono_bold = match bloodshot.FaceTable.measure(SLOT_MONO_BOLD) {
+        Option.Some(t) => t
+        Option.None => fail bloodshot.err(bloodshot.ErrorKind.Host, "IBM Plex Mono SemiBold not registered from $dir")
+    }
+    let seq = bloodshot.Seq.new()
+    bloodshot.Scene<Rig> {
+        title: "Bloody Hero"
+        duration_ns: bloodshot.ms(7000)
+        rig: Rig { anton, mono, mono_bold }
+        spec: bloodshot.CanvasSpec {
+            width_px: bloodshot.EvenPx(1280u32), height_px: bloodshot.EvenPx(720u32)
+            fps: bloodshot.Fps(30u32), scale: bloodshot.BackingScale.Retina2x
+            shutter_samples: bloodshot.SubSamples(1u8), shutter_deg: bloodshot.ShutterDeg(180u16)
+            ..bloodshot.CanvasSpec.hd1080p60()
+        }
+        fonts: [
+            bloodshot.FontSpec { slot: SLOT_ANTON, spec: pa },
+            bloodshot.FontSpec { slot: SLOT_MONO, spec: pm },
+            bloodshot.FontSpec { slot: SLOT_MONO_BOLD, spec: pb },
+        ]
+        tl: seq.compile_timeline()?
+        audio: []
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { bloodshot.run_cli(hero_scene()?) } catch {
+            e => { std.sys.Stdio.eprintln("Bloody Hero: ${e.detail}"); 1u8 }
+        }
+    }
+}

@@ -1,0 +1,210 @@
+/// Bloody Manual — memory loop. BORROW / MUT / MOVE over an ownership cell grid.
+/// 6 s seamless loop at 1280x720 @ 30 fps (authored 640x360 pt at 2x). Silent.
+namespace bloodshot.bloody_memory
+
+priv const SLOT_ANTON: u8 = 16u8
+priv const SLOT_MONO: u8 = 17u8
+priv const SLOT_MONO_BOLD: u8 = 18u8
+
+priv const BLOOD: ui.Color = ui.Color.srgb(220u8, 31u8, 58u8, 1.0)
+priv const BONE: ui.Color = ui.Color.srgb(227u8, 225u8, 221u8, 1.0)
+priv const BLOOD_TXT: ui.Color = ui.Color.srgb(255u8, 90u8, 114u8, 1.0)
+priv const CELL: ui.Color = ui.Color.srgb(15u8, 14u8, 18u8, 1.0)
+priv const CELL_BORDER: ui.Color = ui.Color.srgb(56u8, 50u8, 63u8, 1.0)
+priv const PERIOD_S: f32 = 6.0
+priv const LOOP_FRAMES: u64 = 180u64
+priv const TAU: f32 = 6.2831855
+
+priv struct Rig {
+    anton: bloodshot.FaceTable
+    mono: bloodshot.FaceTable
+    mono_bold: bloodshot.FaceTable
+}
+
+priv fn box(
+    mut v: ui.View<bloodshot.PreviewMsg>, key: str, r: ui.Rect, rad: f32, shape: ui.CornerShape,
+    fill: ui.Color, border: ui.Color, bw: f32,
+) {
+    if r.w <= 0.01 || r.h <= 0.01 { return }
+    let eff: f32 = if bw > 0.0 && border.a > 0.001 { bw } else { 0.0 }
+    let g = bloodshot.place(mut v, key, r.x, r.y, r.w, r.h)
+    let st = v.style(ui.Style {
+        radius: ui.nonneg_f32(rad), corners: shape, border_w: eff
+        bg: if fill.a > 0.001 { .Some(fill) } else { .Some(ui.Color.clear()) }
+        border: if eff > 0.0 { .Some(border) } else { .None }
+    })
+    let body = v.open_stack(key, ui.Box { style: st, w: ui.Sizing.Fixed { pt: r.w }, h: ui.Sizing.Fixed { pt: r.h } })
+    v.end(move body)
+    v.end(move g)
+}
+
+priv fn loop_grade(frame: u64) -> bloodshot.gpu.CinemaGrade {
+    let g = bloodshot.gpu.CinemaGrade {
+        bloom_threshold: 0.66, bloom_radius_px: 22.0, bloom_intensity: 0.09
+        halation_intensity: 0.17, ca_px: 0.22, vignette: 0.22, grain: 0.018
+        ambient_rgb: ui.Color.srgb(18u8, 5u8, 8u8, 1.0), ambient_strength: 0.40, ambient_radius: 1.0
+    }
+    bloodshot.gpu.CinemaGrade.with_grain_frame(g, frame, LOOP_FRAMES)
+}
+
+impl bloodshot.Painter for Rig {
+    fn draw(r: Rig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t_s = bloodshot.secs(sample.t_ns)
+        let ph = TAU * (t_s / PERIOD_S)
+        let pulse = 0.5 + 0.5 * std.f32.sin(ph)
+        v.stack("root", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            let water = bloodshot.gpu.InkWater.new()
+                .with_drop(380.0, 180.0)
+                .looped(PERIOD_S)
+                .boosted(1.35, 1.0)
+                .with_pulse(0, bloodshot.gpu.InkPulse.fired(380.0, 180.0, 0.7, t_s, 0.8))
+            stage.ink_water(stage.canvas, water, t_s)
+
+            // Grid diagram: 5x4 ownership slots, plus editorial rules.
+            let sk = bloodshot.Sketch.new()
+            let grid_ink = ui.canvas.StrokeStyle { width: 1.0, ink: bloodshot.with_alpha(BONE, 0.09) }
+            let cell_ink = ui.canvas.StrokeStyle { width: 1.0, ink: bloodshot.with_alpha(BONE, 0.28) }
+            let red_rule = ui.canvas.StrokeStyle { width: 1.0, ink: bloodshot.with_alpha(BLOOD, 0.55) }
+            for i in 1..8 {
+                let x = 40.0 + i.to_f32() * 75.0
+                bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(x, 0.0), ui.canvas.Pt.new(x, 360.0), grid_ink)
+            }
+            for i in 1..5 {
+                let y = i.to_f32() * 72.0
+                bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(0.0, y), ui.canvas.Pt.new(640.0, y), grid_ink)
+            }
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(26.0, 52.0), ui.canvas.Pt.new(612.0, 52.0), red_rule)
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(26.0, 306.0), ui.canvas.Pt.new(612.0, 306.0), red_rule)
+
+            let gx0: f32 = 336.0
+            let gy0: f32 = 76.0
+            let cw: f32 = 44.0
+            let chh: f32 = 32.0
+            let gap: f32 = 9.0
+            for row in 0..5 {
+                let y = gy0 + row.to_f32() * (chh + gap)
+                bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(gx0 - 5.0, y), ui.canvas.Pt.new(gx0 + 5.0 * cw + 4.0 * gap + 5.0, y), cell_ink)
+            }
+            for col in 0..6 {
+                let x = gx0 + col.to_f32() * (cw + gap) - (if col > 0 { gap } else { 0.0 })
+                let left = if col == 0 { gx0 - 5.0 } else if col == 5 { gx0 + 5.0 * cw + 4.0 * gap + 5.0 } else { x }
+                bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(left, gy0), ui.canvas.Pt.new(left, gy0 + 4.0 * (chh + gap) - gap), cell_ink)
+            }
+            // Ownership path trace through the slots.
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(gx0 - 14.0, gy0 + 2.1 * (chh + gap)), ui.canvas.Pt.new(gx0 - 5.0, gy0 + 2.1 * (chh + gap)), red_rule)
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(gx0 + 5.0 * cw + 4.0 * gap + 5.0, gy0 + 2.1 * (chh + gap)), ui.canvas.Pt.new(gx0 + 5.0 * cw + 4.0 * gap + 14.0, gy0 + 2.1 * (chh + gap)), red_rule)
+            v.canvas("rules", ui.Size { w: 640.0, h: 360.0 }, { mut c, _ => let _ = bloodshot.paint_sketch(sk, mut c) })
+
+            // Filled slot cells: a sparse animated ownership pattern.
+            for row in 0..4 {
+                for col in 0..5 {
+                    let cx = gx0 + col.to_f32() * (cw + gap)
+                    let cy = gy0 + row.to_f32() * (chh + gap)
+                    let active = (row + col) % 4 == 0
+                    let ink = if active { bloodshot.with_alpha(BLOOD, 0.24 + 0.10 * pulse) } else { CELL }
+                    box(mut v, "cell_${row}_${col}", ui.Rect.new(cx, cy, cw, chh - 1.0), 3.0, ui.CornerShape.Rounded, ink, CELL_BORDER, 1.0)
+                }
+            }
+
+            // Moving ownership token, kept inside the grid slot field.
+            let tx = gx0 + 2.5 * cw + 1.5 * gap + 2.2 * cw * std.f32.sin(ph)
+            let ty = gy0 + 2.1 * (chh + gap) + 1.15 * (chh + gap) * std.f32.cos(ph * 1.0)
+            box(mut v, "token_shadow", ui.Rect.new(tx - 11.0, ty - 11.0, 22.0, 22.0), 4.0, ui.CornerShape.Rounded, BLOOD, ui.Color.clear(), 0.0)
+            box(mut v, "token_core", ui.Rect.new(tx - 5.0, ty - 5.0, 10.0, 10.0), 2.0, ui.CornerShape.Rounded, BONE, ui.Color.clear(), 0.0)
+
+            // Halftone strip to anchor the bottom-left column.
+            for row in 0..2 {
+                for col in 0..14 {
+                    let cx = 38.0 + col.to_f32() * 10.2
+                    let cy = 314.0 + row.to_f32() * 8.2
+                    let wv = 0.5 + 0.5 * std.f32.sin(ph * 2.0 + col.to_f32() * 0.5 + row.to_f32() * 0.7)
+                    let rad = 0.65 + 1.35 * wv
+                    let ink = if col < 5 { bloodshot.with_alpha(BLOOD, 0.86) } else { bloodshot.with_alpha(BONE, 0.28) }
+                    let rr = ui.Rect.new(cx - rad, cy - rad, rad * 2.0, rad * 2.0)
+                    if rad > 0.1 { box(mut v, "ht_${row}_${col}", rr, rad, ui.CornerShape.Circle, ink, ui.Color.clear(), 0.0) }
+                }
+            }
+
+            // Giant three-row kinetic words.
+            let word_pt: f32 = 62.0
+            let sh1 = 3.0 * std.f32.sin(ph)
+            let sh2 = 3.4 * std.f32.sin(ph + 0.65)
+            let sh3 = 2.6 * std.f32.sin(ph + 1.3)
+            r.anton.draw_text(mut v, mut stage, "w_borrow", "BORROW", 42.0 + sh1, 64.0, word_pt, BONE, 1.0, 0)
+            r.anton.draw_text(mut v, mut stage, "w_mut", "MUT", 42.0 + sh2, 142.0, word_pt, BLOOD, 1.0, 0)
+            r.anton.draw_text(mut v, mut stage, "w_move", "MOVE", 42.0 + sh3, 220.0, word_pt, BONE, 1.0, 0)
+
+            r.mono_bold.draw_text(mut v, mut stage, "n1", "01", 22.0, 92.0, 8.0, BLOOD_TXT, 0.0, 0)
+            r.mono_bold.draw_text(mut v, mut stage, "n2", "02", 22.0, 170.0, 8.0, BLOOD_TXT, 0.0, 0)
+            r.mono_bold.draw_text(mut v, mut stage, "n3", "03", 22.0, 248.0, 8.0, BLOOD_TXT, 0.0, 0)
+
+            // Code notes under the slot diagram.
+            r.mono.draw_text(mut v, mut stage, "c1", "let a = Node.new()  // owner", 336.0, 252.0, 8.5, BONE, 0.0, 0)
+            r.mono.draw_text(mut v, mut stage, "c2", "let b = borrow(a)   // &T", 336.0, 264.0, 8.5, BONE, 0.0, 0)
+            r.mono.draw_text(mut v, mut stage, "c3", "let c = move(a)     // owner", 336.0, 276.0, 8.5, BONE, 0.0, 0)
+            r.mono_bold.draw_text(mut v, mut stage, "c4", "// a can no longer be read", 336.0, 288.0, 8.5, BLOOD_TXT, 0.0, 0)
+
+            // Header and footer.
+            r.mono.draw_text(mut v, mut stage, "eyebrow", "BLOODSHOT / MEMORY", 26.0, 22.0, 9.0, BONE, 0.0, 0)
+            let meta = "OWNERSHIP · 0.0.24"
+            let mw = r.mono.advance(meta, 9.0)
+            r.mono.draw_text(mut v, mut stage, "meta", meta, 612.0 - mw, 22.0, 9.0, BONE, 0.0, 0)
+            r.mono.draw_text(mut v, mut stage, "foot_l", "ONE OWNER AT A TIME", 38.0, 330.0, 8.0, bloodshot.with_alpha(BONE, 0.78), 0.0, 0)
+            let fr = "02 / MEMORY LOOP"
+            let fw = r.mono_bold.advance(fr, 8.0)
+            r.mono_bold.draw_text(mut v, mut stage, "foot_r", fr, 602.0 - fw, 330.0, 8.0, BLOOD_TXT, 0.0, 0)
+
+            let _ = r.anton.advance("BORROW", word_pt)
+            stage.set_cinema_grade(loop_grade(sample.frame))
+        }
+    }
+}
+
+priv fn memory_scene() -> bloodshot.Scene<Rig> needs { std.sys.Env, bloodshot.TextHost } fails { bloodshot.Error } {
+    let dir = std.sys.Env.var("BLOODSHOT_FONT_DIR") ?? "/home/poch/.tmp/fonts"
+    let pa = "$dir/Anton-Regular.ttf"
+    let pm = "$dir/IBMPlexMono-Regular.ttf"
+    let pb = "$dir/IBMPlexMono-SemiBold.ttf"
+    let _ = bloodshot.register_font_file(pa, SLOT_ANTON)
+    let _ = bloodshot.register_font_file(pm, SLOT_MONO)
+    let _ = bloodshot.register_font_file(pb, SLOT_MONO_BOLD)
+    let anton = match bloodshot.FaceTable.measure(SLOT_ANTON) {
+        Option.Some(t) => t
+        Option.None => fail bloodshot.err(bloodshot.ErrorKind.Host, "Anton font not registered from $dir")
+    }
+    let mono = match bloodshot.FaceTable.measure(SLOT_MONO) {
+        Option.Some(t) => t
+        Option.None => fail bloodshot.err(bloodshot.ErrorKind.Host, "IBM Plex Mono not registered from $dir")
+    }
+    let mono_bold = match bloodshot.FaceTable.measure(SLOT_MONO_BOLD) {
+        Option.Some(t) => t
+        Option.None => fail bloodshot.err(bloodshot.ErrorKind.Host, "IBM Plex Mono SemiBold not registered from $dir")
+    }
+    let seq = bloodshot.Seq.new()
+    bloodshot.Scene<Rig> {
+        title: "Bloody Memory"
+        duration_ns: bloodshot.ms(6000)
+        rig: Rig { anton, mono, mono_bold }
+        spec: bloodshot.CanvasSpec {
+            width_px: bloodshot.EvenPx(1280u32), height_px: bloodshot.EvenPx(720u32)
+            fps: bloodshot.Fps(30u32), scale: bloodshot.BackingScale.Retina2x
+            shutter_samples: bloodshot.SubSamples(1u8), shutter_deg: bloodshot.ShutterDeg(180u16)
+            ..bloodshot.CanvasSpec.hd1080p60()
+        }
+        fonts: [
+            bloodshot.FontSpec { slot: SLOT_ANTON, spec: pa },
+            bloodshot.FontSpec { slot: SLOT_MONO, spec: pm },
+            bloodshot.FontSpec { slot: SLOT_MONO_BOLD, spec: pb },
+        ]
+        tl: seq.compile_timeline()?
+        audio: []
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { bloodshot.run_cli(memory_scene()?) } catch {
+            e => { std.sys.Stdio.eprintln("Bloody Memory: ${e.detail}"); 1u8 }
+        }
+    }
+}
