@@ -991,6 +991,133 @@ test("app v2: initLab ignora borrador de otro idioma y carga el preset 0 localiz
   assert.equal(app.readLabDraft(storage).code, presets[0].code);
 });
 
+test("app v2: initCompareIndex marca aria-current con IntersectionObserver y guardas", () => {
+  const doc = createFakeDocument({ page: "go", lang: "es" });
+  const win = createFakeWindow();
+  const observers = [];
+  class FakeIntersectionObserver {
+    constructor(callback, options) {
+      this.callback = callback;
+      this.options = options;
+      this.observed = [];
+      this.disconnected = false;
+      observers.push(this);
+    }
+    observe(target) { this.observed.push(target); }
+    disconnect() { this.disconnected = true; }
+  }
+  win.IntersectionObserver = FakeIntersectionObserver;
+
+  const item1 = makeElement(doc, "a", { className: "compare-index__item", attrs: { href: "#go-hola-mundo", "data-compare-link": "hola-mundo" } });
+  const item2 = makeElement(doc, "a", { className: "compare-index__item", attrs: { href: "#go-variables", "data-compare-link": "variables" } });
+  const section1 = makeElement(doc, "article", { className: "compare", attrs: { id: "go-hola-mundo", "data-compare": "hola-mundo" } });
+  const section2 = makeElement(doc, "article", { className: "compare", attrs: { id: "go-variables", "data-compare": "variables" } });
+  doc.body.appendChild(item1);
+  doc.body.appendChild(item2);
+  doc.body.appendChild(section1);
+  doc.body.appendChild(section2);
+
+  const controller = app.initCompareIndex(doc, win, app.getLabels(doc));
+  assert.ok(controller);
+  assert.equal(observers.length, 1);
+  assert.equal(observers[0].observed.length, 2);
+  assert.equal(observers[0].options.rootMargin, "-15% 0px -60% 0px");
+  assert.equal(item1.getAttribute("aria-current"), "true");
+  assert.equal(item2.getAttribute("aria-current"), null);
+  assert.equal(item1.classList.contains("is-active"), true);
+  assert.equal(controller.getActive(), "hola-mundo");
+
+  observers[0].callback([{ target: section2, isIntersecting: true }]);
+  assert.equal(item1.getAttribute("aria-current"), null);
+  assert.equal(item2.getAttribute("aria-current"), "true");
+  assert.equal(controller.getActive(), "variables");
+
+  observers[0].callback([{ target: section2, isIntersecting: false }]);
+  assert.equal(controller.getActive(), "variables");
+
+  item1.dispatch("click");
+  assert.equal(item1.getAttribute("aria-current"), "true");
+  assert.equal(item2.getAttribute("aria-current"), null);
+  assert.equal(controller.getActive(), "hola-mundo");
+  controller.disconnect();
+  assert.equal(observers[0].disconnected, true);
+
+  const emptyDoc = createFakeDocument({ page: "go", lang: "es" });
+  assert.equal(app.initCompareIndex(emptyDoc, win, app.getLabels(emptyDoc)), null);
+
+  // Fallback sin IntersectionObserver: activo inicial y click siguen funcionando.
+  const fallbackDoc = createFakeDocument({ page: "go", lang: "es" });
+  const fallbackWin = createFakeWindow();
+  const f1 = makeElement(fallbackDoc, "a", { className: "compare-index__item", attrs: { "data-compare-link": "a" } });
+  const f2 = makeElement(fallbackDoc, "a", { className: "compare-index__item", attrs: { "data-compare-link": "b" } });
+  const fs1 = makeElement(fallbackDoc, "article", { className: "compare", attrs: { "data-compare": "a" } });
+  const fs2 = makeElement(fallbackDoc, "article", { className: "compare", attrs: { "data-compare": "b" } });
+  fallbackDoc.body.appendChild(f1);
+  fallbackDoc.body.appendChild(f2);
+  fallbackDoc.body.appendChild(fs1);
+  fallbackDoc.body.appendChild(fs2);
+  const fallback = app.initCompareIndex(fallbackDoc, fallbackWin, app.getLabels(fallbackDoc));
+  assert.ok(fallback);
+  assert.equal(fallback.observer, null);
+  assert.equal(f1.getAttribute("aria-current"), "true");
+  f2.dispatch("click");
+  assert.equal(fallback.getActive(), "b");
+});
+
+test("app v2: comparador Go/Blood copia ambos y solo Blood abre laboratorio, sin editores", async () => {
+  const storage = createMapStorage();
+  const doc = createFakeDocument({ page: "go", lang: "es", title: "Go ↔ Blood · Bloody Manual" });
+  const win = createFakeWindow({ storage, href: "http://localhost/es/go" });
+  const article = makeElement(doc, "article", { className: "compare", attrs: { id: "go-hola-mundo", "data-compare": "hola-mundo" } });
+  const title = makeElement(doc, "h2", { className: "compare__title", text: "Hola mundo y main" });
+  article.appendChild(title);
+  function addCode(lang, source) {
+    const pre = doc.createElement("pre");
+    const code = makeElement(doc, "code", { className: "language-" + lang, text: source });
+    pre.appendChild(code);
+    article.appendChild(pre);
+    return code;
+  }
+  const goSource = "package main\n\nfunc main() { println(\"hola\") }";
+  const bloodSource = "pub fn main() needs { std.sys.Stdio } {}";
+  const bloodrunSource = 'test "hola" { assert true }';
+  addCode("go", goSource);
+  addCode("blood", bloodSource);
+  addCode("bloodrun", bloodrunSource);
+  doc.body.appendChild(article);
+  const beforeTextareas = doc.createdTags.filter((tag) => tag === "textarea").length;
+
+  const controllers = app.initCodeBlocks(doc, win, app.getLabels(doc));
+  assert.equal(controllers.length, 3);
+  assert.equal(doc.createdTags.filter((tag) => tag === "textarea").length, beforeTextareas);
+  assert.equal(doc.querySelectorAll("textarea, .playground, .editor, [data-run], [data-lab-editor]").length, 0);
+  assert.equal(controllers[0].wrapper.querySelector(".codeblock__lang").textContent, "go");
+  assert.equal(controllers[0].labLink, null);
+  assert.ok(controllers[0].copyButton);
+  assert.equal(controllers[1].labLink.href, "/es/lab");
+  assert.equal(controllers[2].labLink.href, "/es/lab");
+
+  controllers[0].copyButton.dispatch("click");
+  await flushMicrotasks();
+  assert.deepEqual(win.clipboardWrites, [goSource]);
+  assert.equal(controllers[0].copyButton.textContent, "Copiado");
+  win.runNextTimer();
+  assert.equal(controllers[0].copyButton.textContent, "Copiar");
+
+  controllers[1].labLink.dispatch("click");
+  assert.deepEqual(app.readLabDraft(storage), {
+    code: bloodSource,
+    title: "Hola mundo y main",
+    lang: "es"
+  });
+  controllers[2].labLink.dispatch("click");
+  assert.deepEqual(app.readLabDraft(storage), {
+    code: bloodrunSource,
+    title: "Hola mundo y main",
+    lang: "es"
+  });
+});
+
 test("app v2: reveal sin IntersectionObserver y video con reduced-motion", () => {
   const doc = createFakeDocument();
   const reveal = makeElement(doc, "section", { attrs: { "data-reveal": "" } });
@@ -1203,6 +1330,12 @@ test("assets: sin eval/innerHTML/URLs externas/@import y fuentes locales present
   assert.doesNotMatch(workerSource, /blood_result_(ptr|len)/);
   assert.match(cssSource, /\.lab__poster\s*\{/);
   assert.match(cssSource, /\.lab__poster img\s*\{/);
+  assert.match(cssSource, /\.compare-page\s*\{/);
+  assert.match(cssSource, /\.compare__grid\s*\{/);
+  assert.match(cssSource, /\.compare__side--blood\s*\{/);
+  assert.match(cssSource, /\.go-banner\s*\{/);
+  assert.match(cssSource, /\.closing-band__actions\s*\{/);
+  assert.match(cssSource, /@media \(max-width: 960px\)\s*\{/);
 
   const fonts = [
     "Anton-400.woff2",
@@ -1277,4 +1410,6 @@ test("docs/DESIGN.md documenta todos los tokens usados por styles.css", () => {
   for (const token of new Set(used)) {
     assert.ok(defined.has(token), "token usado sin definir: " + token);
   }
+  assert.match(design, /`bp-compare`/);
+  assert.match(design, /`--compare-max`/);
 });

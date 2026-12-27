@@ -857,6 +857,86 @@
     void labels;
   }
 
+  function initCompareIndex(doc, win, labels) {
+    var itemNodes = doc.querySelectorAll(".compare-index__item[data-compare-link]");
+    var sectionNodes = doc.querySelectorAll(".compare[data-compare]");
+    if (!itemNodes || !itemNodes.length || !sectionNodes || !sectionNodes.length) return null;
+    var items = [];
+    var itemById = {};
+    for (var i = 0; i < itemNodes.length; i += 1) {
+      var itemNode = itemNodes[i];
+      var itemId = cleanText(itemNode.getAttribute("data-compare-link"));
+      if (!itemId || itemById[itemId]) continue;
+      itemById[itemId] = itemNode;
+      items.push({ id: itemId, node: itemNode });
+    }
+    var sections = [];
+    for (var j = 0; j < sectionNodes.length; j += 1) {
+      var sectionNode = sectionNodes[j];
+      var sectionId = cleanText(sectionNode.getAttribute("data-compare"));
+      if (!sectionId || !itemById[sectionId]) continue;
+      sections.push({ id: sectionId, node: sectionNode });
+    }
+    if (!items.length || !sections.length) return null;
+
+    var currentId = "";
+    function setActive(id) {
+      if (!id || !itemById[id]) return;
+      currentId = id;
+      for (var k = 0; k < items.length; k += 1) {
+        var entry = items[k];
+        var active = entry.id === id;
+        if (active) entry.node.setAttribute("aria-current", "true");
+        else entry.node.removeAttribute("aria-current");
+        if (entry.node.classList) entry.node.classList.toggle("is-active", active);
+      }
+    }
+
+    for (var n = 0; n < items.length; n += 1) {
+      (function (entry) {
+        entry.node.addEventListener("click", function () {
+          setActive(entry.id);
+        });
+      })(items[n]);
+    }
+
+    setActive(sections[0].id);
+
+    var observer = null;
+    if (typeof win.IntersectionObserver === "function") {
+      var visible = {};
+      observer = new win.IntersectionObserver(function (entries) {
+        if (!entries || !entries.length) return;
+        for (var e = 0; e < entries.length; e += 1) {
+          var entry = entries[e];
+          if (!entry || !entry.target) continue;
+          var target = entry.target;
+          var id = typeof target.getAttribute === "function" ? cleanText(target.getAttribute("data-compare")) : "";
+          if (!id) continue;
+          if (entry.isIntersecting) visible[id] = true;
+          else delete visible[id];
+        }
+        for (var k = 0; k < sections.length; k += 1) {
+          if (visible[sections[k].id]) {
+            setActive(sections[k].id);
+            return;
+          }
+        }
+      }, { root: null, rootMargin: "-15% 0px -60% 0px", threshold: 0 });
+      for (var o = 0; o < sections.length; o += 1) observer.observe(sections[o].node);
+    }
+
+    void labels;
+    return {
+      getActive: function () { return currentId; },
+      setActive: setActive,
+      observer: observer,
+      disconnect: function () {
+        if (observer && typeof observer.disconnect === "function") observer.disconnect();
+      }
+    };
+  }
+
   function getLessonTitle(doc) {
     var titleEl = doc.querySelector(".stage__lesson-title");
     var title = titleEl ? cleanText(titleEl.textContent) : "";
@@ -867,6 +947,18 @@
       if (title) return title;
     }
     return cleanText(doc.title) || "ejemplo";
+  }
+
+  function getCodeTitle(doc, code) {
+    if (code && typeof code.closest === "function") {
+      var compare = code.closest(".compare");
+      if (compare) {
+        var compareTitle = compare.querySelector ? compare.querySelector(".compare__title") : null;
+        var titleText = compareTitle ? cleanText(compareTitle.textContent) : "";
+        if (titleText) return titleText;
+      }
+    }
+    return getLessonTitle(doc);
   }
 
   function enhanceCodeBlock(doc, win, labels, code) {
@@ -921,7 +1013,7 @@
       labLink.addEventListener("click", function () {
         var draft = {
           code: source,
-          title: getLessonTitle(doc),
+          title: getCodeTitle(doc, code),
           lang: siteLang
         };
         writeLabDraft(getStorage(win), draft);
@@ -1317,6 +1409,7 @@
     setupReveal(doc, global);
     initStage(doc, global, labels);
     initMap(doc, global, labels);
+    initCompareIndex(doc, global, labels);
     initCodeBlocks(doc, global, labels);
     initLab(doc, global, labels);
   }
@@ -1364,6 +1457,7 @@
     setupButtonFeedback: setupButtonFeedback,
     initStage: initStage,
     initMap: initMap,
+    initCompareIndex: initCompareIndex,
     enhanceCodeBlock: enhanceCodeBlock,
     initCodeBlocks: initCodeBlocks,
     initLab: initLab,
