@@ -121,7 +121,15 @@
     linear: true,
     where: true,
     extern: true,
-    pub_use: true
+    trait: true,
+    impl: true,
+    as: true,
+    is: true,
+    errdefer: true,
+    Some: true,
+    None: true,
+    Ok: true,
+    Err: true
   };
 
   var BLOOD_TYPES = {
@@ -139,7 +147,21 @@
     str: true,
     void: true,
     usize: true,
-    isize: true
+    isize: true,
+    Package: true,
+    Workspace: true,
+    Self: true,
+    Option: true,
+    Result: true,
+    Vec: true,
+    Map: true,
+    Set: true,
+    Box: true,
+    Channel: true,
+    Shared: true,
+    Fd: true,
+    Ffi: true,
+    Host: true
   };
 
   var CODE_LAB_LANGS = { blood: true, bloodrun: true };
@@ -383,45 +405,201 @@
     return lines.join("\n");
   }
 
-  function tokenizeBlood(source) {
+  function tokenizeWithSpec(source, spec) {
     var text = source === null || typeof source === "undefined" ? "" : String(source);
     var tokens = [];
     var i = 0;
     var pendingName = null;
-    var numberPattern = /^(?:0[xX][0-9a-fA-F_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?(?:[ui](?:8|16|32|64)|f(?:32|64))?)/;
+    var expectCommand = Boolean(spec.shellCommands);
+    var lineComments = spec.lineComments || [];
+    var blockComments = spec.blockComments || [];
+    var quotes = spec.quotes || {};
+    var operators = spec.operators || "";
+    var rawPrefixes = spec.rawPrefixes || [];
+    var numberPattern = spec.numberPattern || /^(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)/;
 
     function push(type, value) {
       if (!value) return;
       tokens.push({ type: type, text: value });
     }
+    function startsWithAt(pos, str) {
+      return text.slice(pos, pos + str.length) === str;
+    }
+    function isIdentStart(ch) {
+      return !!ch && /[A-Za-z_]/.test(ch);
+    }
+    function isIdentPart(ch) {
+      return !!ch && /[A-Za-z0-9_]/.test(ch);
+    }
+    function atLineStart(pos) {
+      var k = pos - 1;
+      while (k >= 0 && text.charAt(k) !== "\n") {
+        if (text.charAt(k) !== " " && text.charAt(k) !== "\t") return false;
+        k -= 1;
+      }
+      return true;
+    }
+    function consumeQuoted(start, quoteChar, allowEscape) {
+      var j = start + 1;
+      while (j < text.length) {
+        var c = text.charAt(j);
+        if (allowEscape && c === "\\") {
+          j += 2;
+          continue;
+        }
+        if (c === quoteChar) return j + 1;
+        j += 1;
+      }
+      return j;
+    }
+    function isCommentStartAt(pos, comment) {
+      if (!startsWithAt(pos, comment)) return false;
+      if (spec.hashRequiresBoundary && comment.charAt(0) === "#") {
+        if (pos > 0) {
+          var prev = text.charAt(pos - 1);
+          if (!/[\s;|&()]/.test(prev)) return false;
+        }
+      }
+      return true;
+    }
+    function isTokenStartAt(pos) {
+      var c = text.charAt(pos);
+      if (!c) return false;
+      for (var l = 0; l < lineComments.length; l += 1) {
+        if (isCommentStartAt(pos, lineComments[l])) return true;
+      }
+      for (var b = 0; b < blockComments.length; b += 1) {
+        if (startsWithAt(pos, blockComments[b][0])) return true;
+      }
+      for (var r = 0; r < rawPrefixes.length; r += 1) {
+        if (c === rawPrefixes[r] && text.charAt(pos + 1) === "\"") return true;
+      }
+      if (Object.prototype.hasOwnProperty.call(quotes, c)) return true;
+      if (spec.attributes && c === spec.attributes && isIdentStart(text.charAt(pos + 1))) return true;
+      if (spec.dotDirectives && c === "." && isIdentStart(text.charAt(pos + 1))) return true;
+      if (spec.hexColors && c === "#" && /[0-9a-fA-F]/.test(text.charAt(pos + 1))) return true;
+      if (spec.preprocessor && c === "#" && atLineStart(pos)) return true;
+      if (spec.variables && c === spec.variables) return true;
+      if (spec.flags && c === "-" && (pos === 0 || /[\s;|&()]/.test(text.charAt(pos - 1))) && /[A-Za-z-]/.test(text.charAt(pos + 1))) return true;
+      if ((c >= "0" && c <= "9") || (c === "." && text.charAt(pos + 1) >= "0" && text.charAt(pos + 1) <= "9")) return true;
+      if (isIdentStart(c)) return true;
+      if (operators && operators.indexOf(c) !== -1) return true;
+      return false;
+    }
 
     while (i < text.length) {
       var ch = text.charAt(i);
-      if (ch === "/" && text.charAt(i + 1) === "/") {
-        var commentEnd = i + 2;
-        while (commentEnd < text.length && text.charAt(commentEnd) !== "\n") commentEnd += 1;
-        push("comment", text.slice(i, commentEnd));
-        i = commentEnd;
-        continue;
-      }
-      if (ch === "\"") {
-        var stringEnd = i + 1;
-        while (stringEnd < text.length) {
-          var sc = text.charAt(stringEnd);
-          if (sc === "\\") {
-            stringEnd += 2;
-            continue;
-          }
-          if (sc === "\"") {
-            stringEnd += 1;
-            break;
-          }
-          stringEnd += 1;
+      var handled = false;
+
+      for (var l2 = 0; l2 < lineComments.length; l2 += 1) {
+        if (isCommentStartAt(i, lineComments[l2])) {
+          var lineEnd = i + lineComments[l2].length;
+          while (lineEnd < text.length && text.charAt(lineEnd) !== "\n") lineEnd += 1;
+          push("comment", text.slice(i, lineEnd));
+          i = lineEnd;
+          handled = true;
+          break;
         }
+      }
+      if (handled) continue;
+
+      for (var b2 = 0; b2 < blockComments.length; b2 += 1) {
+        var pair = blockComments[b2];
+        if (startsWithAt(i, pair[0])) {
+          var blockEnd = i + pair[0].length;
+          var closePos = text.indexOf(pair[1], blockEnd);
+          blockEnd = closePos === -1 ? text.length : closePos + pair[1].length;
+          push("comment", text.slice(i, blockEnd));
+          i = blockEnd;
+          handled = true;
+          break;
+        }
+      }
+      if (handled) continue;
+
+      for (var r2 = 0; r2 < rawPrefixes.length; r2 += 1) {
+        if (ch === rawPrefixes[r2] && text.charAt(i + 1) === "\"") {
+          var rawEnd = i + 2;
+          while (rawEnd < text.length) {
+            if (text.charAt(rawEnd) === "\"") {
+              rawEnd += 1;
+              break;
+            }
+            rawEnd += 1;
+          }
+          push("string", text.slice(i, rawEnd));
+          i = rawEnd;
+          handled = true;
+          break;
+        }
+      }
+      if (handled) continue;
+
+      if (Object.prototype.hasOwnProperty.call(quotes, ch)) {
+        var stringEnd = consumeQuoted(i, ch, Boolean(quotes[ch]));
         push("string", text.slice(i, stringEnd));
         i = stringEnd;
         continue;
       }
+
+      if (spec.attributes && ch === spec.attributes && isIdentStart(text.charAt(i + 1))) {
+        var attrEnd = i + 2;
+        while (attrEnd < text.length && isIdentPart(text.charAt(attrEnd))) attrEnd += 1;
+        push("keyword", text.slice(i, attrEnd));
+        i = attrEnd;
+        continue;
+      }
+
+      if (spec.dotDirectives && ch === "." && isIdentStart(text.charAt(i + 1))) {
+        var dirEnd = i + 2;
+        while (dirEnd < text.length && isIdentPart(text.charAt(dirEnd))) dirEnd += 1;
+        push("keyword", text.slice(i, dirEnd));
+        i = dirEnd;
+        continue;
+      }
+
+      if (spec.hexColors && ch === "#" && /[0-9a-fA-F]/.test(text.charAt(i + 1))) {
+        var hexMatch = /^#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})/.exec(text.slice(i));
+        if (hexMatch) {
+          push("number", hexMatch[0]);
+          i += hexMatch[0].length;
+          continue;
+        }
+      }
+
+      if (spec.preprocessor && ch === "#" && atLineStart(i)) {
+        var preEnd = i + 1;
+        while (preEnd < text.length && isIdentPart(text.charAt(preEnd))) preEnd += 1;
+        push("keyword", text.slice(i, preEnd));
+        i = preEnd;
+        continue;
+      }
+
+      if (spec.variables && ch === spec.variables) {
+        var varEnd = i + 1;
+        if (text.charAt(varEnd) === "{") {
+          var closeVar = text.indexOf("}", varEnd);
+          varEnd = closeVar === -1 ? text.length : closeVar + 1;
+        } else if (varEnd < text.length && /[A-Za-z0-9_?$!#@*-]/.test(text.charAt(varEnd))) {
+          varEnd += 1;
+          while (varEnd < text.length && /[A-Za-z0-9_]/.test(text.charAt(varEnd))) varEnd += 1;
+        }
+        if (varEnd > i + 1) {
+          push(spec.variableType || "type", text.slice(i, varEnd));
+          i = varEnd;
+          continue;
+        }
+      }
+
+      if (spec.flags && ch === "-" && (i === 0 || /[\s;|&()]/.test(text.charAt(i - 1))) && /[A-Za-z-]/.test(text.charAt(i + 1))) {
+        var flagMatch = /^--?[A-Za-z0-9][A-Za-z0-9_-]*/.exec(text.slice(i));
+        if (flagMatch) {
+          push("type", flagMatch[0]);
+          i += flagMatch[0].length;
+          continue;
+        }
+      }
+
       if ((ch >= "0" && ch <= "9") || (ch === "." && text.charAt(i + 1) >= "0" && text.charAt(i + 1) <= "9")) {
         var numberMatch = numberPattern.exec(text.slice(i));
         if (numberMatch) {
@@ -430,52 +608,247 @@
           continue;
         }
       }
-      if (/[A-Za-z_]/.test(ch)) {
+
+      if (isIdentStart(ch)) {
         var wordEnd = i + 1;
-        while (wordEnd < text.length && /[A-Za-z0-9_]/.test(text.charAt(wordEnd))) wordEnd += 1;
+        while (wordEnd < text.length && isIdentPart(text.charAt(wordEnd))) wordEnd += 1;
         var word = text.slice(i, wordEnd);
+        if (spec.labels && text.charAt(wordEnd) === ":") {
+          push("function", text.slice(i, wordEnd + 1));
+          i = wordEnd + 1;
+          continue;
+        }
         var look = wordEnd;
         while (look < text.length && (text.charAt(look) === " " || text.charAt(look) === "\t")) look += 1;
         var type = "plain";
         if (pendingName) {
           type = pendingName;
           pendingName = null;
-        } else if (BLOOD_KEYWORDS[word]) {
+        } else if (spec.keywords && spec.keywords[word]) {
           type = "keyword";
-          if (word === "fn") pendingName = "function";
-          else if (word === "struct" || word === "enum") pendingName = "type";
-        } else if (BLOOD_TYPES[word]) {
+          if (spec.declares && spec.declares[word] && look < text.length && isIdentStart(text.charAt(look))) {
+            pendingName = spec.declares[word];
+          }
+          if (spec.shellCommands) {
+            expectCommand = word === "then" || word === "do" || word === "else" || word === "elif" || word === "if" || word === "while" || word === "until";
+          }
+        } else if (spec.types && spec.types[word]) {
           type = "type";
-        } else if (text.charAt(look) === "(") {
+        } else if (spec.shellCommands && expectCommand) {
           type = "function";
+        } else if (spec.functionCalls && text.charAt(look) === "(") {
+          type = "function";
+        } else if (spec.capitalAsType && /^[A-Z]/.test(word)) {
+          type = "type";
         }
+        if (spec.shellCommands && type !== "plain" && type !== "keyword") expectCommand = false;
         push(type, word);
         i = wordEnd;
         continue;
       }
-      if (/[+\-*\/%=<>!&|^~?:]/.test(ch)) {
+
+      if (operators && operators.indexOf(ch) !== -1) {
         push("operator", ch);
+        if (spec.shellCommands && (ch === "|" || ch === ";" || ch === "&" || ch === "(")) expectCommand = true;
         i += 1;
         continue;
       }
+
       var plainEnd = i + 1;
-      while (plainEnd < text.length) {
-        var nextChar = text.charAt(plainEnd);
-        if (nextChar === "/" && text.charAt(plainEnd + 1) === "/") break;
-        if (nextChar === "\"") break;
-        if (nextChar >= "0" && nextChar <= "9") break;
-        if (/[A-Za-z_]/.test(nextChar)) break;
-        if (/[+\-*\/%=<>!&|^~?:]/.test(nextChar)) break;
-        if (nextChar === "." && text.charAt(plainEnd + 1) >= "0" && text.charAt(plainEnd + 1) <= "9") break;
-        plainEnd += 1;
+      while (plainEnd < text.length && !isTokenStartAt(plainEnd)) plainEnd += 1;
+      var plainText = text.slice(i, plainEnd);
+      if (spec.shellCommands) {
+        if (plainText.indexOf("\n") !== -1 || /[;|&()]/.test(plainText)) expectCommand = true;
+        else if (expectCommand && /\S/.test(plainText)) expectCommand = false;
       }
-      push("plain", text.slice(i, plainEnd));
+      push("plain", plainText);
       i = plainEnd;
     }
     return tokens;
   }
 
-  function renderBloodHighlight(doc, target, tokens) {
+  function tokenizeBlood(source) {
+    return tokenizeWithSpec(source, {
+      lineComments: ["//"],
+      quotes: { "\"": true, "'": true },
+      rawPrefixes: ["r"],
+      attributes: "@",
+      hexColors: true,
+      keywords: BLOOD_KEYWORDS,
+      types: BLOOD_TYPES,
+      declares: { fn: "function", struct: "type", enum: "type", trait: "type" },
+      capitalAsType: true,
+      functionCalls: true,
+      numberPattern: /^(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?(?:[ui](?:8|16|32|64)|f(?:32|64))?)/,
+      operators: "+-*/%=<>!&|^~?:"
+    });
+  }
+
+  function tokenizeGo(source) {
+    var keywords = {
+      break: true, default: true, func: true, interface: true, select: true, case: true,
+      defer: true, go: true, map: true, struct: true, chan: true, else: true, goto: true,
+      package: true, switch: true, const: true, fallthrough: true, if: true, range: true,
+      type: true, continue: true, for: true, import: true, return: true, var: true,
+      nil: true, true: true, false: true, iota: true
+    };
+    var types = {
+      bool: true, byte: true, complex64: true, complex128: true, error: true,
+      float32: true, float64: true, int: true, int8: true, int16: true, int32: true, int64: true,
+      rune: true, string: true, uint: true, uint8: true, uint16: true, uint32: true, uint64: true,
+      uintptr: true, any: true, comparable: true
+    };
+    return tokenizeWithSpec(source, {
+      lineComments: ["//"],
+      blockComments: [["/*", "*/"]],
+      quotes: { "\"": true, "'": true, "`": false },
+      keywords: keywords,
+      types: types,
+      declares: { func: "function", type: "type", struct: "type", interface: "type" },
+      capitalAsType: true,
+      functionCalls: true,
+      numberPattern: /^(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?i?)/,
+      operators: "+-*/%=<>!&|^~?:."
+    });
+  }
+
+  function tokenizeShell(source) {
+    var keywords = {
+      if: true, then: true, else: true, elif: true, fi: true, for: true, while: true,
+      until: true, do: true, done: true, case: true, esac: true, in: true, function: true,
+      export: true, local: true, readonly: true, return: true, set: true, unset: true,
+      source: true, alias: true, true: true, false: true
+    };
+    return tokenizeWithSpec(source, {
+      lineComments: ["#"],
+      hashRequiresBoundary: true,
+      quotes: { "\"": true, "'": false },
+      keywords: keywords,
+      shellCommands: true,
+      variables: "$",
+      variableType: "type",
+      flags: true,
+      functionCalls: false,
+      numberPattern: /^\d+(?:\.\d+)*/,
+      operators: "|&;<>()$=!"
+    });
+  }
+
+  function tokenizeC(source) {
+    var keywords = {
+      auto: true, break: true, case: true, const: true, continue: true, default: true,
+      do: true, else: true, enum: true, extern: true, for: true, goto: true, if: true,
+      inline: true, register: true, restrict: true, return: true, sizeof: true,
+      static: true, struct: true, switch: true, typedef: true, union: true, volatile: true,
+      while: true, _Bool: true, _Static_assert: true, NULL: true, true: true, false: true
+    };
+    var types = {
+      void: true, char: true, short: true, int: true, long: true, float: true, double: true,
+      signed: true, unsigned: true, bool: true, size_t: true, ssize_t: true, ptrdiff_t: true,
+      int8_t: true, int16_t: true, int32_t: true, int64_t: true,
+      uint8_t: true, uint16_t: true, uint32_t: true, uint64_t: true, FILE: true
+    };
+    return tokenizeWithSpec(source, {
+      lineComments: ["//"],
+      blockComments: [["/*", "*/"]],
+      quotes: { "\"": true, "'": true },
+      keywords: keywords,
+      types: types,
+      declares: { struct: "type", enum: "type", union: "type", typedef: "type" },
+      preprocessor: true,
+      functionCalls: true,
+      numberPattern: /^(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?[uUlLfF]*)/,
+      operators: "+-*/%=<>!&|^~?:."
+    });
+  }
+
+  function tokenizeJs(source) {
+    var keywords = {
+      await: true, break: true, case: true, catch: true, class: true, const: true,
+      continue: true, debugger: true, default: true, delete: true, do: true, else: true,
+      export: true, extends: true, finally: true, for: true, function: true, if: true,
+      import: true, in: true, instanceof: true, let: true, new: true, return: true,
+      static: true, super: true, switch: true, this: true, throw: true, try: true,
+      typeof: true, var: true, void: true, while: true, with: true, yield: true,
+      async: true, of: true, true: true, false: true, null: true, undefined: true,
+      NaN: true, Infinity: true
+    };
+    var types = {
+      Array: true, Object: true, String: true, Number: true, Boolean: true, Promise: true,
+      Map: true, Set: true, WeakMap: true, WeakSet: true, Date: true, RegExp: true,
+      Error: true, JSON: true, Math: true, console: true, Symbol: true, BigInt: true,
+      Function: true, Uint8Array: true, Uint32Array: true, ArrayBuffer: true
+    };
+    return tokenizeWithSpec(source, {
+      lineComments: ["//"],
+      blockComments: [["/*", "*/"]],
+      quotes: { "\"": true, "'": true, "`": true },
+      keywords: keywords,
+      types: types,
+      declares: { function: "function", class: "type" },
+      capitalAsType: true,
+      functionCalls: true,
+      numberPattern: /^(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?n?)/,
+      operators: "+-*/%=<>!&|^~?:."
+    });
+  }
+
+  function tokenizeAsm(source) {
+    var keywords = {
+      mov: true, movzx: true, movsx: true, lea: true, push: true, pop: true, call: true,
+      ret: true, jmp: true, je: true, jne: true, jz: true, jnz: true, jg: true, jl: true,
+      jge: true, jle: true, cmp: true, test: true, add: true, sub: true, imul: true,
+      mul: true, xor: true, and: true, or: true, not: true, neg: true, syscall: true,
+      int: true, nop: true, inc: true, dec: true, shl: true, shr: true, sar: true,
+      cld: true, std: true, rep: true, movs: true, stos: true, lods: true,
+      section: true, global: true, extern: true, db: true, dw: true, dd: true, dq: true,
+      text: true, data: true, bss: true, asciz: true, ascii: true
+    };
+    var registers = {
+      rax: true, rbx: true, rcx: true, rdx: true, rsi: true, rdi: true, rbp: true, rsp: true,
+      r8: true, r9: true, r10: true, r11: true, r12: true, r13: true, r14: true, r15: true,
+      eax: true, ebx: true, ecx: true, edx: true, esi: true, edi: true, ebp: true, esp: true,
+      ax: true, bx: true, cx: true, dx: true, si: true, di: true, bp: true, sp: true,
+      al: true, ah: true, bl: true, bh: true, cl: true, ch: true, dl: true, dh: true,
+      rip: true, eip: true, xmm0: true, xmm1: true, xmm2: true, xmm3: true,
+      x0: true, x1: true, x2: true, x3: true, x4: true, x5: true, lr: true, pc: true
+    };
+    return tokenizeWithSpec(source, {
+      lineComments: [";", "#"],
+      quotes: { "\"": true, "'": true },
+      keywords: keywords,
+      types: registers,
+      labels: true,
+      dotDirectives: true,
+      functionCalls: false,
+      numberPattern: /^(?:0[xX][0-9a-fA-F]+|0[bB][01]+|\d+)/,
+      operators: ",+-*[]()"
+    });
+  }
+
+  function tokenizeJson(source) {
+    return tokenizeWithSpec(source, {
+      quotes: { "\"": true },
+      keywords: { true: true, false: true, null: true },
+      functionCalls: false,
+      numberPattern: /^(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/,
+      operators: ""
+    });
+  }
+
+  function tokenizeByLang(lang, source) {
+    var key = String(lang || "").toLowerCase();
+    if (key === "blood" || key === "bloodrun") return tokenizeBlood(source);
+    if (key === "go") return tokenizeGo(source);
+    if (key === "sh" || key === "bash" || key === "shell" || key === "console" || key === "zsh") return tokenizeShell(source);
+    if (key === "c" || key === "h" || key === "cpp" || key === "cxx") return tokenizeC(source);
+    if (key === "js" || key === "javascript" || key === "mjs" || key === "ts") return tokenizeJs(source);
+    if (key === "asm" || key === "s" || key === "nasm") return tokenizeAsm(source);
+    if (key === "json") return tokenizeJson(source);
+    return null;
+  }
+
+  function renderTokens(doc, target, tokens) {
     if (!target) return;
     target.textContent = "";
     for (var i = 0; i < tokens.length; i += 1) {
@@ -490,6 +863,10 @@
         target.appendChild(span);
       }
     }
+  }
+
+  function renderBloodHighlight(doc, target, tokens) {
+    renderTokens(doc, target, tokens);
   }
 
   function fallbackCopy(doc, win, element) {
@@ -1164,6 +1541,10 @@
     head.appendChild(actions);
     wrapper.appendChild(head);
     wrapper.appendChild(pre);
+
+    var tokens = tokenizeByLang(lang, source);
+    if (tokens) renderTokens(doc, code, tokens);
+
     return { wrapper: wrapper, code: code, copyButton: copyButton, labLink: labLink };
   }
 
@@ -1592,6 +1973,14 @@
     countLines: countLines,
     buildGutterText: buildGutterText,
     tokenizeBlood: tokenizeBlood,
+    tokenizeGo: tokenizeGo,
+    tokenizeShell: tokenizeShell,
+    tokenizeC: tokenizeC,
+    tokenizeJs: tokenizeJs,
+    tokenizeAsm: tokenizeAsm,
+    tokenizeJson: tokenizeJson,
+    tokenizeByLang: tokenizeByLang,
+    renderTokens: renderTokens,
     renderBloodHighlight: renderBloodHighlight,
     setupButtonFeedback: setupButtonFeedback,
     initStage: initStage,

@@ -100,7 +100,11 @@ Declarados en `web/assets/styles.css` `:root`. El color scheme es oscuro por def
 | `--color-print-bg` | `#ffffff` | Fondo de impresión |
 | `--color-print-ink` | `#111111` | Tinta de impresión |
 
-### 3.2 Sintaxis Blood (editor del lab)
+### 3.2 Sintaxis de código (lab, lecciones y comparador)
+
+Los mismos tokens `--syntax-*` y clases `.tok--*` se reutilizan en el overlay del editor del
+lab y en todos los codeblocks estáticos de lecciones y comparador Go ↔ Blood (Blood/Bloodrun,
+Go, shell, C, JavaScript, ASM, JSON); `text`/`plain` no se resalta.
 
 | Token | Valor | Uso |
 |-------|-------|-----|
@@ -108,7 +112,7 @@ Declarados en `web/assets/styles.css` `:root`. El color scheme es oscuro por def
 | `--syntax-type` | `#e3e1dd` | Tipos (`u64`, `i64`, `f64`, `bool`, `str`…) y nombres de tipo |
 | `--syntax-string` | `#cdb886` | Cadenas e interpolaciones |
 | `--syntax-number` | `#ff8fa0` | Literales numéricos |
-| `--syntax-comment` | `var(--color-muted)` (`#a9a59f`) | Comentarios `//` (itálica) |
+| `--syntax-comment` | `var(--color-muted)` (`#a9a59f`) | Comentarios `//`, `/* */`, `#`, `;` (itálica) |
 | `--syntax-function` | `#f4f2ee` | Nombres de función declarados o invocados |
 | `--syntax-operator` | `#a9a59f` | Operadores |
 
@@ -331,11 +335,14 @@ Los media queries no admiten custom properties; se documentan aquí y se usan li
 - `.prose`: tipografía mono con `h2` display, listas con marcador rojo, citas con barra roja,
   tablas con scroll horizontal, código inline con borde de 1px y `pre`/`code` con fondo
   `--color-ink-2`, scroll horizontal y `tab-size: 2`.
-- `.codeblock` (mejorado por JS en lecciones): cabecera `.codeblock__head` con
+- `.codeblock` (mejorado por JS en lecciones y comparador): cabecera `.codeblock__head` con
   `.codeblock__lang` rojo y `.codeblock__actions` con `.codeblock__copy` (feedback
   `is-copied`) y `.codeblock__btn--lab` (para `blood`/`bloodrun`, guarda borrador y enlaza a
   `/{lang}/lab`). No hay textarea ni ejecución inline; `language-video/still` se dejan como
-  texto si aparecieran.
+  texto si aparecieran. El contenido se resalta en tokens `.tok tok--*` reutilizando los
+  tokens `--syntax-*` (Blood/Bloodrun, Go, shell, C, JS, ASM, JSON); `text`/`plain` quedan
+  planos. El resaltado es lossless (mismos saltos/espacios) y Copiar/Abrir en laboratorio
+  conservan el `source` original exacto.
 - `.media`: `figure.media--video` / `media--still` con marco 1px, `object-fit: cover`,
   `max-height` y `.media__caption` mono mayúsculas en `--color-faint`.
 
