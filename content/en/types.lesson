@@ -1,0 +1,324 @@
+---
+slug: types
+level: 1
+order: 4
+minutes: 18
+title: Types, structs and enums
+summary: Sized numbers, strings, collections, structs with defaults, payload enums, generics and traits.
+---
+
+## Objective
+
+You will learn Blood's type system in practice: primitives and their conversions, arrays,
+slices, `Vec`, `Option` and `Result`, structs with defaults and update syntax, enums with
+payloads, generics, traits and `@derive`. Every concept is shown in code you can compile and
+test.
+
+## Primitive types
+
+| Type | Meaning |
+|------|---------|
+| `u8`, `u16`, `u32`, `u64` | Unsigned integers of 8, 16, 32 and 64 bits |
+| `i8`, `i16`, `i32`, `i64` | Signed integers of 8, 16, 32 and 64 bits |
+| `f32`, `f64` | IEEE-754 floating point numbers |
+| `bool` | `true` or `false` |
+| `str` | Owned UTF-8 text (a 24-byte buffer) |
+| `view str` | Borrowed text view |
+
+Literals can carry a suffix (`10u8`, `2_000u64`, `-7i64`) or take their type from context.
+When context is ambiguous, annotate a binding once: `let n: u64 = 10`.
+
+Conversions are explicit methods, not `as`:
+
+```blood
+let small: u8 = 200
+let wide: u64 = small.to_u64()
+let ratio: f64 = 0.75
+```
+
+Integer conversions never trap, but out-of-range values wrap to the target width. Clamp or
+check values before converting when the input is untrusted:
+
+```blood
+let n: i64 = -4
+let bounded: u64 = std.num.max(n, 0).to_u64()
+```
+
+Arithmetic is checked by default: overflow traps at runtime. Put `@overflow(wrap)` on a
+function when wrapping arithmetic is intentional; division and remainder by zero still trap.
+
+## Tuples, arrays, slices and `Vec`
+
+- Tuples group fixed values of possibly different types: `(u64, str)`. Read their fields
+  with `.0`, `.1`, and so on.
+- Arrays have a fixed length known at compile time: `[u64; 3]`.
+- Slices `[T]` are borrowed views into a sequence. Indexing returns a view; slicing
+  `xs[..2]` or `xs[1..]` also produces a view.
+- `Vec<T>` is an owned, growable sequence. The prelude provides `Vec`, so no import is
+  needed.
+- `Option<T>` is `.Some(value)` or `.None`. `Result<T, E>` is `.Ok(value)` or `.Err(error)`.
+
+```blood
+let pair: [u64; 3] = [1, 2, 3]
+let slice: [u64] = pair[..2]
+assert slice.len() == 2
+
+let xs: Vec<u64> = []
+xs.push(10)
+xs.push(20)
+assert xs.get_cloned(1) == .Some(20)
+assert xs.get_view(1) is .Some(_)
+```
+
+Useful `Vec` operations (from `blood show --sig std.Vec`):
+
+| Call | Effect |
+|------|--------|
+| `v.len()`, `v.is_empty()` | Length and emptiness |
+| `v.push(move x)` | Append an owned value |
+| `v.get(i)?` | Clone the element or fail `std.NotFound` |
+| `v.get_cloned(i)` | `Option<T>` without failing |
+| `v.get_view(i)` | `Option<view T>` without cloning |
+| `v[i]` | Read the element; out-of-bounds traps |
+| `v.filter { x => ... }` | New `Vec` with matching elements |
+| `v.sort()` | Sort in place when `T: std.Ord` |
+
+Other prelude collections include `Map<K, V>` and `Set<T>`. `std.SecureMap<K, V>` is the
+hardened map for untrusted keys; see [Standard library](/{{lang}}/stdlib).
+
+## Structs with defaults and update syntax
+
+Structs group named fields. A field can declare a default value; construction uses braces
+and `field: value` pairs:
+
+```blood
+@derive(Copy, Eq, Show)
+pub struct Point {
+    pub x: i64
+    pub y: i64 = 0
+}
+
+let p = Point { x: 3, y: 4 }
+let q = Point { x: 9, ..p }
+assert q.y == 4
+```
+
+- `..p` copies or moves every field not named explicitly from `p`.
+- `Point { x: 1 }` uses the default `y: 0`.
+- If a local variable has the same name as a field, `Point { x, y }` is shorthand.
+- `@derive(Copy)` lets `Point` be copied; without it, passing or assigning moves the value
+  unless you borrow or clone it.
+
+## Enums with payloads
+
+Enums have unit variants, positional payloads or named fields:
+
+```blood
+@derive(Copy, Eq, Show)
+pub enum Shape {
+    Empty
+    Circle(f64)
+    Rect { w: f64, h: f64 }
+}
+
+let unit = Shape.Empty
+let circle = Shape.Circle(2.0)
+let rect: Shape = .Rect { w: 3.0, h: 4.0 }
+```
+
+When the enum type is known, `.Circle(2.0)` works as shorthand. Match patterns destructure
+the payload:
+
+```blood
+match shape {
+    .Empty => 0.0,
+    .Circle(r) => 3.14159 * r * r,
+    .Rect { w, h } => w * h,
+}
+```
+
+Enums can be recursive when they go through `Vec` or `Box`, and `Option<T>` itself is an
+enum with `.Some` and `.None`.
+
+## Generics
+
+Functions and types can be generic. Bounds are written inline on the type parameter:
+
+```blood
+pub fn identity<T: std.Copy>(x: T) -> T {
+    x
+}
+
+pub fn describe<T: std.Show>(value: T) -> str {
+    "[${value}]"
+}
+```
+
+- `identity` copies its argument, so it requires `T: std.Copy`.
+- `describe` only needs `T: std.Show` because interpolation uses `Show`.
+- Type arguments are normally inferred; write them explicitly when nothing constrains them,
+  for example `identity<u64>(5)`.
+
+To return a generic value that is not `Copy`, either require `Clone` and clone it, or take
+ownership with `move`:
+
+```blood
+pub fn first<T: std.Clone>(xs: Vec<T>) -> Option<T> {
+    xs.get_cloned(0)
+}
+```
+
+## Traits and implementations
+
+A trait declares methods; `impl Trait for Type` supplies them. Remember that Blood has no
+`self` keyword: the trait method names the `Self` parameter, and an implementation names
+the concrete type.
+
+```blood
+pub trait Area {
+    fn area(s: Self) -> f64
+}
+
+@derive(Copy, Eq, Show)
+pub enum Shape {
+    Empty
+    Circle(f64)
+    Rect { w: f64, h: f64 }
+}
+
+impl Area for Shape {
+    fn area(s: Shape) -> f64 {
+        match s {
+            .Empty => 0.0,
+            .Circle(r) => 3.14159 * r * r,
+            .Rect { w, h } => w * h,
+        }
+    }
+}
+```
+
+Call trait methods with the normal dot or path syntax: `shape.area()` or
+`Shape.area(shape)`.
+
+## A complete types example
+
+```blood
+namespace types_demo
+
+@derive(Copy, Eq, Show)
+pub struct Point {
+    pub x: i64
+    pub y: i64 = 0
+}
+
+@derive(Copy, Eq, Show)
+pub enum Shape {
+    Empty
+    Circle(f64)
+    Rect { w: f64, h: f64 }
+}
+
+pub trait Area {
+    fn area(s: Self) -> f64
+}
+
+impl Area for Shape {
+    fn area(s: Shape) -> f64 {
+        match s {
+            .Empty => 0.0,
+            .Circle(r) => 3.14159 * r * r,
+            .Rect { w, h } => w * h,
+        }
+    }
+}
+
+pub fn describe<T: std.Show>(value: T) -> str {
+    "<${value}>"
+}
+
+pub fn checked_get(xs: Vec<u64>, i: u64) -> Option<u64> {
+    xs.get_cloned(i)
+}
+
+test "types and collections" {
+    let small: u8 = 200
+    let wide: u64 = 1_000_000
+    let ratio: f64 = 0.75
+    let ok: bool = true
+    let label: str = "types"
+    assert small.to_u64() + wide == 1_000_200u64
+    assert ratio + 0.25 == 1.0
+    assert ok
+    assert label.len() == 5
+
+    let pair: [u64; 3] = [1, 2, 3]
+    let slice: [u64] = pair[..2]
+    assert slice.len() == 2 && pair[2] == 3
+
+    let xs: Vec<u64> = []
+    xs.push(10)
+    xs.push(20)
+    assert xs.len() == 2
+    assert xs.get_cloned(1) == .Some(20)
+    assert xs.get_view(1) is .Some(_)
+    assert checked_get(xs, 5) == .None
+    assert xs.get(0)? == 10
+
+    let p = Point { x: 3, y: 4 }
+    let q = Point { x: 9, ..p }
+    assert p == Point { x: 3, y: 4 }
+    assert q.y == 4
+    let s = Shape.Rect { w: 2.0, h: 3.0 }
+    assert s.area() == 6.0
+    assert describe(p) == "<Point { x: 3, y: 4 }>"
+
+    let maybe: Option<u64> = .Some(42)
+    let none: Option<u64> = .None
+    let r: Result<u64, str> = .Ok(7)
+    assert maybe.is_some()
+    assert none.is_none()
+    assert r.is_ok()
+    if maybe is .Some(v) { assert v == 42 }
+    if r is .Ok(v) { assert v == 7 }
+}
+```
+
+## Playground example
+
+```bloodrun
+fn midpoint(a: f64, b: f64) -> f64 {
+    (a + b) / 2.0
+}
+
+test "numeric types and interpolation" {
+    assert midpoint(2.0, 5.0) == 3.5
+    let count: u64 = 3
+    let label = "items: $count"
+    assert label == "items: 3"
+    assert label.len() == 8
+    let a: u64 = 4
+    let b: u64 = 9
+    assert std.num.max(a, b) == 9
+    assert std.num.min(a, b) == 4
+    let x: u64 = 15
+    let lo: u64 = 0
+    let hi: u64 = 10
+    assert std.num.clamp(x, lo, hi) == 10
+}
+```
+
+The playground only supports the subset documented in
+[Playground](/{{lang}}/playground); structs, enums and traits are compiled with the real
+toolchain using `blood test`.
+
+## Practice
+
+1. Add a `temperature` field with a default to a struct and create a value using `..old`.
+2. Write an enum with three variants (one unit, one tuple, one with named fields) and match
+   it exhaustively in a function.
+3. Create a generic function `first_or<T: std.Clone>(xs: Vec<T>, fallback: T) -> T` that
+   returns the first element or the fallback.
+4. Run `blood test` and confirm the compiler rejects an `if x is .Some(v)` branch without
+   the `else` when used as an expression of type `u64` in a way that misses a value.
+
+Next, learn how to direct execution with [Control flow](/{{lang}}/control-flow).

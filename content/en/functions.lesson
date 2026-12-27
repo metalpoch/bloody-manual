@@ -1,0 +1,253 @@
+---
+slug: functions
+level: 1
+order: 6
+minutes: 15
+title: Functions, methods and closures
+summary: Functions, tail returns, methods with explicit receivers, generics, closures and the start of needs/fails.
+---
+
+## Objective
+
+You will learn how to define and call functions, how Blood methods work without a `self`
+keyword, how generics and bounds are written, how closures are passed directly to calls,
+and how `needs` and `fails` begin to appear in function signatures.
+
+## Defining functions
+
+A function declares parameters with types and a return type after `->`. If the return type
+is `()` it can be omitted. The body is a block whose last expression is returned:
+
+```blood
+fn add(a: u64, b: u64) -> u64 {
+    a + b
+}
+
+fn show_sum(a: u64, b: u64) -> str {
+    let total = add(a, b)
+    "total: $total"
+}
+```
+
+Use an explicit `return` for early exits:
+
+```blood
+fn first_positive(xs: [i64]) -> i64 {
+    for x in xs {
+        if x > 0 { return x }
+    }
+    0
+}
+```
+
+Parameters are read-only borrows by default. Write `mut` for exclusive mutable access or
+`move` to take ownership; callers repeat the mode at the call site:
+
+```blood
+fn bump(mut n: u64) {
+    n += 1
+}
+
+fn consume(move text: str) -> u64 {
+    text.len()
+}
+
+let n = 5
+bump(mut n)
+let len = consume("hello")
+```
+
+The ownership rules behind those modes are covered in
+[Ownership and memory](/{{lang}}/ownership).
+
+## Methods and explicit receivers
+
+A method is a function whose name is `Type.method` and whose first parameter has type
+`Type`. Blood 0.0.24 has **no `self` keyword**; name the receiver explicitly:
+
+```blood
+@derive(Copy, Eq, Show)
+pub struct Point {
+    pub x: i64
+    pub y: i64 = 0
+}
+
+pub fn Point.sum(p: Point, other: Point) -> i64 {
+    p.x + p.y + other.x + other.y
+}
+
+test "methods use a named receiver" {
+    let a = Point { x: 1, y: 2 }
+    let b = Point { x: 3, y: 4 }
+    assert a.sum(b) == 10
+    assert Point.sum(a, b) == 10
+}
+```
+
+The dot call `a.sum(b)` passes `a` as the first argument. If a method takes `mut p: Point`
+or `move p: Point`, the dot call borrows mutably or moves automatically; an explicit
+`Point.method(...)` call follows the normal `mut`/`move` call-site rules.
+
+Methods can also be defined for standard types when the package allows it, and the
+standard library itself uses this style heavily (`xs.filter(...)`, `text.len()` and so on).
+
+## Generics and bounds
+
+Generic parameters go in angle brackets. Bounds are written inline with a colon:
+
+```blood
+pub fn identity<T: std.Copy>(x: T) -> T {
+    x
+}
+
+pub fn describe<T: std.Show>(value: T) -> str {
+    "value = ${value}"
+}
+
+pub fn first<T: std.Clone>(xs: Vec<T>) -> Option<T> {
+    xs.get_cloned(0)
+}
+```
+
+- `T: std.Copy` requires copyable values.
+- `T: std.Show` enables string interpolation and `std.text.show(value)`.
+- `T: std.Clone` allows `clone()` and APIs such as `Vec.get_cloned`.
+- Type arguments usually infer from arguments and expected types; write them when they are
+  not constrained, for example `first::<u64>` is not preferred over letting the argument
+  type decide. Explicit syntax is `first<u64>(xs)`.
+- Trait definitions and `impl` blocks are introduced in
+  [Types, structs and enums](/{{lang}}/types).
+
+## Closures
+
+Closures are small functions passed directly into calls. The common form is a brace block
+with parameters followed by `=>`:
+
+```blood
+let nums: Vec<u64> = [1, 2, 3, 4, 5, 6]
+
+let evens = nums.filter { x => x % 2 == 0 }
+assert evens.len() == 3
+
+let total = nums.fold(0u64, { acc, x => acc + x })
+assert total == 21
+
+let names: Vec<str> = ["ana", "bob", "alex"]
+let short = names.filter { name => name.len() == 3 }
+assert short.len() == 2
+```
+
+- `{ x => expression }` is a one-argument closure.
+- `{ acc, x => expression }` takes multiple arguments.
+- Zero-argument closures can be written `{ => expression }` or passed as `retry() { ... }`
+  where the callee expects that form.
+- A closure can annotate its parameter and return types when inference needs help:
+  `{ (a: u64, b: u64) -> bool => a < b }`.
+- A closure passed to a call can capture surrounding values. A stored closure cannot
+  capture; stored callbacks use `fn(...) -> ...` types and are explained with FFI in
+  [Blood to the metal](/{{lang}}/asm).
+
+## Functions with `needs` and `fails`
+
+The full signature order is:
+
+```text
+fn name(params) -> ReturnType needs { Services } fails { Errors }
+```
+
+`needs` lists services the body uses; `fails` lists error types the function can raise.
+Both are optional, and `needs` comes before `fails`:
+
+```blood
+pub fn say(msg: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${msg}\n")?
+}
+```
+
+- Callers that do not handle `std.sys.IoError` must declare it in their own `fails` row or
+  use `?` in a test. [Errors and effects](/{{lang}}/errors-effects) explains the rules in
+  detail.
+- `std.sys.Stdio` must be provided at the root with `provide { std.sys.Stdio.Capture }` in
+  tests or through `std.sys.Host` in `main`.
+- The compiler verifies service wiring: a function can only call something its `needs`
+  includes, and roots provide the concrete layers.
+
+## A complete functions example
+
+```blood
+namespace functions_demo
+
+@derive(Copy, Eq, Show)
+pub struct Point {
+    pub x: i64
+    pub y: i64 = 0
+}
+
+pub fn Point.sum(p: Point, other: Point) -> i64 {
+    p.x + p.y + other.x + other.y
+}
+
+pub fn factorial(n: u64) -> u64 {
+    if n <= 1 { 1 } else { n * factorial(n - 1) }
+}
+
+pub fn identity<T: std.Copy>(x: T) -> T {
+    x
+}
+
+pub fn sum_evens(xs: Vec<u64>) -> u64 {
+    xs.filter { x => x % 2 == 0 }.fold(0u64, { acc, x => acc + x })
+}
+
+pub fn first<T: std.Clone>(xs: Vec<T>) -> Option<T> {
+    xs.get_cloned(0)
+}
+
+test "functions methods and closures" {
+    let a = Point { x: 1, y: 2 }
+    let b = Point { x: 3, y: 4 }
+    assert a.sum(b) == 10
+    assert Point.sum(a, b) == 10
+    assert factorial(6) == 720
+    assert identity(5u64) == 5
+    let nums: Vec<u64> = [1, 2, 3, 4, 5, 6]
+    assert sum_evens(nums) == 12
+    let pair: Vec<u64> = [10u64, 20]
+    assert first(pair).is_some()
+    let names: Vec<str> = ["ana", "bob"]
+    let short = names.filter { name => name.len() == 3 }
+    assert short.len() == 2
+}
+```
+
+## Playground example
+
+```bloodrun
+fn factorial(n: u64) -> u64 {
+    if n <= 1 { 1 } else { n * factorial(n - 1) }
+}
+
+fn power(base: u64, exp: u64) -> u64 {
+    if exp == 0 { 1 } else { base * power(base, exp - 1) }
+}
+
+test "recursion with functions" {
+    assert factorial(0) == 1
+    assert factorial(5) == 120
+    assert power(2, 10) == 1024
+}
+```
+
+The playground supports plain functions and recursion, but not methods defined by the
+user, generics, closures or effects.
+
+## Practice
+
+1. Add a method `Point.moved(p: Point, dx: i64, dy: i64) -> Point` and test both dot and
+   path call forms.
+2. Write a recursive function `sum_digits(n: u64) -> u64` and test `sum_digits(1234) == 10`.
+3. Filter a `Vec<u64>` with a closure, then fold the result to a single value.
+4. Write a function `write_report(path: str) needs { std.sys.Fs } fails { std.sys.IoError }`
+   that writes a line with `std.sys.write_text`; test it under `std.sys.MemFs`.
+
+Next, dive into [Errors and effects](/{{lang}}/errors-effects).
