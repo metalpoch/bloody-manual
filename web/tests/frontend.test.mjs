@@ -254,6 +254,227 @@ test("worker: runWithExports marca ok=false para estado 1/2 y libera también si
   assert.equal(frees.length, 2);
 });
 
+function createFakeDocument(sources) {
+  class FakeElement {
+    constructor(tag) {
+      this.tagName = String(tag).toUpperCase();
+      this.parentNode = null;
+      this.parentElement = null;
+      this.children = [];
+      this.attributes = new Map();
+      this.listeners = new Map();
+      this._classes = new Set();
+      this._textContent = "";
+      this.value = "";
+      this.disabled = false;
+      const self = this;
+      this.classList = {
+        add(...names) { names.forEach((name) => self._classes.add(name)); },
+        remove(...names) { names.forEach((name) => self._classes.delete(name)); },
+        contains(name) { return self._classes.has(name); },
+        toggle(name, force) {
+          const active = typeof force === "boolean" ? force : !self._classes.has(name);
+          if (active) self._classes.add(name);
+          else self._classes.delete(name);
+          return active;
+        }
+      };
+    }
+    set className(value) {
+      this._classes = new Set(String(value || "").split(/\s+/).filter(Boolean));
+    }
+    get className() {
+      return Array.from(this._classes).join(" ");
+    }
+    set textContent(value) {
+      this._textContent = String(value);
+    }
+    get textContent() {
+      return this._textContent;
+    }
+    setAttribute(name, value) {
+      this.attributes.set(name, String(value));
+    }
+    getAttribute(name) {
+      return this.attributes.has(name) ? this.attributes.get(name) : null;
+    }
+    appendChild(child) {
+      this.children.push(child);
+      child.parentNode = this;
+      child.parentElement = this;
+      return child;
+    }
+    replaceChild(newChild, oldChild) {
+      const index = this.children.indexOf(oldChild);
+      if (index === -1) throw new Error("oldChild no encontrado");
+      oldChild.parentNode = null;
+      oldChild.parentElement = null;
+      newChild.parentNode = this;
+      newChild.parentElement = this;
+      this.children[index] = newChild;
+      return oldChild;
+    }
+    closest(selector) {
+      if (!selector || selector.charAt(0) !== ".") return null;
+      const cls = selector.slice(1);
+      let current = this;
+      while (current) {
+        if (current.classList && current.classList.contains(cls)) return current;
+        current = current.parentElement;
+      }
+      return null;
+    }
+    addEventListener(type, handler) {
+      const list = this.listeners.get(type) || [];
+      list.push(handler);
+      this.listeners.set(type, list);
+    }
+    dispatch(type, extra) {
+      const event = Object.assign(
+        {
+          type,
+          target: this,
+          defaultPrevented: false,
+          preventDefault() { this.defaultPrevented = true; }
+        },
+        extra || {}
+      );
+      const list = this.listeners.get(type) || [];
+      for (const handler of list) handler.call(this, event);
+      return event;
+    }
+  }
+
+  const doc = {
+    createElement(tag) { return new FakeElement(tag); }
+  };
+  doc.body = new FakeElement("body");
+  const blocks = sources.map((source) => {
+    const pre = doc.createElement("pre");
+    const code = doc.createElement("code");
+    code.className = "language-bloodrun";
+    code.textContent = source;
+    pre.appendChild(code);
+    doc.body.appendChild(pre);
+    return code;
+  });
+  doc.querySelectorAll = (selector) => selector === "pre > code.language-bloodrun" ? blocks : [];
+  return { doc, blocks };
+}
+
+function createFakeWindow() {
+  const workers = [];
+  const timers = new Map();
+  let nextTimer = 1;
+  class FakeWorker {
+    constructor(url) {
+      this.url = url;
+      this.messages = [];
+      this.terminated = false;
+      this.onmessage = null;
+      this.onerror = null;
+      this.onmessageerror = null;
+      workers.push(this);
+    }
+    postMessage(message) { this.messages.push(message); }
+    terminate() { this.terminated = true; }
+  }
+  return {
+    WebAssembly: {},
+    Worker: FakeWorker,
+    workers,
+    timers,
+    setTimeout(fn, ms) {
+      const id = nextTimer;
+      nextTimer += 1;
+      timers.set(id, { fn, ms });
+      return id;
+    },
+    clearTimeout(id) { timers.delete(id); }
+  };
+}
+
+test("app: initPlaygrounds aisla handlers y workers por cada bloque bloodrun", () => {
+  const sources = [
+    'test "uno" { assert true }',
+    'test "dos" { assert true }'
+  ];
+  const { doc } = createFakeDocument(sources);
+  const win = createFakeWindow();
+  const labels = app.getLabels({
+    body: {
+      dataset: {
+        labelRun: "Run",
+        labelRunning: "Running…",
+        labelReset: "Reset",
+        labelError: "Load error",
+        labelTimeout: "Timeout",
+        labelLoading: "Loading…",
+        labelPlaceholder: "Placeholder"
+      }
+    }
+  });
+
+  const controllers = app.initPlaygrounds(doc, win, labels);
+  assert.equal(controllers.length, 2);
+  const [first, second] = controllers;
+  assert.notEqual(first.root, second.root);
+  assert.notEqual(first.runButton, second.runButton);
+  assert.equal(first.editor.value, sources[0]);
+  assert.equal(second.editor.value, sources[1]);
+  assert.equal(win.workers.length, 0);
+
+  first.runButton.dispatch("click");
+  assert.equal(win.workers.length, 1);
+  const worker1 = win.workers[0];
+  assert.deepEqual(worker1.messages, [{ id: 1, type: "run", source: sources[0] }]);
+  assert.equal(first.root.classList.contains("is-running"), true);
+  assert.equal(first.runButton.disabled, true);
+  assert.equal(first.runButton.textContent, "Running…");
+  assert.equal(second.root.classList.contains("is-running"), false);
+  assert.equal(second.output.textContent, "Placeholder");
+
+  worker1.onmessage({ data: { id: 1, type: "result", ok: true, output: "ok uno" } });
+  assert.equal(first.root.classList.contains("is-ok"), true);
+  assert.equal(first.output.textContent, "ok uno");
+  assert.equal(first.runButton.disabled, false);
+  assert.equal(first.runButton.textContent, "Run");
+  assert.equal(second.output.textContent, "Placeholder");
+
+  second.runButton.dispatch("click");
+  assert.equal(win.workers.length, 2);
+  const worker2 = win.workers[1];
+  assert.deepEqual(worker2.messages, [{ id: 1, type: "run", source: sources[1] }]);
+  assert.equal(second.root.classList.contains("is-running"), true);
+  assert.equal(first.root.classList.contains("is-ok"), true);
+  assert.equal(first.output.textContent, "ok uno");
+
+  worker2.onmessage({ data: { id: 1, type: "result", ok: false, output: "FAIL dos" } });
+  assert.equal(second.root.classList.contains("is-error"), true);
+  assert.equal(second.output.textContent, "FAIL dos");
+  assert.equal(first.root.classList.contains("is-ok"), true);
+  assert.equal(first.output.textContent, "ok uno");
+
+  first.editor.value = "cambiado";
+  first.resetButton.dispatch("click");
+  assert.equal(first.editor.value, sources[0]);
+  assert.equal(first.output.textContent, "Placeholder");
+  assert.equal(first.root.classList.contains("is-ok"), false);
+  assert.equal(second.output.textContent, "FAIL dos");
+
+  second.editor.value = sources[1] + "\n";
+  const keyEvent = second.editor.dispatch("keydown", { key: "Enter", ctrlKey: true });
+  assert.equal(keyEvent.defaultPrevented, true);
+  assert.equal(worker2.messages.length, 2);
+  assert.equal(worker2.messages[1].id, 2);
+  assert.equal(worker2.messages[1].source, sources[1] + "\n");
+  assert.equal(first.root.classList.contains("is-running"), false);
+  assert.equal(second.root.classList.contains("is-running"), true);
+
+  second.resetButton.dispatch("click");
+  assert.equal(win.timers.size, 0);
+});
+
 test("assets: sin eval, sin scripts inline, sin URLs externas ni @import en CSS/JS", () => {
   const appSource = readFileSync(path.join(assetsDir, "app.js"), "utf8");
   const workerSource = readFileSync(path.join(assetsDir, "playground-worker.js"), "utf8");
