@@ -9,7 +9,7 @@ summary: Namespaces, comentarios, let mutable, literales, interpolación, operad
 **Objetivo:** leer y escribir Blood idiomático: comentarios, namespaces, visibilidad, variables,
 literales, cadenas interpoladas, operadores, `@derive`, structs, enums y pattern matching básico.
 
-## Reglas básicas del archivo
+## Namespaces, comentarios y estructura
 
 Cada archivo `.blood` pertenece a un paquete y declara un `namespace` con ruta punteada. No hay
 imports: para usar algo de otro namespace escribes su ruta cualificada. Los comentarios son de
@@ -51,6 +51,8 @@ test "resumen de tareas" {
     assert resumen(p) == "tarea 8: pausada desde 3"
 }
 ```
+
+## Visibilidad, variables y literales
 
 - `pub` exporta un elemento o campo; `priv` lo oculta a otros paquetes (y a otros archivos
   según el caso). Escribe `pub` explícitamente en lo que forme parte de la API.
@@ -102,7 +104,7 @@ fn clasificar(n: u64) -> str {
 
 ## Ejemplo ejecutable
 
-El playground acepta un subconjunto didáctico de Blood; este ejemplo usa variables, cadenas
+El laboratorio acepta un subconjunto didáctico de Blood; este ejemplo usa variables, cadenas
 interpoladas, operadores, `assert` y `dbg`.
 
 ```bloodrun
@@ -128,6 +130,9 @@ dbg: 1
 ok   sintaxis y operadores
 summary: 1 passed, 0 failed
 ```
+
+Practica este ejemplo en el [laboratorio](/{{lang}}/lab): cambia los valores y vuelve a
+ejecutarlo.
 
 ## Práctica
 

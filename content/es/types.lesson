@@ -146,8 +146,10 @@ impl Describible for Persona {
 pub fn presentar<T: Describible>(x: T) -> str { Describible.describir(x) }
 ```
 
-Prueba todo junto en un archivo de tu proyecto con `blood test`; los `test` siguientes
-comprueban structs, enums, colecciones, `Option`/`Result`, genéricos y el trait:
+## Ejemplo verificado: structs y enums
+
+Prueba la primera parte en un archivo de tu proyecto con `blood test`; estos `test` cubren
+structs, valores por defecto, actualización con `..old` y enums con `match`:
 
 ```blood
 namespace ejemplo.tipos
@@ -176,6 +178,21 @@ pub fn area(f: Forma) -> f64 {
     }
 }
 
+test "estructuras y enums" {
+    let p = desplazar(origen(), 3, -2)
+    assert p.x == 3 && p.y == -2
+    assert area(Forma.Rectangulo { ancho: 2.0, alto: 3.5 }) == 7.0
+}
+```
+
+## Ejemplo verificado: arreglos, Vec y Option/Result
+
+La segunda parte vive en otro archivo del mismo paquete y namespace; sus `test` cubren
+arreglos fijos, slices, `Vec`, `Option` y `Result`:
+
+```blood
+namespace ejemplo.tipos
+
 pub fn suma_arreglo(xs: [u64; 3]) -> u64 {
     xs[0] + xs[1] + xs[2]
 }
@@ -201,6 +218,33 @@ pub fn dividir(a: u64, b: u64) -> Result<u64, ErrorDivision> {
     if b == 0 { .Err(.PorCero) } else { .Ok(a / b) }
 }
 
+test "arreglos, slices y vec" {
+    let xs: [u64; 3] = [1, 2, 3]
+    assert suma_arreglo(xs) == 6
+    assert primer_elemento(xs) == .Some(1)
+    let vacio: [u64] = []
+    assert primer_elemento(vacio) == .None
+    let v: Vec<u64> = [10, 20, 30]
+    assert total(v.clone()) == 60
+}
+
+test "option y result" {
+    let xs: Vec<u64> = [10, 20]
+    assert buscar(xs, 1) == .Some(20)
+    assert buscar(xs, 5) == .None
+    assert dividir(9, 3) == .Ok(3)
+    assert dividir(1, 0) == .Err(.PorCero)
+}
+```
+
+## Ejemplo verificado: genéricos y traits
+
+Esta parte vive en otro archivo del mismo paquete y namespace; comprueba genéricos, límites
+de trait e implementaciones propias:
+
+```blood
+namespace ejemplo.tipos
+
 @derive(Copy, Eq, Show)
 pub struct Caja<T> { pub valor: T }
 
@@ -220,30 +264,6 @@ impl Describible for Persona {
 }
 
 pub fn presentar<T: Describible>(x: T) -> str { Describible.describir(x) }
-
-test "estructuras y enums" {
-    let p = desplazar(origen(), 3, -2)
-    assert p.x == 3 && p.y == -2
-    assert area(Forma.Rectangulo { ancho: 2.0, alto: 3.5 }) == 7.0
-}
-
-test "arreglos, slices y vec" {
-    let xs: [u64; 3] = [1, 2, 3]
-    assert suma_arreglo(xs) == 6
-    assert primer_elemento(xs) == .Some(1)
-    let vacio: [u64] = []
-    assert primer_elemento(vacio) == .None
-    let v: Vec<u64> = [10, 20, 30]
-    assert total(v.clone()) == 60
-}
-
-test "option y result" {
-    let xs: Vec<u64> = [10, 20]
-    assert buscar(xs, 1) == .Some(20)
-    assert buscar(xs, 5) == .None
-    assert dividir(9, 3) == .Ok(3)
-    assert dividir(1, 0) == .Err(.PorCero)
-}
 
 test "genericos y trait" {
     assert mayor(4u64, 9u64) == 9

@@ -36,7 +36,7 @@ Package {
 `blood_ui_live_relayout_cb` permite redibujar mientras se arrastra el borde de la ventana.
 No necesitas escribir C a mano: el paquete `ui` trae sus fuentes para macOS, Linux y Windows.
 
-## Modelo: estado, dibujo y mensajes
+## Estado, mensajes y dibujo
 
 Una app de `ui.app.run` tiene tres piezas:
 
@@ -75,6 +75,12 @@ pub fn main() -> u8 {
     }
 }
 ```
+
+```still /assets/media/level-3.jpg
+Aplicaciones reales: una ventana nativa con estado, mensajes y controles.
+```
+
+## La API de ui y ui.kit
 
 Puntos clave de la API:
 

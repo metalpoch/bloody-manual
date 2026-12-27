@@ -54,16 +54,16 @@ ok   utilidades numéricas y texto
 summary: 1 passed, 0 failed
 ```
 
-## Colecciones: Vec, Map, Set y SecureMap
+## Colecciones: Vec, Map y Set
 
 `Vec<T>` es el vector dinámico (`Vec.new()`, `[]`, `.push(x)`, `.sort()`, `.iterar` con
 `for`, `.get_cloned(i)`, `.get_view(i)`). `Map<K, V>` guarda clave-valor con `Map.new()`,
 `.insert(k, v)`, `.lookup(k)`, `.get_cloned(k)`, `.contains(k)`, `.for_each(...)` y
-`.entries()`. `Set<T>` es un conjunto con `.insert(x)`, `.contains(x)`, `.items_view()`. Estas
-colecciones usan un hash determinista no sembrado: para claves que vienen de fuera (entrada
-de usuario, red, archivos hostiles) usa `std.SecureMap<K, V>` para evitar ataques de
-colisiones (HashDoS). `std.SecureMap.new()` necesita `std.sys.Random` y puede fallar con
-`std.sys.IoError`.
+`.entries()`. `Set<T>` es un conjunto con `.insert(x)`, `.contains(x)`, `.items_view()`.
+
+Estas colecciones usan un hash determinista no sembrado: para claves que vienen de fuera
+(entrada de usuario, red, archivos hostiles) usa `std.SecureMap<K, V>` en el siguiente paso
+para evitar ataques de colisiones (HashDoS).
 
 ```blood
 namespace ejemplo.std
@@ -95,6 +95,16 @@ test "text, bytes y colecciones" {
     vistas.insert(2)
     assert vistas.len() == 1 && vistas.contains(2)
 }
+```
+
+## SecureMap para claves no confiables
+
+`std.SecureMap<K, V>` es la alternativa resistente a colisiones para claves externas:
+`std.SecureMap.new()` necesita `std.sys.Random` y puede fallar con `std.sys.IoError`. En
+pruebas puedes inyectar una semilla fija con `std.sys.Random.Fixed`.
+
+```blood
+namespace ejemplo.std
 
 test "SecureMap para claves no confiables" {
     provide { std.sys.Random.Fixed } {
@@ -136,7 +146,7 @@ test "JSON con @derive(std.Json)" {
 }
 ```
 
-## Sistema: std.sys.Fs, Stdio, Process y Env
+## Sistema: archivos, Stdio y entorno
 
 - `std.sys.Fs` lee y escribe archivos: `read_text(ruta)?`, `read(ruta)?`, `write(ruta, bytes)?`,
   `write_atomic(ruta, bytes)?`, `exists(ruta)`, `list(dir)?`, `make_dir_all(ruta)?`.
@@ -147,10 +157,6 @@ test "JSON con @derive(std.Json)" {
 - `std.sys.Env` consulta el entorno y los argumentos: `var(nombre) -> Option<str>`,
   `arg(i) -> Option<str>`, `vars()`. En tests `std.sys.Env.Test` permite fijar variables sin
   tocar el proceso real.
-- `std.sys.Process` ejecuta comandos con `std.sys.Process.run(cmd)?` (falla con
-  `std.sys.IoError` y `std.sys.Nonzero` si el código de salida no es cero). Construye el
-  comando con `std.sys.command(programa)` y `std.sys.arg(mut cmd, arg)`; el resultado tiene
-  `status`, `stdout`, `stderr` y `timed_out`. `std.sys.Process.Test` existe para pruebas.
 
 ```blood
 namespace ejemplo.std
@@ -158,13 +164,6 @@ namespace ejemplo.std
 fn leer_y_escribir() -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     std.sys.Fs.write("/nota.txt", b"hola")?
     std.sys.Fs.read_text("/nota.txt")?
-}
-
-pub fn comando_echo() -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
-    let cmd = std.sys.command("echo")
-    std.sys.arg(mut cmd, "hola desde un proceso")
-    let out = std.sys.Process.run(cmd)?
-    out.stdout
 }
 
 test "archivos, entorno y stdio en memoria" {
@@ -175,6 +174,24 @@ test "archivos, entorno y stdio en memoria" {
         std.sys.Stdio.write_out("texto")?
         assert std.sys.Stdio.Capture.stdout_text()? == "texto"
     }
+}
+```
+
+## Sistema: procesos con std.sys.Process
+
+`std.sys.Process` ejecuta comandos con `std.sys.Process.run(cmd)?` (falla con
+`std.sys.IoError` y `std.sys.Nonzero` si el código de salida no es cero). Construye el
+comando con `std.sys.command(programa)` y `std.sys.arg(mut cmd, arg)`; el resultado tiene
+`status`, `stdout`, `stderr` y `timed_out`. `std.sys.Process.Test` existe para pruebas.
+
+```blood
+namespace ejemplo.std
+
+pub fn comando_echo() -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let cmd = std.sys.command("echo")
+    std.sys.arg(mut cmd, "hola desde un proceso")
+    let out = std.sys.Process.run(cmd)?
+    out.stdout
 }
 ```
 
