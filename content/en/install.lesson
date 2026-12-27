@@ -1,0 +1,167 @@
+---
+slug: install
+level: 0
+order: 1
+minutes: 8
+title: Install and first run
+summary: Install the Blood toolchain, pin version 0.0.24 and create your first project.
+---
+
+## Objective
+
+In this lesson you will check the requirements, install the official Blood toolchain, pin
+the version used by this manual, create a project with `blood new`, and run its tests. You
+will also know how to diagnose the most common setup problems.
+
+## Requirements
+
+Blood compiles and runs on these platforms:
+
+| Platform | Requirements |
+|----------|--------------|
+| Linux x86-64 | x86-64-v3 CPU, glibc 2.27 or newer |
+| Linux arm64 | glibc 2.27 or newer, Armv8.2 dot-product support (set `BLOOD_CPU=generic` for less) |
+| macOS | macOS 15 or newer on Apple silicon (arm64) |
+| Windows | Windows 10/11 x86-64-v3, **experimental** in 0.x |
+
+You also need **Clang 16 or newer** to build projects. The toolchain manages the Blood
+compiler and its precompiled standard library; Clang is used for native and WebAssembly
+code generation. Python 3 is only needed for this repository's `scripts/odd.sh` helper, not
+for writing Blood programs.
+
+## Install the toolchain
+
+The official installer lives in the Blood repository as `tools/install/install.sh`. Read it
+first, then run it from your shell. It installs into `~/.blood` and verifies downloaded
+archives with SHA-256 checks.
+
+Download `tools/install/install.sh` from the [Blood repository](https://github.com/anomalyco/blood),
+then run:
+
+```sh
+sh install.sh
+export PATH="$HOME/.blood/bin:$PATH"
+blood --version
+```
+
+Add `export PATH="$HOME/.blood/bin:$PATH"` to your shell configuration so new terminals find
+`blood`. On Windows, the repository provides an experimental PowerShell installer
+(`tools/install/install.ps1`); follow the same rule: read the script first, then run it in
+PowerShell 5.1 or 7 and open a fresh terminal.
+
+You can also see release notes and downloads on the [Blood website](https://blood-lang.org/)
+and its [GitHub repository](https://github.com/anomalyco/blood). If you install an archive
+manually, keep the `blood` binary and its `std-store` directory together.
+
+## Pin Blood 0.0.24
+
+This manual is written and checked against Blood **0.0.24**. Install that toolchain and make
+it the default while you follow the lessons:
+
+```sh
+blood toolchain install 0.0.24
+blood toolchain default 0.0.24
+blood toolchain list
+blood --version
+```
+
+The manifest of a project (or workspace) can pin the version too:
+
+```blood
+Workspace {
+    members: ["app"]
+    toolchain: "0.0.24"
+}
+```
+
+A standalone package can contain `toolchain: "0.0.24"` in `package.blood`. When Blood sees a
+pin, it uses that version if it is installed and offers to download it otherwise.
+
+## Create and run your first project
+
+The `blood new` command creates a minimal package:
+
+```sh
+blood new hello
+cd hello
+blood test
+blood run
+```
+
+`blood new hello` creates `package.blood` and `main.blood` (plus ignore and editor helper
+files). Running `blood test` executes the sample test and prints a summary such as:
+
+```text
+ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
+```
+
+`blood run` builds and runs the package entry point and prints its greeting:
+
+```text
+hello from hello
+```
+
+To produce a standalone binary, name the entry point and an output path:
+
+```sh
+blood build hello.main -o hello
+./hello
+```
+
+## Project layout
+
+You can keep all `.blood` files anywhere inside the package; Blood discovers them from the
+manifest. This manual and many Blood projects prefer a `src/` folder for sources:
+
+```text
+hello/
+├── package.blood
+└── src/
+    └── main.blood
+```
+
+Moving the generated `main.blood` into `src/main.blood` works with the same commands. The
+entry point stays `hello.main`, because the package name and the namespace determine the
+symbol path.
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---------|---------------|
+| `blood: command not found` | Export `PATH="$HOME/.blood/bin:$PATH"` in the current shell and in your shell profile, then open a new terminal. |
+| `blood --version` prints an older version | Run `blood toolchain install 0.0.24` and `blood toolchain default 0.0.24`; check `blood toolchain list`. |
+| Build fails mentioning Clang | Install Clang 16 or newer and make sure `clang` is on `PATH` (or point `BLOOD_CC` at it). |
+| `old_syntax` or an unknown API error | The code uses a different Blood version. Pin `0.0.24` and run `blood check` again. |
+| Download or network error | The toolchain and packages are downloaded once. Check connectivity and retry the command; see the [Blood website](https://blood-lang.org/) for release availability. |
+| Linux fails with an unsupported CPU error | Blood's default x86-64 target expects x86-64-v3. On other machines, use a supported platform or `BLOOD_CPU=generic` where applicable. |
+| Windows build or window errors | Windows support is experimental in 0.x and needs Clang, the Windows SDK and MSVC build tools. Prefer Linux or macOS while learning. |
+
+The project repository is the [bloody-manual repository](https://github.com/metalpoch/bloody-manual);
+the commands above are all you need for the lessons.
+
+## Verify your setup
+
+Run these checks before continuing:
+
+```sh
+blood --version
+blood toolchain list
+blood new hello
+cd hello
+blood test
+blood run
+```
+
+`blood --version` should report `0.0.24` (or the toolchain selected for the project), and both
+`blood test` and `blood run` should succeed.
+
+## Practice
+
+1. Run `blood test` inside the generated `hello` project and confirm the summary shows one
+   passed test.
+2. Open `main.blood`, change the greeting string, and run `blood run` again.
+3. Build the binary with `blood build hello.main -o hello`, run `./hello`, and then mark the
+   lesson complete in the sidebar.
+
+Next, learn how the project is structured and write the program from scratch in
+[Your first program](/{{lang}}/first-program).
