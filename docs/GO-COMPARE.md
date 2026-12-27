@@ -6,6 +6,21 @@ ownership/préstamos, efectos explícitos `needs`/`fails`/`provide`, `@derive`, 
 Los ejemplos Go y Blood deben ser idiomáticos y verificados (Blood con `blood check`/`blood test`
 0.0.24; Go con `gofmt`/`go vet`/`go test` si aplica).
 
+## Estado (v2.1.0) — implementado y verificado
+
+- **Implementado** en `dev` con PRs #34 (frontend: estilos del comparador, `initCompareIndex`,
+  banner/CTA) y #35 (backend: `app/src/go_compare.blood` con 14 casos bilingües, ruta
+  `/{lang}/go`, topbar Go, banner en ruta y CTA en landing); contrato/tareas previos en PR #33.
+- **Verificado**: los 14 casos se validaron con **Go 1.26** y **Blood 0.0.24** reales; QA v2.1
+  (PR #36) deja `1823/1823` comprobaciones HTTP/seguridad (136 de `/es/go` y `/en/go` + 1687 de
+  regresión v2), `71/71` en Chromium 161 (52 del comparador + 19 de regresión), **17 capturas**
+  (`docs/screenshots/go-compare-es.png`, `go-compare-en.png`, `go-compare-detail.png`,
+  `go-compare-mobile.png` + 13 v2), **0 incidencias** y veredicto **APTO CON RESERVAS**
+  (reserva: Firefox no disponible en el entorno).
+- **Release**: versión `2.1.0` en manifiestos/CLI/footer/`odd.config.json` y Docker
+  `bloody-manual:v2.1.0` (alias `bloody-manual:v2`); cierre documental en PR #37
+  (`docs/release-notes-v2.1.0.md`). El contrato de este documento no cambia.
+
 ## Ruta y navegación
 
 - `GET /es/go` y `GET /en/go` → página `data-page="go"` (sin contador de lecciones). Esta

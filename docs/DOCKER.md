@@ -25,7 +25,7 @@ La imagen es **multi-stage**:
 ## Construcción
 
 ```sh
-docker build -t bloody-manual:v2 .
+docker build -t bloody-manual:v2.1.0 -t bloody-manual:v2 .
 ```
 
 El build compila el motor WebAssembly y el servidor Blood dentro de la etapa builder y
@@ -34,13 +34,15 @@ descarta las herramientas de compilación en la imagen final.
 ## Ejecución directa
 
 ```sh
-docker run --rm --name bloody-manual -p 8080:8080 bloody-manual:v2
+docker run --rm --name bloody-manual -p 8080:8080 bloody-manual:v2.1.0
 ```
+
+La imagen también puede referenciarse con el alias `bloody-manual:v2`.
 
 Abre http://127.0.0.1:8080/ (redirige a `/es/`). Para escuchar solo en loopback del host:
 
 ```sh
-docker run --rm --name bloody-manual -p 127.0.0.1:8080:8080 bloody-manual:v2
+docker run --rm --name bloody-manual -p 127.0.0.1:8080:8080 bloody-manual:v2.1.0
 ```
 
 El contenedor arranca con:
@@ -94,7 +96,7 @@ con `curl`; el estado se ve con `docker ps` (`healthy`/`unhealthy`) o `docker in
 También se puede sobrescribir el comando de arranque, por ejemplo:
 
 ```sh
-docker run --rm -p 9090:9090 bloody-manual:v2 --host 0.0.0.0 --port 9090
+docker run --rm -p 9090:9090 bloody-manual:v2.1.0 --host 0.0.0.0 --port 9090
 ```
 
 ## Validación manual
@@ -107,6 +109,8 @@ curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/es/
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/en/
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/es/ruta
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/es/go
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/en/go
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/es/lab
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/es/playground
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/styles.css
@@ -117,69 +121,66 @@ curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/media/he
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/media/hero-poster.jpg
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/media/level-0.jpg
 curl -sS http://127.0.0.1:8080/es/ | grep -o 'site-footer__version">[^<]*'
-curl -sS http://127.0.0.1:8080/es/ | grep -o 'v2\.0\.0 · MIT'
+curl -sS http://127.0.0.1:8080/es/ | grep -o 'v2\.1\.0 · MIT'
 ```
 
 Resultados esperados: `/healthz` → `200` con cuerpo `ok\n` (dos bytes `ok` + salto de línea);
-`/` → `302` a `/es/`; `/es/`, `/en/`, `/es/ruta`, `/es/lab` y `/es/playground` → `200` HTML;
-`/assets/styles.css` → `200` `text/css`; `/assets/lab-presets.json` → `200` `application/json`;
-`/assets/fonts/Anton-400.woff2` → `200` `font/woff2`; `/assets/playground.wasm` → `200`
-`application/wasm`; `/assets/media/hero-loop.mp4` → `200` `video/mp4`;
-`/assets/media/hero-poster.jpg` y `level-0.jpg` → `200` `image/jpeg`; assets inexistentes o
-rutas sin idioma como `/ruta` o `/lab` → `404` localizada. El footer muestra
-`<p class="site-footer__version">v2.0.0 · MIT</p>` en las páginas ES/EN. Los assets anidados
+`/` → `302` a `/es/`; `/es/`, `/en/`, `/es/ruta`, `/es/go`, `/en/go`, `/es/lab` y
+`/es/playground` → `200` HTML (`/es/go` muestra los 14 casos del comparador Go ↔ Blood y
+`Go` activo en topbar); `/assets/styles.css` → `200` `text/css`;
+`/assets/lab-presets.json` → `200` `application/json`; `/assets/fonts/Anton-400.woff2` → `200`
+`font/woff2`; `/assets/playground.wasm` → `200` `application/wasm`;
+`/assets/media/hero-loop.mp4` → `200` `video/mp4`; `/assets/media/hero-poster.jpg` y
+`level-0.jpg` → `200` `image/jpeg`; assets inexistentes o rutas sin idioma como `/ruta` o
+`/lab` → `404` localizada. El footer muestra
+`<p class="site-footer__version">v2.1.0 · MIT</p>` en las páginas ES/EN. Los assets anidados
 de `web/assets/` (`fonts/`, `media/`) se copian completos en `/app/web`.
 
 Para probar el playground en navegador abre `/es/lab` o `/es/playground`, pulsa **Ejecutar**
 y comprueba que aparece la salida del motor (`ok ...` / `summary`).
 
-### Evidencia de verificación (build v2.0.0 final con QA y fixes #27/#28/#29)
+### Evidencia de verificación (build v2.1.0 final con comparador Go ↔ Blood)
 
 Comandos ejecutados con Docker 29 sobre Linux `amd64` (el puerto 18080 estaba ocupado por
-un proceso local, se usó 18084 como puerto libre en la reconstrucción final):
+un proceso local, se usó 18085 como puerto libre en la verificación final):
 
 ```sh
-docker build -t bloody-manual:v2 .
-docker run --rm --entrypoint ./bloody-manual bloody-manual:v2 --version
-docker run -d --name bm-v2-final2 -p 127.0.0.1:18084:8080 bloody-manual:v2
-docker inspect --format '{{.State.Health.Status}}' bm-v2-final2
-docker exec bm-v2-final2 id
-docker image ls bloody-manual:v2
-curl -sS http://127.0.0.1:18084/es/ | grep -o 'site-footer__version">[^<]*'
+docker build -t bloody-manual:v2.1.0 .
+docker tag bloody-manual:v2.1.0 bloody-manual:v2
+docker run --rm --entrypoint ./bloody-manual bloody-manual:v2.1.0 --version
+docker run -d --name bm-v2.1-final -p 127.0.0.1:18085:8080 bloody-manual:v2.1.0
+docker inspect --format '{{.State.Health.Status}}' bm-v2.1-final
+docker exec bm-v2.1-final id
+docker image ls bloody-manual:v2.1.0
+curl -sS http://127.0.0.1:18085/es/go | grep -o 'site-footer__version">[^<]*'
 ```
 
-Resultados observados (v2.0.0 final):
+Resultados observados (v2.1.0 final):
 
 - `blood pkg fetch` → `pkg: 7 verified dependencies`; build completo OK; el binario del
-  contenedor responde `bloody-manual 2.0.0` con `--version`.
+  contenedor responde `bloody-manual 2.1.0` con `--version`.
 - Contenedor `healthy` (healthcheck `curl /healthz` con `ExitCode: 0`, salida `ok\n`) y
   proceso como `uid=10001(appuser) gid=10001(appgroup)`.
-- `docker image ls bloody-manual:v2`: **~158 MB de uso en disco / 44.4 MB de contenido**
-  (`158 280 845` bytes en `docker image inspect`), con los 13 archivos de
-  `web/assets/media/` y las 5 fuentes woff2 incluidos en `/app/web/assets/`.
-- Curls en `127.0.0.1:18084`: `/healthz` → `200 text/plain` (`ok`); `/es/` → `200 text/html`
-  (8302 bytes); `/en/` → `200 text/html` (8111 bytes); `/es/ruta` → `200 text/html`
-  (12 827 bytes); `/es/lab` → `200 text/html` (5664 bytes); `/es/playground` → `200`;
-  `/ruta` y `/lab` → `404` localizada;
-  `/assets/fonts/Anton-400.woff2` → `200 font/woff2` (18 612 bytes);
-  `/assets/lab-presets.json` → `200 application/json` (2900 bytes);
-  `/assets/media/hero-loop.mp4` → `200 video/mp4` (1 054 800 bytes);
-  `/assets/media/lab-poster.jpg` → `200 image/jpeg` (152 411 bytes);
-  `/assets/media/level-0.jpg` → `200 image/jpeg` (259 017 bytes);
-  `/assets/media/hero-poster.jpg` → `200 image/jpeg` (245 414 bytes);
-  `/assets/styles.css` → `200 text/css` (57 574 bytes); `/assets/playground.wasm` →
-  `200 application/wasm` (134 822 bytes).
-- Footer en `/es/`, `/es/lab` y `/es/ruta`: `<p class="site-footer__version">v2.0.0 · MIT</p>`.
-- `/es/lab` incluye `<figure class="lab__poster" aria-hidden="true">` con
-  `src="/assets/media/lab-poster.jpg"` y el enlace de topbar
-  `<a class="topbar__link" href="/es/lab" aria-current="page">Laboratorio</a>`;
-  `/es/ruta` marca `aria-current="page"` en Ruta.
+- `docker image ls bloody-manual:v2.1.0`: **~158 MB de uso en disco / 44.4 MB de contenido**
+  (`158 446 257` bytes en `docker image inspect`), con los 13 archivos de
+  `web/assets/media/` y las 5 fuentes woff2 incluidos en `/app/web/assets/`; alias
+  `bloody-manual:v2` apunta a la misma imagen.
+- Curls en `127.0.0.1:18085`: `/healthz` → `200 text/plain` (`ok`); `/es/go` → `200 text/html`
+  (34 486 bytes); `/en/go` → `200 text/html` (34 346 bytes); `/assets/styles.css` →
+  `200 text/css` (65 733 bytes); `/assets/lab-presets.json` → `200 application/json`
+  (2900 bytes); `/assets/media/hero-loop.mp4` → `200 video/mp4` (1 054 800 bytes).
+- `/es/go` verificado con 14 casos (`class="compare" id="go-` ×14), índice de 14 anclas
+  (`compare-index__item` ×14), `data-page="go"`, enlace de topbar
+  `<a class="topbar__link" href="/es/go" aria-current="page">Go</a>` (Ruta y Laboratorio sin
+  `aria-current`); `/en/go` también `data-page="go"` con `Go` activo.
+- Footer en `/es/go` (y páginas ES/EN):
+  `<p class="site-footer__version">v2.1.0 · MIT</p>`.
 - Cabeceras: CSP con `media-src 'self'`, `nosniff`, `Referrer-Policy`,
   `Permissions-Policy` y `Cache-Control` (`no-store` HTML, `no-cache` estáticos).
-- Playwright (Chromium headless) contra el contenedor: `/es/` carga fuente Anton (`fonts:
-  loaded`), `video` con `hero-loop.mp4` (`readyState: 4`, petición de rango `206`), póster
-  `hero-poster.jpg` 200 y `level-1.jpg` 200; `/es/lab` ejecuta el preset y devuelve
-  `dbg: 42 / ok suma básica / summary: 1 passed, 0 failed` sin errores de página/consola.
+- Baseline v2.0 verificado en la iteración anterior (Playwright contra contenedor: `/es/`
+  fuentes/video `readyState: 4`, `/es/lab` ejecuta preset y devuelve `dbg: 42 / ok suma básica /
+  summary: 1 passed, 0 failed` sin errores); QA v2.1 revalidó la regresión web 19/19 y el
+  comparador 52/52 contra el servidor real.
 - Precedencia verificada: con `-e PORT=9999`, el contenedor sigue escuchando en 8080 porque el
   `CMD` pasa `--port 8080`; `/proc/1/cmdline` es
   `./bloody-manual --host 0.0.0.0 --port 8080`.
@@ -188,10 +189,11 @@ Resultados observados (v2.0.0 final):
 
 - La etapa builder incluye Node, Clang/LLVM y la toolchain Blood, por lo que es grande; la
   imagen final parte de `debian:bookworm-slim` y solo conserva binario, `web/` y `content/`.
-- Medición de referencia del build v2.0.0 final con medios Bloodshot y fixes de QA
-  (`docker image ls` con Docker 29): **~158 MB de uso en disco** (~44.4 MB de contenido;
-  `158 280 845` bytes). Consulta el valor actual con `docker image ls bloody-manual:v2` y
-  libera espacio con `docker image rm bloody-manual:v2` o `docker builder prune`.
+- Medición de referencia del build v2.1.0 final con medios Bloodshot, comparador Go ↔ Blood
+  y fixes de QA (`docker image ls` con Docker 29): **~158 MB de uso en disco** (~44.4 MB de
+  contenido; `158 446 257` bytes). Consulta el valor actual con
+  `docker image ls bloody-manual:v2.1.0` y libera espacio con
+  `docker image rm bloody-manual:v2.1.0 bloody-manual:v2` o `docker builder prune`.
 
 ## Troubleshooting
 
