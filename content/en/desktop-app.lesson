@@ -1,0 +1,186 @@
+---
+slug: desktop-app
+level: 3
+order: 13
+minutes: 20
+title: Real app: desktop
+summary: Build a native desktop counter with pkg/ui and ui.app.run, draw views, messages and ui.kit controls.
+---
+
+## Objective
+
+You will build a native desktop application with Blood's official UI packages: declare an
+application state and message enum, describe the interface in `draw`, update state in `on`,
+run the window with `ui.app.run`, use `ui.kit.switch`, and test the update logic and headless
+layout with `ui.Scene` and `ui.FakeShell`.
+
+## Native prerequisites
+
+`pkg/ui` compiles native C, Objective-C and C++ host code for the GPU-backed windowing
+backend. The platform requirements are:
+
+| Platform | Needs |
+|----------|-------|
+| macOS | Xcode Command Line Tools 16.3 or newer (macOS 15+ arm64) |
+| Linux | Clang 19 or newer, a Vulkan driver, `wgpu-native` v29, and development packages for Wayland, XCB, xkbcommon, FreeType, HarfBuzz and Fontconfig |
+| Windows | Experimental support in 0.x; requires Clang, the Windows SDK and MSVC build tools |
+
+On Linux, `ui.run`/`ui.app.run` returns `2` if the renderer or window cannot be opened.
+Headless tests that only lay out and update a `ui.Scene` still need `blood check` and the
+native build toolchain; they do not open a window. See `pkg/ui/README.md` in the
+[Blood repository](https://github.com/anomalyco/blood) for the Linux `wgpu-native` setup
+details and the `BLOOD_CC` wrapper recipe.
+
+## Manifest with `ui` and `ui.app`
+
+Create a project named `counter` with this `package.blood`:
+
+```blood
+Package {
+    name: "counter"
+    version: "0.1.0"
+    entry: "counter.main"
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+    ]
+}
+```
+
+- `allow_ffi: true` is required because `ui` binds to the platform's native windowing
+  libraries.
+- `allow_callbacks` lists the native callback symbol the UI host uses for live relayout
+  while a window is resized. `blood pkg add ui --allow-ffi --allow-callback
+  blood_ui_live_relayout_cb` prints the same manifest lines for a new project.
+- `ui.app` provides the `ui.app.run` driver on top of `ui`.
+
+Run `blood pkg lock` after writing the manifest.
+
+## The application (`src/main.blood`)
+
+```blood
+namespace counter
+
+@derive(Copy, Eq, Show)
+pub enum Msg {
+    Add
+    Reset
+    ToggleDark
+}
+
+@derive(Copy)
+pub struct State {
+    count: i64 = 0
+    dark: bool = true
+}
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    v.col("root", ui.Box { h: .Fill, gap: 12.0, pad: ui.Insets.all(24.0) }) { mut v =>
+        v.text("count", "Count: ${s.count}", ui.StyleId.none())
+        v.row("buttons", ui.Box { gap: 8.0 }) { mut v =>
+            v.button("add", "Add one", .Add)
+            v.button("reset", "Reset", .Reset)
+        }
+        ui.kit.switch(mut v, "dark", "Dark mode", s.dark, .ToggleDark, .Dark)
+    }
+}
+
+fn on(mut s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+    match msg {
+        .Add => s.count += 1
+        .Reset => s.count = 0
+        .ToggleDark => s.dark = !s.dark
+    }
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } {
+        ui.app.run("Counter", 360.0, 220.0, State {}, draw, on)
+    }
+}
+
+test "update changes the state" {
+    let s = State {}
+    let cmds = ui.Cmds.new<Msg>()
+    on(mut s, .Add, mut cmds)
+    on(mut s, .Add, mut cmds)
+    assert s.count == 2
+    on(mut s, .Reset, mut cmds)
+    assert s.count == 0
+    on(mut s, .ToggleDark, mut cmds)
+    assert !s.dark
+}
+
+test "draws headless" {
+    let w = ui.Scene.open<Msg>(64, 360.0, 220.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(State {}, mut sh, ui.OutlineText {}, draw)
+}
+```
+
+How the UI model works:
+
+- `State` holds your application data. `Msg` describes everything the user can do. Both
+  are declared `Copy` here; non-`Copy` state works with `ui.app.run` as well because
+  `draw` borrows the state and `on` receives it mutably.
+- `draw(s: State, mut v: ui.View<Msg>)` describes the view for every frame. It reads the
+  state and emits widgets; it does not modify state. Layout containers take a **stable key**
+  (`"root"`, `"buttons"`, `"count"`) and a `ui.Box` with size, gap, padding and alignment.
+- `v.col` stacks children vertically; `v.row` places them horizontally. The braces contain
+  a closure with `mut v` for the children.
+- Leaves such as `v.text`, `v.button` and `ui.kit.switch` take a key and a message. A
+  button sends its message; `ui.kit.switch` toggles a boolean and sends `Msg.ToggleDark`.
+- `on(mut s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>)` updates the state when a
+  message arrives. `ui.Cmds` can request effects such as sending another message, delaying
+  a message, moving focus, animating a property or quitting; it is unused here.
+- `ui.app.run(title, width, height, initial_state, draw, on) -> u8` opens a dark standard
+  window and runs the loop. It returns `0` on a clean close and `2` if the window could not
+  be opened. `provide { ui.WindowHost }` supplies the native host service.
+- Keys must stay stable from frame to frame for the same logical element. Use
+  `row_ix`/`col_ix` when generating rows or columns in loops, or the auto-keyed
+  `v.hstack`/`v.vstack` helpers.
+
+The `ui.kit` module provides ready-made controls in addition to `switch`: buttons, fields,
+sliders, segmented controls, tabs, dialogs, progress bars, badges and more. Pass a theme
+such as `.Dark` or `.Light`, or derive colors from `ui.Theme.dark()` and tokens.
+
+## Test, build and run
+
+```sh
+blood pkg lock
+blood check
+blood test
+blood build counter.main -o counter
+./counter
+```
+
+- `blood check` type-checks the UI code and manifest wiring.
+- `blood test` runs the update-logic test and the headless layout test. The headless test
+  uses `ui.Scene` and `ui.FakeShell`, so no GPU window is required.
+- `./counter` opens the window. Click **Add one** to increment the count, **Reset** to zero
+  it, and toggle **Dark mode**. Close the window to exit with code `0`. If the native
+  renderer or display is unavailable, `ui.app.run` returns `2`.
+
+## Testing windows without a display
+
+`ui.Scene.open<Msg>(capacity, width, height)` creates a frame state that can be driven
+headlessly. `w.step_with(state, mut fake_shell, text_backend, draw)` lays out a frame and
+`w.input_with(mut state, .Activate { id }, draw, on)` simulates user input for apps whose
+`on` returns `ui.Cmds`. For unit tests of your message handling, calling `on` directly with
+`ui.Cmds.new<Msg>()` is faster and keeps the test independent of the UI host. The
+`ui/examples/checklist.blood` and `ui/README.md` files in the Blood repository contain more
+complete patterns, including keys, commands and animation.
+
+## Practice
+
+1. Add `Sub` and `Reset` messages and a **Subtract one** button, then update the tests to
+   cover negative counts.
+2. Use `ui.kit.button` with `ui.kit.ButtonStyle { kind: .Primary }` for the Add button and
+   compare it with the plain `v.button`.
+3. Add a text field with `v.field` or `ui.kit` to let the user enter a name, store it in
+   `State`, and display `"Hello, $name"` in the window. Remember that `State` may hold a
+   `str`; remove `Copy` from `State` if needed.
+4. Add a keyboard shortcut with `v.key(...)` that sends `.Reset`, and test the `on`
+   handler for the Escape key message.
+
+Continue to low-level work in [Blood to the metal: ASM, FFI and WASM](/{{lang}}/asm).

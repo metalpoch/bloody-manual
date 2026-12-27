@@ -1,0 +1,165 @@
+---
+slug: cli-app
+level: 3
+order: 11
+minutes: 20
+title: Real app: CLI
+summary: Build, test and ship a complete command-line application with Blood's cli derive and typed flags.
+---
+
+## Objective
+
+You will build a real command-line application in Blood: parse flags and positional
+arguments with `@derive(cli.Command)`, print formatted output, test the parser and output
+with `std.sys.Stdio.Capture`, and build a standalone executable.
+
+## The project manifest
+
+Create a new directory `greeter` with this `package.blood`:
+
+```blood
+Package {
+    name: "greeter"
+    version: "0.1.0"
+    entry: "greeter.main"
+}
+```
+
+`cli` is part of the standard library, so no extra dependency is required. The entry
+`greeter.main` is the `pub fn main` in namespace `greeter`.
+
+## The command line
+
+The app accepts:
+
+```text
+greeter [-n N | --count N] [--shout] NAME...
+```
+
+- `-n N` or `--count N` repeats each greeting `N` times (default `1`).
+- `--shout` prints uppercase greetings.
+- One or more positional `NAME` arguments are required in practice; with none, nothing is
+  printed and the program exits 0.
+
+## The program (`src/main.blood`)
+
+```blood
+namespace greeter
+
+@derive(cli.Command)
+pub struct Greet {
+    @cli.Command(short: "n", long: "count", help: "How many times to greet each name", default: "1")
+    count: u64,
+    @cli.Command(long: "shout", help: "Print greetings in uppercase")
+    shout: bool,
+    @cli.Command(positional: true, help: "Names to greet")
+    names: Vec<str>,
+}
+
+pub fn greet(g: Greet) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    for name in g.names {
+        for _ in 0..g.count {
+            let line = if g.shout { "HELLO, ${name}!" } else { "Hello, $name!" }
+            std.sys.Stdio.write_out("${line}\n")?
+        }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    try {
+        let g = cli.parse<Greet>(std.os.args())?
+        greet(g)?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+        u => cli.report(u),
+    }
+}
+
+test "parses flags and positional names" {
+    let g = cli.parse<Greet>(["-n", "2", "--shout", "Ada", "Bob"])?
+    assert g.count == 2
+    assert g.shout
+    assert g.names.len() == 2
+    assert g.names[0] == "Ada"
+    assert g.names[1] == "Bob"
+}
+
+test "prints each greeting" {
+    provide { std.sys.Stdio.Capture } {
+        greet(Greet { count: 2, names: ["Ada"], shout: false })?
+        assert std.sys.Stdio.Capture.stdout_text()? == "Hello, Ada!\nHello, Ada!\n"
+    }
+}
+```
+
+Key points:
+
+- `@derive(cli.Command)` generates the parser, help text and validation from the struct
+  fields and the `@cli.Command(...)` attributes.
+- A `bool` field is a flag (default `false`), `u64` with `default: "1"` is an option with a
+  default value, and `Vec<str>` marked `positional: true` collects positional arguments.
+- `cli.parse<Greet>(std.os.args())` returns the parsed struct or fails `cli.Usage`. Note
+  that in Blood `std.os.args()` contains only the user arguments: `[0]` is the first
+  argument, **not** the program name.
+- `cli.report(u)` prints the usage/error message and returns a `u8` exit status, which
+  `main` returns directly.
+- `std.os.args()` needs `std.sys.Env`; printing needs `std.sys.Stdio`. The `main` signature
+  declares both.
+- In tests, `std.sys.Stdio.Capture` captures output and `std.sys.Stdio.Capture.stdout_text()?`
+  returns it as a `str`.
+
+If you prefer not to use the derive, `std.os.args()` plus `std.sys.Env` gives a
+`Vec<str>`; you can parse it manually. The derive keeps help text and error reporting
+consistent and testable, so it is the recommended path.
+
+## Test, run and build
+
+```sh
+blood test
+blood run greeter.main -- -n 2 --shout Ada Bob
+blood build greeter.main -o greeter
+./greeter --shout Ada Bob
+```
+
+Expected output of the `blood run` command:
+
+```text
+HELLO, Ada!
+HELLO, Ada!
+HELLO, Bob!
+HELLO, Bob!
+```
+
+Expected output of `./greeter --shout Ada Bob` (default count is 1):
+
+```text
+HELLO, Ada!
+HELLO, Bob!
+```
+
+Try `./greeter --help` to see the generated help text, and `./greeter -n 3 Ada` to check
+the repeat option. Invalid flags print a usage error and return a non-zero exit status.
+
+## How to test
+
+- Run `blood test` after every change. The parser test does not touch the terminal; the
+  output test provides `std.sys.Stdio.Capture`.
+- To inspect captured output manually, add a second test that asserts on
+  `std.sys.Stdio.Capture.stderr_text()` or use `--show-output` with `blood test`.
+- Test edge cases: missing names, `-n 0`, invalid values for `-n`, and the default count.
+- Build the binary with `blood build greeter.main -o greeter`. A real CLI returns `0` on
+  success and a non-zero status on failure; `main -> u8` controls the process exit code.
+
+## Practice
+
+1. Add a `--dry-run` boolean flag that prints `would greet ...` lines instead of the actual
+   greetings. Update the tests to cover both modes.
+2. Add a `--sep` option with a custom separator inserted between repeated greetings, using
+   another `@cli.Command(short: "s", default: "\n")` field.
+3. Add a second subcommand or a `--version` flag using the documented `cli.Command` header
+   attributes, and confirm `./greeter --help` is informative.
+4. Write a test that runs `cli.parse<Greet>` with `["--count", "abc", "Ada"]` through
+   `try`/`catch` and asserts that it fails with a usage error.
+
+Next, build a network service in [Real app: web server](/{{lang}}/web-server).
