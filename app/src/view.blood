@@ -94,6 +94,8 @@ priv fn switch_href(lang: Lang, page: str, slug: str) -> str {
     let code: str = lang.code()
     if page == "map" {
         "/${code}/ruta"
+    } else if page == "go" {
+        "/${code}/go"
     } else if page == "lab" {
         "/${code}/lab"
     } else if page == "lesson" {
@@ -170,6 +172,15 @@ priv fn render_shell(lang: Lang, meta: PageMeta, main_html: str) -> str {
     }
     out.push(">")
     push_escaped(mut out, s.nav_route)
+    out.push("</a>\n")
+    out.push("      <a class=\"topbar__link\" href=\"/")
+    out.push(code)
+    out.push("/go\"")
+    if meta.page == "go" {
+        out.push(" aria-current=\"page\"")
+    }
+    out.push(">")
+    push_escaped(mut out, s.nav_go)
     out.push("</a>\n")
     out.push("      <a class=\"topbar__link\" href=\"/")
     out.push(code)
@@ -349,6 +360,10 @@ pub fn render_home(lang: Lang) -> str {
     main.push(code)
     main.push("/lab\">")
     push_escaped(mut main, s.closing_cta)
+    main.push("</a>\n  <a class=\"btn btn--ghost\" href=\"/")
+    main.push(code)
+    main.push("/go\">")
+    push_escaped(mut main, s.go_compare_cta)
     main.push("</a>\n</section>\n")
     main.push("</main>\n")
 
@@ -374,6 +389,11 @@ pub fn render_map(lang: Lang, items: Vec<Lesson>) -> str {
     main.push("</h1>\n  <p class=\"page-head__lead\">")
     push_escaped(mut main, s.map_lead)
     main.push("</p>\n</header>\n")
+    main.push("<a class=\"go-banner\" href=\"/")
+    main.push(code)
+    main.push("/go\">")
+    push_escaped(mut main, s.go_banner)
+    main.push(" <span aria-hidden=\"true\">→</span></a>\n")
 
     for level in 0u64..4u64 {
         main.push("<section class=\"level-block\" id=\"nivel-$level\" data-level=\"$level\">\n")
@@ -488,6 +508,110 @@ pub fn render_lab(lang: Lang) -> str {
         slug: "",
         title: s.nav_lab.clone(),
         description: s.closing_text.clone(),
+    }
+    render_shell(lang, meta, main)
+}
+
+priv fn pick(lang: Lang, es: str, en: str) -> str {
+    match lang {
+        .Es => es.clone(),
+        .En => en.clone(),
+    }
+}
+
+priv fn push_compare_index_item(mut out: str, lang: Lang, index: u64, c: CompareCase) {
+    out.push("<a class=\"compare-index__item\" href=\"#go-")
+    push_escaped(mut out, c.id)
+    out.push("\" data-compare-link=\"")
+    push_escaped(mut out, c.id)
+    out.push("\"><span class=\"compare-index__num\">")
+    out.push(index_label(index + 1u64))
+    out.push("</span><span>")
+    let title: str = pick(lang, c.title_es, c.title_en)
+    push_escaped(mut out, title)
+    out.push("</span></a>\n")
+}
+
+priv fn push_compare_case(
+    mut out: str,
+    lang: Lang,
+    index: u64,
+    c: CompareCase,
+    s: UiStrings,
+) {
+    out.push("<article class=\"compare\" id=\"go-")
+    push_escaped(mut out, c.id)
+    out.push("\" data-compare=\"")
+    push_escaped(mut out, c.id)
+    out.push("\">\n  <header class=\"compare__head\">\n    <span class=\"compare__num display\">")
+    out.push(index_label(index + 1u64))
+    out.push("</span>\n    <div class=\"compare__heading\">\n      <p class=\"compare__tag\">")
+    let tag: str = pick(lang, c.tag_es, c.tag_en)
+    push_escaped(mut out, tag)
+    out.push("</p>\n      <h2 class=\"compare__title display\">")
+    let title: str = pick(lang, c.title_es, c.title_en)
+    push_escaped(mut out, title)
+    out.push("</h2>\n    </div>\n  </header>\n  <p class=\"compare__summary\">")
+    let summary: str = pick(lang, c.summary_es, c.summary_en)
+    push_escaped(mut out, summary)
+    out.push("</p>\n  <div class=\"compare__grid\">\n")
+    out.push("    <section class=\"compare__side compare__side--go\" aria-label=\"Go\">\n      <header class=\"compare__side-head\"><span class=\"compare__lang\">Go</span></header>\n      <pre><code class=\"language-go\">")
+    push_escaped(mut out, c.go_code)
+    out.push("</code></pre>\n      <p class=\"compare__note\">")
+    let go_note: str = pick(lang, c.go_note_es, c.go_note_en)
+    push_escaped(mut out, go_note)
+    out.push("</p>\n    </section>\n")
+    out.push("    <section class=\"compare__side compare__side--blood\" aria-label=\"Blood\">\n      <header class=\"compare__side-head\"><span class=\"compare__lang\">Blood</span></header>\n      <pre><code class=\"language-")
+    out.push(c.blood_lang)
+    out.push("\">")
+    push_escaped(mut out, c.blood_code)
+    out.push("</code></pre>\n      <p class=\"compare__note\">")
+    let blood_note: str = pick(lang, c.blood_note_es, c.blood_note_en)
+    push_escaped(mut out, blood_note)
+    out.push("</p>\n    </section>\n  </div>\n")
+    out.push("  <div class=\"compare__verdict\">\n    <p class=\"kicker\">")
+    push_escaped(mut out, s.compare_verdict_kicker)
+    out.push("</p>\n    <p class=\"compare__verdict-text\">")
+    let verdict: str = pick(lang, c.verdict_es, c.verdict_en)
+    push_escaped(mut out, verdict)
+    out.push("</p>\n  </div>\n</article>\n")
+}
+
+/// Go ↔ Blood comparison page HTML.
+pub fn render_go(lang: Lang) -> str {
+    let s: UiStrings = ui_strings(lang)
+    let cases: Vec<CompareCase> = compare_cases()
+    let main: str = std.text.with_capacity(16384u64)
+    main.push("<main class=\"compare-page\" id=\"main\">\n")
+    main.push("<header class=\"compare-hero\">\n  <p class=\"kicker\">")
+    push_escaped(mut main, s.compare_kicker)
+    main.push("</p>\n  <h1 class=\"compare-hero__title display\">")
+    push_escaped(mut main, s.compare_title_1)
+    main.push("<br>")
+    push_escaped(mut main, s.compare_title_2)
+    main.push("</h1>\n  <p class=\"compare-hero__lead\">")
+    push_escaped(mut main, s.compare_lead)
+    main.push("</p>\n  <p class=\"compare-hero__note\">")
+    push_escaped(mut main, s.compare_note)
+    main.push("</p>\n  <nav class=\"compare-index\" aria-label=\"")
+    push_escaped(mut main, s.compare_index_aria)
+    main.push("\">\n")
+    for i in 0..cases.len() {
+        push_compare_index_item(mut main, lang, i, cases[i])
+    }
+    main.push("  </nav>\n</header>\n")
+    main.push("<section class=\"compare-list\" aria-label=\"")
+    push_escaped(mut main, s.compare_list_aria)
+    main.push("\">\n")
+    for i in 0..cases.len() {
+        push_compare_case(mut main, lang, i, cases[i], s)
+    }
+    main.push("</section>\n</main>\n")
+    let meta: PageMeta = PageMeta {
+        page: "go",
+        slug: "",
+        title: s.compare_kicker.clone(),
+        description: s.compare_lead.clone(),
     }
     render_shell(lang, meta, main)
 }
@@ -697,7 +821,8 @@ test "render_home follows the v2 landing contract" {
     assert html.contains("href=\"/es/ruta#nivel-0\"")
     assert html.contains("/assets/media/level-0.jpg")
     assert html.contains("class=\"closing-band\" data-reveal")
-    assert html.contains("v2.0.0 · MIT")
+    assert html.contains("class=\"btn btn--ghost\" href=\"/es/go\">Comparar con Go</a>")
+    assert html.contains("v2.1.0 · MIT")
     assert html.contains("data-label-open_lab=\"Abrir en laboratorio\"")
     assert html.contains("data-label-lab_status_ready=\"Listo\"")
     assert html.contains("data-label-notfound_title=\"Página no encontrada\"")
@@ -713,6 +838,7 @@ test "render_home follows the v2 landing contract" {
     assert en.contains("href=\"/es/\" lang=\"es\" aria-current=\"false\">ES</a>")
     assert en.contains("href=\"/en/\" lang=\"en\" aria-current=\"true\">EN</a>")
     assert en.contains("Four levels.")
+    assert en.contains("class=\"btn btn--ghost\" href=\"/en/go\">Compare with Go</a>")
     assert en.contains("data-label-open_lab=\"Open in lab\"")
     assert en.contains("data-label-back_home=\"Back to home\"")
 }
@@ -796,4 +922,24 @@ test "render_not_found and render_error use topbar and are localized" {
     assert er.contains("No se pudo cargar esta página.")
     assert er.contains("data-label-run=\"Ejecutar\"")
     assert !er.contains("style=")
+}
+
+test "render_go includes 14 cases, escaping and language switch" {
+    let html: str = render_go(Lang.Es)
+    assert html.contains("data-page=\"go\"")
+    assert html.contains("<title>Go ↔ Blood · Bloody Manual</title>")
+    assert html.contains("class=\"topbar__link\" href=\"/es/go\" aria-current=\"page\">Go</a>")
+    assert html.contains("href=\"/es/go\" lang=\"es\" aria-current=\"true\">ES</a>")
+    assert html.contains("href=\"/en/go\" lang=\"en\" aria-current=\"false\">EN</a>")
+    assert count_substr(html, "class=\"compare\" id=\"go-") == 14u64
+    assert count_substr(html, "class=\"language-go\"") == 14u64
+    assert html.contains("fmt.Println(&quot;Hola, mundo&quot;)")
+    assert html.contains("if err != nil")
+    assert html.contains("i &lt; 2")
+    assert html.contains("s == 100 &amp;&amp; m == 150")
+    assert html.contains("PI &gt; 3.0")
+    assert !html.contains("for i := 0; i < 2; i++")
+    assert !html.contains("<textarea")
+    assert !html.contains("data-lab-editor")
+    assert !html.contains("class=\"sidebar\"")
 }

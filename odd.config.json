@@ -7,7 +7,7 @@
     "owner": "Metalpoch",
     "repository": "https://github.com/metalpoch/bloody-manual",
     "license": "MIT",
-    "version": "v2.0.0"
+    "version": "v2.1.0"
   },
   "scope": {
     "problem": "Enseñar a trabajar con el lenguaje de programación Blood y sus buenas prácticas mediante un tutorial web interactivo.",
@@ -178,6 +178,16 @@
         "Landing cinematográfica, ruta del curso y lecciones por pasos con medios Bloodshot",
         "Laboratorio dedicado con editor, presets y ejecución aislada Wasm",
         "Docker multi-stage y documentación/release v2.0.0"
+      ],
+      "usable": true
+    },
+    {
+      "version": "v2.1.0",
+      "name": "Comparador Go ↔ Blood",
+      "deliverables": [
+        "Ruta /{lang}/go con 14 comparaciones 1 a 1 Go ↔ Blood bilingües",
+        "Topbar Go, banner en ruta y CTA en landing",
+        "QA real/visual, capturas y release v2.1.0"
       ],
       "usable": true
     }

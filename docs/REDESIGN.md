@@ -20,6 +20,11 @@ Reglas de experiencia:
 - **Accesibilidad**: foco visible, contraste AA, navegación por teclado (flechas en pasos,
   Ctrl/Cmd+Enter en lab, Escape cierra menú), `aria-current`, `aria-live` en consola.
 
+> **Extensión v2.1.0 (GO-COMPARE)**: añade la ruta estática `/{lang}/go`, el enlace `Go` en la
+> topbar, el banner `.go-banner` en `/{lang}/ruta` y el CTA a `/{lang}/go` en la landing. El
+> contrato completo del comparador (14 casos 1 a 1, markup, estilos y pruebas) vive en
+> `docs/GO-COMPARE.md`; el resto de este documento no cambia.
+
 ## 1. Rutas HTTP (backend `app/`)
 
 | Método | Ruta | Página (`data-page`) | Notas |
@@ -29,6 +34,7 @@ Reglas de experiencia:
 | GET/HEAD | `/{lang}/` | `home` | Landing cinematográfica (sin Markdown de `overview`) |
 | GET/HEAD | `/{lang}/ruta` | `map` | Mapa del curso por niveles (16 lecciones) |
 | GET/HEAD | `/{lang}/lab` | `lab` | Laboratorio/editor dedicado |
+| GET/HEAD | `/{lang}/go` | `go` | Comparador Go ↔ Blood (14 casos); ruta estática con precedencia sobre `/{lang}/{slug}` (`docs/GO-COMPARE.md`) |
 | GET/HEAD | `/{lang}/{slug}` | `lesson` | Player por pasos; `slug` del catálogo o 404 |
 | GET/HEAD | `/assets/{path...}` | — | Estáticos desde `web/assets/<path>` incluyendo subdirectorios (`fonts/`, `media/`); sin traversal; MIME correcto (`woff2`, `mp4`, `jpg`, `wasm`, etc.) |
 | GET/HEAD | `/healthz` | — | `200 text/plain`, `ok\n` |
@@ -51,6 +57,7 @@ assets `no-cache`.
   </a>
   <nav class="topbar__nav" aria-label="Principal">
     <a class="topbar__link" href="/{lang}/ruta">Ruta</a>
+    <a class="topbar__link" href="/{lang}/go">Go</a>
     <a class="topbar__link" href="/{lang}/lab">Laboratorio</a>
     <span class="lang-switch">
       <a class="lang-switch__link" href="..." lang="es" aria-current="true|false">ES</a>
@@ -61,8 +68,11 @@ assets `no-cache`.
 </header>
 <footer class="site-footer"> ... marca + 4 enlaces permitidos (blood-lang.org, Blood, Keiber Up, Repositorio) + versión ... </footer>
 ```
-El selector de idioma conserva ruta: home→`/{other}/`, map→`/{other}/ruta`, lab→`/{other}/lab`,
-lesson→`/{other}/{slug}`, notfound→`/{other}/`. Sin sidebar global ni TOC en ninguna página.
+El selector de idioma conserva ruta: home→`/{other}/`, map→`/{other}/ruta`, go→`/{other}/go`,
+lab→`/{other}/lab`, lesson→`/{other}/{slug}`, notfound→`/{other}/`. La topbar marca
+`aria-current="page"` en la sección activa (Ruta, Go o Laboratorio; ninguna en home/lección/404)
+y `/{lang}/ruta` incluye el banner `.go-banner` hacia `/{lang}/go`; la landing añade CTA a
+`/{lang}/go`. Sin sidebar global ni TOC en ninguna página.
 El backend añade `data-label-*` en `<body>` (ES/EN): `run`, `running`, `reset`, `copy`, `copied`,
 `timeout`, `loading`, `error`, `placeholder`, `menu`, `close`, `prev`, `next`, `finish`,
 `step`, `of`, `open_lab`, `copy_code`, `lab_status_ready`, `lab_status_running`,

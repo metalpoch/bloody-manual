@@ -32,7 +32,7 @@ priv fn parse_lang(value: str) -> Option<Lang> {
 }
 
 pub const DEFAULT_PORT: u16 = 8080u16
-pub const APP_VERSION: str = "2.0.0"
+pub const APP_VERSION: str = "2.1.0"
 
 /// All localized UI strings for one language.
 pub struct UiStrings {
@@ -40,6 +40,7 @@ pub struct UiStrings {
     pub brand_aria: str,
     pub main_nav_aria: str,
     pub nav_route: str,
+    pub nav_go: str,
     pub nav_lab: str,
     pub footer_links_aria: str,
     pub footer_repo: str,
@@ -77,6 +78,8 @@ pub struct UiStrings {
     pub closing_title_2: str,
     pub closing_text: str,
     pub closing_cta: str,
+    pub go_compare_cta: str,
+    pub go_banner: str,
     pub map_kicker: str,
     pub map_title: str,
     pub map_lead: str,
@@ -91,6 +94,14 @@ pub struct UiStrings {
     pub lab_back: str,
     pub lab_lines_unit: str,
     pub lab_editor_aria: str,
+    pub compare_kicker: str,
+    pub compare_title_1: str,
+    pub compare_title_2: str,
+    pub compare_lead: str,
+    pub compare_note: str,
+    pub compare_index_aria: str,
+    pub compare_list_aria: str,
+    pub compare_verdict_kicker: str,
     pub error_title: str,
     pub error_text: str,
     pub label_run: str,
@@ -133,6 +144,7 @@ pub fn ui_strings(lang: Lang) -> UiStrings {
             brand_aria: "Bloody Manual — inicio",
             main_nav_aria: "Principal",
             nav_route: "Ruta",
+            nav_go: "Go",
             nav_lab: "Laboratorio",
             footer_links_aria: "Enlaces",
             footer_repo: "Repositorio",
@@ -170,6 +182,8 @@ pub fn ui_strings(lang: Lang) -> UiStrings {
             closing_title_2: "Un sandbox.",
             closing_text: "Editor dedicado, ejecución aislada en WebAssembly y retos para practicar sin instalar nada.",
             closing_cta: "Abrir el laboratorio",
+            go_compare_cta: "Comparar con Go",
+            go_banner: "¿Vienes de Go? Compara 1 a 1",
             map_kicker: "Ruta",
             map_title: "La ruta completa",
             map_lead: "Dieciséis lecciones en cuatro niveles, cada una dividida en pasos breves.",
@@ -184,6 +198,14 @@ pub fn ui_strings(lang: Lang) -> UiStrings {
             lab_back: "← Ruta",
             lab_lines_unit: "líneas",
             lab_editor_aria: "Editor de código",
+            compare_kicker: "Go ↔ Blood",
+            compare_title_1: "Vienes de Go.",
+            compare_title_2: "Aprende Blood.",
+            compare_lead: "14 comparaciones 1 a 1 para traducir tus hábitos de Go a Blood: sintaxis, tipos, errores, memoria, concurrencia y tooling.",
+            compare_note: "Go prioriza simplicidad, GC y un ecosistema maduro. Blood es pre-alpha, sin GC, con ownership, efectos explícitos y WebAssembly. No son equivalentes: usa esta página como mapa, no como promesa de paridad.",
+            compare_index_aria: "Comparaciones",
+            compare_list_aria: "Comparaciones 1 a 1",
+            compare_verdict_kicker: "En una frase",
             error_title: "Algo ha fallado",
             error_text: "No se pudo cargar esta página. Inténtalo de nuevo más tarde.",
             label_run: "Ejecutar",
@@ -222,6 +244,7 @@ pub fn ui_strings(lang: Lang) -> UiStrings {
             brand_aria: "Bloody Manual — home",
             main_nav_aria: "Main",
             nav_route: "Path",
+            nav_go: "Go",
             nav_lab: "Lab",
             footer_links_aria: "Links",
             footer_repo: "Repository",
@@ -259,6 +282,8 @@ pub fn ui_strings(lang: Lang) -> UiStrings {
             closing_title_2: "One sandbox.",
             closing_text: "A dedicated editor, isolated WebAssembly execution and challenges to practice without installing anything.",
             closing_cta: "Open the lab",
+            go_compare_cta: "Compare with Go",
+            go_banner: "Coming from Go? Compare one to one",
             map_kicker: "Path",
             map_title: "The full path",
             map_lead: "Sixteen lessons across four levels, each split into short steps.",
@@ -273,6 +298,14 @@ pub fn ui_strings(lang: Lang) -> UiStrings {
             lab_back: "← Path",
             lab_lines_unit: "lines",
             lab_editor_aria: "Code editor",
+            compare_kicker: "Go ↔ Blood",
+            compare_title_1: "You come from Go.",
+            compare_title_2: "Learn Blood.",
+            compare_lead: "14 one-to-one comparisons to translate your Go habits into Blood: syntax, types, errors, memory, concurrency and tooling.",
+            compare_note: "Go favors simplicity, GC and a mature ecosystem. Blood is pre-alpha, has no GC, and brings ownership, explicit effects and WebAssembly. They are not equivalent: use this page as a map, not a parity promise.",
+            compare_index_aria: "Comparisons",
+            compare_list_aria: "One-to-one comparisons",
+            compare_verdict_kicker: "In one sentence",
             error_title: "Something went wrong",
             error_text: "Could not load this page. Please try again later.",
             label_run: "Run",
@@ -421,6 +454,22 @@ test "ui strings are localized and complete" {
     assert es.manifesto_title != en.manifesto_title
     assert es.band_1_title != en.band_1_title
     assert es.closing_title_1 != en.closing_title_1
+    assert es.go_compare_cta == "Comparar con Go"
+    assert en.go_compare_cta == "Compare with Go"
+    assert es.go_banner == "¿Vienes de Go? Compara 1 a 1"
+    assert en.go_banner == "Coming from Go? Compare one to one"
+    assert es.compare_kicker == "Go ↔ Blood"
+    assert es.compare_title_1 == "Vienes de Go."
+    assert en.compare_title_1 == "You come from Go."
+    assert es.compare_title_2 == "Aprende Blood."
+    assert en.compare_title_2 == "Learn Blood."
+    assert es.compare_lead != en.compare_lead
+    assert es.compare_note != en.compare_note
+    assert es.compare_index_aria == "Comparaciones"
+    assert en.compare_index_aria == "Comparisons"
+    assert es.compare_list_aria != en.compare_list_aria
+    assert es.compare_verdict_kicker == "En una frase"
+    assert en.compare_verdict_kicker == "In one sentence"
     assert es.map_title != en.map_title
     assert es.lab_title_2 != en.lab_title_2
     assert es.error_title != en.error_title

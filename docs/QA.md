@@ -1,8 +1,9 @@
 # Plan de QA — bloody-manual
 
-> Configuración: `odd.config.json` → `qa`. Resultados reales de la **QA v2** (rediseño
-> visual/etapa/lab/Bloodshot/Docker) y su **revalidación post-fixes** sobre `dev` `0763c18`
-> (merge de PR #28 y PR #29; rama `docs/qa-v2`, worktree `mbqa`). Fecha: **2026-12-27**.
+> Configuración: `odd.config.json` → `qa`. Resultados reales de la **QA v2.0.0** (rediseño
+> visual/etapa/lab/Bloodshot/Docker, revalidada post-fixes #28/#29 sobre `dev` `0763c18`) y de
+> la **QA v2.1** del comparador Go ↔ Blood sobre `dev` `3fb98e1` (PRs #34/#35; rama
+> `docs/qa-v2.1`, worktree `mbqa`). Fecha: **2026-12-27**.
 
 ## Validación automática
 
@@ -15,7 +16,7 @@ Resultado real: **verde** (check, test, lint y build ejecutados; nada omitido).
 | Comando | Definición en `odd.config.json` | Resultado |
 |---------|----------------------------------|-----------|
 | check | `blood check` | OK (`ok: check`) |
-| test | `./scripts/test.sh` | OK: **56/56** pruebas Blood + **21/21** pruebas Node |
+| test | `./scripts/test.sh` | OK: **60/60** pruebas Blood + **25/25** pruebas Node |
 | lint | `blood lint` | OK (`0 lint findings`) |
 | build | `./scripts/build.sh` | OK: `target/bloody-manual` (`2.0.0`) y `web/assets/playground.wasm` regenerados |
 
@@ -30,23 +31,20 @@ node engine/check-wasm.mjs          # 9/9 ok (sin imports, ABI blood_run, errore
 curl -si http://127.0.0.1:18080/healthz # 200 text/plain; charset=utf-8, cuerpo "ok\n"
 ```
 
-- **Sonda HTTP/seguridad**: **1687/1687 OK**. Cubre redirecciones, `/es/` y `/en/`, mapa,
-  lab, 32 lecciones, 404 (`/es/no-existe`, `/en/no-existe`, `/ruta`, `/lab`), assets anidados
-  (5 fuentes `woff2`, 13 medios, `lab-presets.json`, wasm, CSS/JS/SVG), MIME, Content-Type,
-  cache, CSP (`media-src 'self'`, `'wasm-unsafe-eval'`), nosniff/Referrer/Permissions, métodos
-  no permitidos (405 + `Allow`), path traversal, favicon, healthz, labels ES/EN, ausencia de
-  `<textarea>`/editor/run en lecciones, allowlist de 4 enlaces externos y footer `v2.0.0 · MIT`.
+- **Sonda HTTP/seguridad v2.1 Go ↔ Blood**: **136/136 OK** sobre `/es/go` y `/en/go`
+  (14 casos/anchors, títulos ES/EN, 14 Go + 12 `blood` + 2 `bloodrun`, labels, topbar Go,
+  language switch, CTA landing, banner de ruta, 405 y traversal) + regresión HTTP v2
+  **1687/1687 OK** = **1823/1823 OK**. La allowlist de 4 enlaces externos sigue intacta.
 - **Navegador real**: Chromium 161 del entorno (Playwright del entorno;
   `NODE_PATH=$(npm root -g)` y navegador en `$HOME/.cache/ms-playwright` o Chromium del
-  sistema), viewports `1440x1000`,
-  `1280x900`, `768x1024` y `390x844`:
-  - revalidación focalizada I1–I4: **22/22 OK**;
-  - visual/landing/video/fuentes/responsive/404/reduced-motion: **103/103 OK**;
-  - aprendizaje por etapas: **36/36 OK**;
-  - laboratorio dedicado: **47/47 OK**;
-  - routing/i18n/labels/skip-link: **19/19 OK**;
-  - Docker (contenedor): **6/6 OK**.
-  - Total aserciones Chromium: **233 OK / 0 FALLA**.
+  sistema), viewports `1440x1000`, `1280x900`, `768x1024` y `390x844`:
+  - **v2.1 Go ↔ Blood**: **52/52 OK** (estructura 14 casos, grid 2col/stack, contraste/legibilidad,
+    copy Go/Blood, Abrir en laboratorio → draft, índice click+scroll 14/14 a 1440 y 390, i18n,
+    topbar, CTA/banner, errores/CSP/requests 0); verificación extra de click asentado 14/14 en
+    ambos anchos;
+  - **v2.1 regresión web**: **19/19 OK** (landing/hero/video, fuentes, ruta/banner/progress v2,
+    lección por pasos, media ownership, lab 7 presets, 404 y CTA móvil);
+  - total v2.1: **71/71 OK**; baseline v2.0.0 previo conservado: **233/233 OK**.
 - **Medios**: los **13** archivos `/assets/media/*` responden **200** con MIME correcto y
   tamaño válido; 4 MP4 H.264 1280×720 (hero 7 s; memory/effects/wasm 6 s, sin pista de audio)
   y 9 JPG 1280×720/800. Revisión visual de los 13 (hoja de contacto temporal) + capturas
@@ -72,10 +70,34 @@ curl -si http://127.0.0.1:18080/healthz # 200 text/plain; charset=utf-8, cuerpo 
   `#050505`/`#0a0a0a`, Anton + IBM Plex Mono, `#dc1f3a`, display gigante, marcadores rojos
   y bandas con medios Bloodshot; identidad alineada sin copiar contenido ni recursos
   remotos.
-- **Versión**: binario, footer y manifiestos ya reportan **`2.0.0`** (PR #26 de release
-  fusionado en `dev`); la revalidación se ejecutó sobre `dev` `0763c18` con fixes #28/#29.
+- **Versión**: binario/footer actuales `2.0.0` (`v2.0.0 · MIT`); `v2.1.0` es la iteración de
+  QA sobre `dev` `3fb98e1`. El bump de versión a `v2.1.0` corresponde a docs/release, fuera
+  del alcance de este PR de QA.
 
-## Matriz de pruebas
+## QA v2.1 — Comparador Go ↔ Blood
+
+Verificación real de `/es/go` y `/en/go` (PRs #34/#35) y de la regresión de la web v2 sobre
+`dev` `3fb98e1`. La matriz v2.0.0 se conserva debajo como histórico.
+
+| ID | Caso | Tipo | Entorno | Esperado | Resultado | Evidencia |
+|----|------|------|---------|----------|-----------|-----------|
+| C1 | `/es/go` y `/en/go`: 14 casos, anchors e índice | funcional/contrato | HTTP + Chromium | 200, `data-page="go"`, 14 cases/anchors `#go-*`, numeración `01`..`14`, títulos/tags/resúmenes/notas/veredictos ES/EN | **OK** | sonda Go 136/136; Playwright: 14/14 títulos ES/EN y tags; `go-compare-es.png`, `go-compare-en.png` |
+| C2 | Bloques de código y controles | contrato/UI | HTTP + Chromium | 14 `language-go`, 12 `language-blood` + 2 `language-bloodrun` (28 codeblocks); 28 botones Copiar + 14 enlaces Abrir en laboratorio = 42 controles; 0 Abrir en Go; HTML escapado | **OK** | Playwright: `blocks=28`, `copy=28`, `labBlood=14`, `labGo=0`, `controls=42`; `<T` escapado en `genericos` |
+| C3 | Sin editor/worker ejecución en `/go` | seguridad/contrato | Chromium | Sin `textarea`, `[data-lab-editor]`, `[data-run]`, `[data-playground]`, sidebar/TOC, scripts/estilos inline; 0 workers/requests a worker o wasm | **OK** | Playwright `/es/go`: 0 elementos/0 workers; requests solo origen |
+| C4 | Grid 2 columnas desktop y stack móvil/tablet | visual/responsive | Chromium 1440/1280/768/390 | 2 columnas Go/Blood lado a lado en 1440/1280; 1 columna apilada en 768/390; `scrollWidth <= innerWidth + 1`; `pre` con scroll horizontal interno | **OK** | Playwright: 2col 1440/1280, stack 768/390, sin overflow; `go-compare-mobile.png` |
+| C5 | Tipografía, contraste y legibilidad de código | visual/accesibilidad | Chromium 1440 | Anton en hero, IBM Plex Mono en cuerpo/código; código 13px/20.8px; contraste código/nota/título/tag ≥ 4.5:1; borde rojo en nota | **OK** | Playwright: fuentes cargadas, ratio código/nota/título/tag ≥ 4.5, `border-left` `rgb(220, 31, 58)` |
+| C6 | Copiar Go y Blood | funcional | Chromium 1440 | Copiar en Go y Blood copia el texto exacto, feedback “Copiado”/`.is-copied` y restaura label | **OK** | Playwright en `#go-hola-mundo`: clipboard Go y Blood exactos; restauración 1.5 s |
+| C7 | Abrir en laboratorio desde `/go` | funcional | Chromium 1440 | Solo Blood muestra Abrir en laboratorio; guarda draft `{code,title,lang}` correcto en `bloody-manual:lab-draft:v2`; lab lo carga sin preset activo y ejecuta | **OK** | `#go-funciones` bloodrun → draft `lang:"es"`, título `Funciones y retornos`; lab ejecuta `ok funciones` + `summary: 1 passed, 0 failed` |
+| C8 | Índice activo 14/14 click+scroll | funcional/accesibilidad | Chromium 1440 y 390 | Cada click y cada scroll a los 14 casos marca exactamente el `aria-current="true"` correspondiente | **OK** | Playwright: click 14/14 y scroll 14/14 en 1440 y 390; click asentado 14/14 en ambos anchos |
+| C9 | Idioma `/es/go`↔`/en/go` y topbar Go | funcional/i18n | HTTP + Chromium | Selector conserva `/go`; títulos/tags/notas EN; `Go` en topbar con `aria-current="page"` solo en `/go`; Ruta/Lab no activos en `/go` | **OK** | HTTP + Playwright click ES↔EN; topbar `Go` `cur=page`; `go-compare-en.png` |
+| C10 | Banner `.go-banner` en ruta | funcional/visual | Chromium 1440 + HTTP | Visible en `/es/ruta` y `/en/ruta`, texto localizado, CTA a `/{lang}/go`, borde rojo; click navega a `/go` | **OK** | Playwright: banner ES/EN visible y click a `/es/go`; `ruta-es.png` |
+| C11 | CTA “Comparar con Go” en landing | funcional/visual | Chromium 1440 y 390 | Enlace `btn--ghost` a `/es/go` y `/en/go` en `.closing-band`; en 390 ambos CTA a ancho completo sin overflow | **OK** | Playwright 1440/390; en 390 ancho botones = ancho banda (358px); `home-es.png`, `home-en.png`, `home-full-es.png`, `home-mobile.png` |
+| C12 | Cero errores consola/página/CSP/requests externos | seguridad | Chromium/HTTP | 0 errores de consola/página, 0 violaciones CSP, requests solo mismo origen, allowlist de 4 enlaces | **OK** | Playwright en todas las rutas `/go` y regresión; HTTP 136/136 + 1687/1687 |
+| C13 | Regresión web v2 | funcional/visual | Chromium 1440/390 | Landing/hero video real, fuentes, ruta/banner/`.is-done`, lección por pasos, media video ownership, lab 7 presets, 404 y CTA móvil siguen OK | **OK** | Playwright regresión **19/19 OK**; `home-es.png`, `ruta-es.png`, `leccion-ownership-media.png`, `lab-ejecutando.png`, `404-es.png` |
+
+**Incidencias v2.1**: ninguna (0 bloqueantes, 0 mayores, 0 menores, 0 cosméticas).
+
+## Matriz de pruebas v2.0.0
 
 | ID | Caso | Tipo | Entorno | Esperado | Resultado | Evidencia |
 |----|------|------|---------|----------|-----------|-----------|
@@ -133,29 +155,37 @@ curl -si http://127.0.0.1:18080/healthz # 200 text/plain; charset=utf-8, cuerpo 
       `8.32:1` sobre ink `#050505`).
 - [x] Estado activo de navegación en topbar (Ruta/Lab): `aria-current="page"` y línea roja;
       ninguna marca en home/lección.
-- [x] 13 capturas PNG reales en `docs/screenshots/` con los nombres exactos solicitados,
-      todas < 400 KB; capturas v1 obsoletas eliminadas.
+- [x] Comparador Go ↔ Blood: 14 casos/anchors con grid 2 columnas en desktop y stack en
+      móvil/tablet, 14 Go + 12 Blood + 2 bloodrun, 28 Copiar + 14 Abrir en laboratorio,
+      índice activo 14/14, i18n, banner de ruta y CTA de landing (móvil a ancho completo).
+- [x] 17 capturas PNG reales en `docs/screenshots/` (13 v2.0 + 4 v2.1 Go), todas < 400 KB
+      y con los nombres exactos solicitados; capturas v1 obsoletas eliminadas.
 
 ## Capturas
 
-Capturas reales de Chromium 161 sobre el servidor real (`docs/screenshots/`), regeneradas
-tras los fixes #28/#29 y optimizadas:
+Capturas reales de Chromium 161 sobre el servidor real (`docs/screenshots/`): **17 PNG**
+(13 v2.0 regeneradas tras fixes #28/#29 + 4 nuevas v2.1 Go ↔ Blood), optimizadas y todas
+< 400 KB:
 
 | Archivo | Dimensiones | Peso | Descripción |
 |---------|-------------|------|-------------|
-| [home-es.png](screenshots/home-es.png) | 1440×1000 | 163 KB | Landing ES: hero con video Bloodshot, Anton, negro/rojo y CTAs |
+| [home-es.png](screenshots/home-es.png) | 1440×1000 | 162 KB | Landing ES: hero con video Bloodshot, topbar con Go y CTA |
 | [home-en.png](screenshots/home-en.png) | 1440×1000 | 164 KB | Landing EN |
-| [home-full-es.png](screenshots/home-full-es.png) | 1440×4484 | 357 KB | Landing ES completa (manifiesto, 3 bandas, ruta y cierre) |
-| [home-mobile.png](screenshots/home-mobile.png) | 390×844 | 133 KB | Landing ES en móvil |
-| [ruta-es.png](screenshots/ruta-es.png) | 1440×3150 | 301 KB | Mapa completo: 4 niveles, 16 filas y Ruta activa en topbar |
+| [home-full-es.png](screenshots/home-full-es.png) | 1440×4484 | 350 KB | Landing ES completa (manifiesto, 3 bandas, ruta y cierre con CTA “Comparar con Go”) |
+| [home-mobile.png](screenshots/home-mobile.png) | 390×844 | 35 KB | Landing móvil: cierre con CTA “Abrir el laboratorio” y “Comparar con Go” a ancho completo |
+| [ruta-es.png](screenshots/ruta-es.png) | 1440×3241 | 303 KB | Mapa completo con `.go-banner`, 4 niveles, 16 filas y Ruta activa en topbar |
 | [leccion-syntax-paso1.png](screenshots/leccion-syntax-paso1.png) | 1440×1000 | 324 KB | Lección `syntax` paso 1/7 con rail y bloque de código |
-| [leccion-syntax-paso2.png](screenshots/leccion-syntax-paso2.png) | 1440×1000 | 310 KB | Mismo lección, paso 2/7 (solo el paso activo visible) |
+| [leccion-syntax-paso2.png](screenshots/leccion-syntax-paso2.png) | 1440×1000 | 310 KB | Misma lección, paso 2/7 (solo el paso activo visible) |
 | [leccion-ownership-media.png](screenshots/leccion-ownership-media.png) | 1440×1000 | 188 KB | Ownership con `figure.media--video` y caption |
 | [leccion-mobile.png](screenshots/leccion-mobile.png) | 390×844 | 91 KB | Lección por pasos en móvil |
 | [lab-ejecutando.png](screenshots/lab-ejecutando.png) | 1440×1000 | 264 KB | Lab ES ejecutado con póster, preset, consola `OK` y Lab activo |
 | [lab-error.png](screenshots/lab-error.png) | 1440×1000 | 251 KB | Lab con error de sintaxis controlado y póster visible |
 | [lab-mobile.png](screenshots/lab-mobile.png) | 390×844 | 77 KB | Lab en móvil con estado `CORRECTO` (póster oculto por CSS) |
 | [404-es.png](screenshots/404-es.png) | 1440×1000 | 227 KB | 404 localizada en español (footer `v2.0.0`) |
+| [go-compare-es.png](screenshots/go-compare-es.png) | 1440×1000 | 297 KB | Comparador ES 1440: hero Go ↔ Blood, índice de 14 casos y primer caso |
+| [go-compare-en.png](screenshots/go-compare-en.png) | 1440×1000 | 294 KB | Comparador EN 1440: hero y casos localizados |
+| [go-compare-detail.png](screenshots/go-compare-detail.png) | 1440×1000 | 254 KB | Detalle 1440 del caso 13 “Genéricos y traits” con columnas Go/Blood, notas y veredicto |
+| [go-compare-mobile.png](screenshots/go-compare-mobile.png) | 390×844 | 99 KB | Comparador ES en móvil: hero, nota e índice |
 
 ## Incidencias
 
@@ -207,3 +237,24 @@ No quedan incidencias abiertas.
   laboratorio, seguridad, responsive, accesibilidad (incluido contraste de comentarios),
   i18n y Docker verificados en Chromium 161; única reserva pendiente: ejecutar la matriz en
   Firefox cuando haya binario disponible.
+
+### v2.1.0 — Comparador Go ↔ Blood (2026-12-27)
+
+- Validación automática: **verde** (`validate all`: **60/60** pruebas Blood + **25/25**
+  pruebas Node, lint 0, build; `check-wasm` 9/9). Binario/footer actuales `2.0.0`; bump de
+  versión a `v2.1.0` pendiente de docs/release (fuera del alcance de QA).
+- Sonda HTTP v2.1: **136/136 OK** (`/es/go`, `/en/go`, 14 casos/anchors, counts, topbar,
+  language switch, CTA/banner, 405/traversal) + regresión HTTP v2 **1687/1687 OK**.
+- Chromium 161: **52/52 OK** en Go ↔ Blood (14 casos, grid 2col 1440/1280 y stack 768/390,
+  contraste/legibilidad, 28 Copiar + 14 Abrir lab = 42 controles, copy, draft desde `/go`,
+  índice click+scroll 14/14 a 1440 y 390, i18n, topbar, banner, CTA móvil, 0 errores/CSP/
+  requests externos) + **19/19 OK** en regresión web v2 = **71/71 OK**. Extra: click asentado
+  14/14 en ambos anchos.
+- Capturas: **17 PNG** reales (< 400 KB) — 13 v2.0 regeneradas/actualizadas (4 de ellas por
+  CTA/banner) + 4 nuevas de Go (`go-compare-es.png`, `go-compare-en.png`,
+  `go-compare-detail.png`, `go-compare-mobile.png`).
+- Incidencias: **0 bloqueantes, 0 mayores, 0 menores, 0 cosméticas**; sin incidencias abiertas.
+- Reservas: **Firefox no disponible** en el entorno (NO PROBADO), única reserva real.
+- **Veredicto QA: APTO CON RESERVAS** para v2.1.0: comparador Go ↔ Blood, i18n, accesibilidad,
+  responsive, seguridad, CTA/banner y regresión v2 verificados en Chromium 161; única reserva
+  pendiente: ejecutar la matriz en Firefox cuando haya binario disponible.

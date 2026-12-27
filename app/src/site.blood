@@ -16,6 +16,8 @@ priv const ROUTE_EN_LESSON: u32 = 10u32
 priv const ROUTE_ASSETS: u32 = 11u32
 priv const ROUTE_HEALTHZ: u32 = 12u32
 priv const ROUTE_FAVICON: u32 = 13u32
+priv const ROUTE_ES_GO: u32 = 14u32
+priv const ROUTE_EN_GO: u32 = 15u32
 
 priv fn add_security_headers(move res: http.Response, cache: str) -> http.Response {
     let r0: http.Response = http.Response.with_header(
@@ -75,6 +77,11 @@ priv fn lab_response(lang: Lang) -> http.Response {
     html_response(200u16, move body)
 }
 
+priv fn go_response(lang: Lang) -> http.Response {
+    let body: str = render_go(lang)
+    html_response(200u16, move body)
+}
+
 priv fn lesson_response(content_dir: str, lang: Lang, slug: str) -> http.Response needs { std.sys.Fs } {
     if catalog_index(slug) is .None {
         return not_found_page(lang)
@@ -127,6 +134,8 @@ pub layer Site(move content_dir: str, move web_dir: str): http.App needs { std.s
         b.add(http.Method.Get, "/en/ruta", ROUTE_EN_MAP)?
         b.add(http.Method.Get, "/es/lab", ROUTE_ES_LAB)?
         b.add(http.Method.Get, "/en/lab", ROUTE_EN_LAB)?
+        b.add(http.Method.Get, "/es/go", ROUTE_ES_GO)?
+        b.add(http.Method.Get, "/en/go", ROUTE_EN_GO)?
         b.add(http.Method.Get, "/es/{slug}", ROUTE_ES_LESSON)?
         b.add(http.Method.Get, "/en/{slug}", ROUTE_EN_LESSON)?
         b.add(http.Method.Get, "/assets/*path", ROUTE_ASSETS)?
@@ -160,6 +169,10 @@ pub layer Site(move content_dir: str, move web_dir: str): http.App needs { std.s
             lab_response(.Es)
         } else if id == ROUTE_EN_LAB {
             lab_response(.En)
+        } else if id == ROUTE_ES_GO {
+            go_response(.Es)
+        } else if id == ROUTE_EN_GO {
+            go_response(.En)
         } else if id == ROUTE_ES_LESSON {
             let slug: str = match req.param(0u64) {
                 .Some(v) => v,

@@ -10,6 +10,10 @@
   var FEEDBACK_MS = 1500;
   var DRAFT_DEBOUNCE_MS = 300;
   var MAX_STEP_NUMBER = 999;
+  var COMPARE_ACTIVE_OFFSET_PX = 120;
+  var COMPARE_TOP_GAP_PX = 24;
+  var COMPARE_BOTTOM_EPSILON_PX = 2;
+  var COMPARE_CLICK_LOCK_MS = 900;
   var MOBILE_QUERY = "(max-width: 768px)";
   var REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
@@ -857,6 +861,221 @@
     void labels;
   }
 
+  function initCompareIndex(doc, win, labels) {
+    var itemNodes = doc.querySelectorAll(".compare-index__item[data-compare-link]");
+    var sectionNodes = doc.querySelectorAll(".compare[data-compare]");
+    if (!itemNodes || !itemNodes.length || !sectionNodes || !sectionNodes.length) return null;
+    var items = [];
+    var itemById = {};
+    for (var i = 0; i < itemNodes.length; i += 1) {
+      var itemNode = itemNodes[i];
+      var itemId = cleanText(itemNode.getAttribute("data-compare-link"));
+      if (!itemId || itemById[itemId]) continue;
+      itemById[itemId] = itemNode;
+      items.push({ id: itemId, node: itemNode });
+    }
+    var sections = [];
+    for (var j = 0; j < sectionNodes.length; j += 1) {
+      var sectionNode = sectionNodes[j];
+      var sectionId = cleanText(sectionNode.getAttribute("data-compare"));
+      if (!sectionId || !itemById[sectionId]) continue;
+      sections.push({ id: sectionId, node: sectionNode });
+    }
+    if (!items.length || !sections.length) return null;
+
+    var currentId = "";
+    var clickTargetId = "";
+    var clickTargetTime = 0;
+    var visibleRatios = {};
+    var ticking = false;
+
+    function setActive(id) {
+      if (!id || !itemById[id]) return;
+      currentId = id;
+      for (var k = 0; k < items.length; k += 1) {
+        var entry = items[k];
+        var active = entry.id === id;
+        if (active) entry.node.setAttribute("aria-current", "true");
+        else entry.node.removeAttribute("aria-current");
+        if (entry.node.classList) entry.node.classList.toggle("is-active", active);
+      }
+    }
+
+    function hasLayout() {
+      return typeof sections[0].node.getBoundingClientRect === "function";
+    }
+
+    function getThreshold() {
+      var topbar = doc.querySelector(".topbar");
+      var topbarHeight = topbar && typeof topbar.getBoundingClientRect === "function" ? topbar.getBoundingClientRect().height || 0 : 0;
+      var threshold = Math.max(COMPARE_ACTIVE_OFFSET_PX, topbarHeight + COMPARE_TOP_GAP_PX);
+      if (typeof win.getComputedStyle === "function") {
+        var scrollPaddingTop = 0;
+        var scrollMarginTop = 0;
+        try {
+          var htmlStyle = win.getComputedStyle(doc.documentElement);
+          if (htmlStyle) scrollPaddingTop = parseFloat(htmlStyle.scrollPaddingTop) || 0;
+        } catch (_err) {
+          scrollPaddingTop = 0;
+        }
+        try {
+          var sectionStyle = win.getComputedStyle(sections[0].node);
+          if (sectionStyle) scrollMarginTop = parseFloat(sectionStyle.scrollMarginTop) || 0;
+        } catch (_err) {
+          scrollMarginTop = 0;
+        }
+        if (scrollPaddingTop > 0 || scrollMarginTop > 0) {
+          threshold = Math.max(threshold, scrollPaddingTop + scrollMarginTop + COMPARE_TOP_GAP_PX);
+        }
+      }
+      return threshold;
+    }
+
+    function bottomOverride() {
+      var docEl = doc.documentElement;
+      var scrollTop = typeof win.scrollY === "number" ? win.scrollY : docEl && typeof docEl.scrollTop === "number" ? docEl.scrollTop : 0;
+      var viewportHeight = typeof win.innerHeight === "number" ? win.innerHeight : docEl && typeof docEl.clientHeight === "number" ? docEl.clientHeight : 0;
+      var scrollHeight = docEl ? Math.max(docEl.scrollHeight || 0, doc.body && doc.body.scrollHeight || 0) : 0;
+      return viewportHeight > 0 && scrollHeight > 0 && scrollTop + viewportHeight >= scrollHeight - COMPARE_BOTTOM_EPSILON_PX;
+    }
+
+    function computeFromLayout(closestMode) {
+      if (!hasLayout()) return "";
+      var threshold = getThreshold();
+      var chosen = sections[0].id;
+      if (closestMode) {
+        var bestDistance = Number.POSITIVE_INFINITY;
+        for (var c = 0; c < sections.length; c += 1) {
+          var rectC = sections[c].node.getBoundingClientRect();
+          var topC = rectC && typeof rectC.top === "number" ? rectC.top : 0;
+          var distance = Math.abs(topC - threshold);
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            chosen = sections[c].id;
+          }
+        }
+      } else {
+        for (var s = 0; s < sections.length; s += 1) {
+          var rect = sections[s].node.getBoundingClientRect();
+          if (rect && rect.top <= threshold) chosen = sections[s].id;
+          else break;
+        }
+      }
+      if (bottomOverride()) chosen = sections[sections.length - 1].id;
+      return chosen;
+    }
+
+    function computeFromVisible() {
+      var bestId = "";
+      var bestRatio = 0;
+      for (var s = 0; s < sections.length; s += 1) {
+        var ratio = visibleRatios[sections[s].id] || 0;
+        if (ratio > bestRatio) {
+          bestRatio = ratio;
+          bestId = sections[s].id;
+        }
+      }
+      return bestId;
+    }
+
+    function applyCandidate(chosen) {
+      if (!chosen) return;
+      if (clickTargetId) {
+        var targetId = clickTargetId;
+        var reached = chosen === targetId;
+        var expired = Date.now() - clickTargetTime > COMPARE_CLICK_LOCK_MS;
+        if (reached) {
+          clickTargetId = "";
+          setActive(targetId);
+          return;
+        }
+        if (expired) {
+          clickTargetId = "";
+          var closest = computeFromLayout(true);
+          setActive(closest || targetId || chosen);
+        }
+        return;
+      }
+      setActive(chosen);
+    }
+
+    function handleViewportChange() {
+      var chosen = computeFromLayout(false);
+      if (!chosen) chosen = computeFromVisible();
+      if (!chosen && clickTargetId) chosen = clickTargetId;
+      applyCandidate(chosen);
+    }
+
+    function requestViewportUpdate() {
+      if (ticking) return;
+      ticking = true;
+      var raf = typeof win.requestAnimationFrame === "function"
+        ? win.requestAnimationFrame.bind(win)
+        : function (cb) { return win.setTimeout(cb, 16); };
+      raf(function () {
+        ticking = false;
+        handleViewportChange();
+      });
+    }
+
+    function releaseClickTarget() {
+      clickTargetId = "";
+    }
+
+    for (var n = 0; n < items.length; n += 1) {
+      (function (entry) {
+        entry.node.addEventListener("click", function () {
+          clickTargetId = entry.id;
+          clickTargetTime = Date.now();
+          setActive(entry.id);
+        });
+      })(items[n]);
+    }
+
+    setActive(sections[0].id);
+
+    var observer = null;
+    if (typeof win.IntersectionObserver === "function") {
+      observer = new win.IntersectionObserver(function (entries) {
+        if (!entries || !entries.length) return;
+        for (var e = 0; e < entries.length; e += 1) {
+          var entry = entries[e];
+          if (!entry || !entry.target) continue;
+          var target = entry.target;
+          var id = typeof target.getAttribute === "function" ? cleanText(target.getAttribute("data-compare")) : "";
+          if (!id) continue;
+          visibleRatios[id] = entry.isIntersecting ? (entry.intersectionRatio || 1) : 0;
+        }
+        handleViewportChange();
+      }, { root: null, rootMargin: "0px", threshold: [0, 0.25, 0.5, 0.75, 1] });
+      for (var o = 0; o < sections.length; o += 1) observer.observe(sections[o].node);
+    }
+
+    if (typeof win.addEventListener === "function") {
+      win.addEventListener("scroll", requestViewportUpdate, { passive: true });
+      win.addEventListener("resize", requestViewportUpdate, { passive: true });
+      win.addEventListener("wheel", releaseClickTarget, { passive: true });
+      win.addEventListener("touchstart", releaseClickTarget, { passive: true });
+      win.addEventListener("pointerdown", releaseClickTarget, { passive: true });
+    }
+    if (typeof doc.addEventListener === "function") {
+      doc.addEventListener("keydown", releaseClickTarget);
+    }
+
+    if (hasLayout()) handleViewportChange();
+
+    void labels;
+    return {
+      getActive: function () { return currentId; },
+      setActive: setActive,
+      observer: observer,
+      update: handleViewportChange,
+      disconnect: function () {
+        if (observer && typeof observer.disconnect === "function") observer.disconnect();
+      }
+    };
+  }
+
   function getLessonTitle(doc) {
     var titleEl = doc.querySelector(".stage__lesson-title");
     var title = titleEl ? cleanText(titleEl.textContent) : "";
@@ -867,6 +1086,18 @@
       if (title) return title;
     }
     return cleanText(doc.title) || "ejemplo";
+  }
+
+  function getCodeTitle(doc, code) {
+    if (code && typeof code.closest === "function") {
+      var compare = code.closest(".compare");
+      if (compare) {
+        var compareTitle = compare.querySelector ? compare.querySelector(".compare__title") : null;
+        var titleText = compareTitle ? cleanText(compareTitle.textContent) : "";
+        if (titleText) return titleText;
+      }
+    }
+    return getLessonTitle(doc);
   }
 
   function enhanceCodeBlock(doc, win, labels, code) {
@@ -921,7 +1152,7 @@
       labLink.addEventListener("click", function () {
         var draft = {
           code: source,
-          title: getLessonTitle(doc),
+          title: getCodeTitle(doc, code),
           lang: siteLang
         };
         writeLabDraft(getStorage(win), draft);
@@ -1317,6 +1548,7 @@
     setupReveal(doc, global);
     initStage(doc, global, labels);
     initMap(doc, global, labels);
+    initCompareIndex(doc, global, labels);
     initCodeBlocks(doc, global, labels);
     initLab(doc, global, labels);
   }
@@ -1364,6 +1596,7 @@
     setupButtonFeedback: setupButtonFeedback,
     initStage: initStage,
     initMap: initMap,
+    initCompareIndex: initCompareIndex,
     enhanceCodeBlock: enhanceCodeBlock,
     initCodeBlocks: initCodeBlocks,
     initLab: initLab,
