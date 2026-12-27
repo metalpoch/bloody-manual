@@ -991,6 +991,292 @@ test("app v2: initLab ignora borrador de otro idioma y carga el preset 0 localiz
   assert.equal(app.readLabDraft(storage).code, presets[0].code);
 });
 
+test("app v2: initCompareIndex marca aria-current con IntersectionObserver y guardas", () => {
+  const doc = createFakeDocument({ page: "go", lang: "es" });
+  const win = createFakeWindow();
+  const observers = [];
+  class FakeIntersectionObserver {
+    constructor(callback, options) {
+      this.callback = callback;
+      this.options = options;
+      this.observed = [];
+      this.disconnected = false;
+      observers.push(this);
+    }
+    observe(target) { this.observed.push(target); }
+    disconnect() { this.disconnected = true; }
+  }
+  win.IntersectionObserver = FakeIntersectionObserver;
+
+  const item1 = makeElement(doc, "a", { className: "compare-index__item", attrs: { href: "#go-hola-mundo", "data-compare-link": "hola-mundo" } });
+  const item2 = makeElement(doc, "a", { className: "compare-index__item", attrs: { href: "#go-variables", "data-compare-link": "variables" } });
+  const section1 = makeElement(doc, "article", { className: "compare", attrs: { id: "go-hola-mundo", "data-compare": "hola-mundo" } });
+  const section2 = makeElement(doc, "article", { className: "compare", attrs: { id: "go-variables", "data-compare": "variables" } });
+  doc.body.appendChild(item1);
+  doc.body.appendChild(item2);
+  doc.body.appendChild(section1);
+  doc.body.appendChild(section2);
+
+  const controller = app.initCompareIndex(doc, win, app.getLabels(doc));
+  assert.ok(controller);
+  assert.equal(observers.length, 1);
+  assert.equal(observers[0].observed.length, 2);
+  assert.equal(observers[0].options.rootMargin, "0px");
+  assert.deepEqual(observers[0].options.threshold, [0, 0.25, 0.5, 0.75, 1]);
+  assert.equal(item1.getAttribute("aria-current"), "true");
+  assert.equal(item2.getAttribute("aria-current"), null);
+  assert.equal(item1.classList.contains("is-active"), true);
+  assert.equal(controller.getActive(), "hola-mundo");
+
+  observers[0].callback([{ target: section2, isIntersecting: true }]);
+  assert.equal(item1.getAttribute("aria-current"), null);
+  assert.equal(item2.getAttribute("aria-current"), "true");
+  assert.equal(controller.getActive(), "variables");
+
+  observers[0].callback([{ target: section2, isIntersecting: false }]);
+  assert.equal(controller.getActive(), "variables");
+
+  item1.dispatch("click");
+  assert.equal(item1.getAttribute("aria-current"), "true");
+  assert.equal(item2.getAttribute("aria-current"), null);
+  assert.equal(controller.getActive(), "hola-mundo");
+  controller.disconnect();
+  assert.equal(observers[0].disconnected, true);
+
+  const emptyDoc = createFakeDocument({ page: "go", lang: "es" });
+  assert.equal(app.initCompareIndex(emptyDoc, win, app.getLabels(emptyDoc)), null);
+
+  // Fallback sin IntersectionObserver: activo inicial y click siguen funcionando.
+  const fallbackDoc = createFakeDocument({ page: "go", lang: "es" });
+  const fallbackWin = createFakeWindow();
+  const f1 = makeElement(fallbackDoc, "a", { className: "compare-index__item", attrs: { "data-compare-link": "a" } });
+  const f2 = makeElement(fallbackDoc, "a", { className: "compare-index__item", attrs: { "data-compare-link": "b" } });
+  const fs1 = makeElement(fallbackDoc, "article", { className: "compare", attrs: { "data-compare": "a" } });
+  const fs2 = makeElement(fallbackDoc, "article", { className: "compare", attrs: { "data-compare": "b" } });
+  fallbackDoc.body.appendChild(f1);
+  fallbackDoc.body.appendChild(f2);
+  fallbackDoc.body.appendChild(fs1);
+  fallbackDoc.body.appendChild(fs2);
+  const fallback = app.initCompareIndex(fallbackDoc, fallbackWin, app.getLabels(fallbackDoc));
+  assert.ok(fallback);
+  assert.equal(fallback.observer, null);
+  assert.equal(f1.getAttribute("aria-current"), "true");
+  f2.dispatch("click");
+  assert.equal(fallback.getActive(), "b");
+});
+
+test("app v2: initCompareIndex elige por top geométrico con secciones altas y mapa 1:1 en 14 casos", () => {
+  const doc = createFakeDocument({ page: "go", lang: "es" });
+  doc.documentElement.scrollHeight = 9000;
+  const win = createFakeWindow();
+  win.innerHeight = 900;
+  win.scrollY = 0;
+  const observers = [];
+  class FakeIO {
+    constructor(callback, options) {
+      this.callback = callback;
+      this.options = options;
+      this.observed = [];
+      observers.push(this);
+    }
+    observe(target) { this.observed.push(target); }
+    disconnect() {}
+  }
+  win.IntersectionObserver = FakeIO;
+  const items = [];
+  const sections = [];
+  for (let i = 0; i < 14; i += 1) {
+    const id = "caso-" + i;
+    const item = makeElement(doc, "a", { className: "compare-index__item", attrs: { "data-compare-link": id } });
+    const section = makeElement(doc, "article", { className: "compare", attrs: { "data-compare": id } });
+    doc.body.appendChild(item);
+    doc.body.appendChild(section);
+    items.push(item);
+    sections.push(section);
+  }
+  let tops = sections.map((_, i) => 400 + i * 500);
+  sections.forEach((section, i) => {
+    section.getBoundingClientRect = () => ({ top: tops[i], height: 800 });
+  });
+
+  const controller = app.initCompareIndex(doc, win, app.getLabels(doc));
+  assert.ok(controller);
+  assert.equal(observers[0].observed.length, 14);
+  assert.equal(controller.getActive(), "caso-0");
+  assert.equal(items[0].getAttribute("aria-current"), "true");
+
+  // Dos secciones altas visibles: elige la última con top <= 120 (caso-1), no la primera del DOM.
+  tops = sections.map((_, i) => (i === 0 ? -700 : i === 1 ? 60 : 600 + i * 500));
+  observers[0].callback([
+    { target: sections[0], isIntersecting: true, intersectionRatio: 0.55 },
+    { target: sections[1], isIntersecting: true, intersectionRatio: 0.9 }
+  ]);
+  assert.equal(controller.getActive(), "caso-1");
+  assert.equal(items[1].getAttribute("aria-current"), "true");
+  assert.equal(items[0].getAttribute("aria-current"), null);
+
+  // Si la siguiente sección aún no cruza el umbral (top 200 > 120), gana la anterior aunque su ratio sea menor.
+  tops[0] = -100;
+  tops[1] = 200;
+  observers[0].callback([
+    { target: sections[0], isIntersecting: true, intersectionRatio: 0.2 },
+    { target: sections[1], isIntersecting: true, intersectionRatio: 0.95 }
+  ]);
+  assert.equal(controller.getActive(), "caso-0");
+
+  // Al final del scroll se garantiza la última sección aunque su top no haya cruzado el umbral.
+  win.scrollY = 8100;
+  tops = sections.map((_, i) => 500 + i * 100);
+  observers[0].callback([{ target: sections[13], isIntersecting: true, intersectionRatio: 0.8 }]);
+  assert.equal(controller.getActive(), "caso-13");
+  assert.equal(items[13].getAttribute("aria-current"), "true");
+
+  // Click en cada uno de los 14 chips: mapa 1:1 exacto y target fijado.
+  win.scrollY = 0;
+  tops = sections.map((_, i) => 400 + i * 500);
+  for (let i = 0; i < items.length; i += 1) {
+    items[i].dispatch("click");
+    assert.equal(controller.getActive(), "caso-" + i);
+    assert.equal(items[i].getAttribute("aria-current"), "true");
+    const activeCount = items.filter((node) => node.getAttribute("aria-current") === "true").length;
+    assert.equal(activeCount, 1);
+  }
+
+  // Un observer inmediato con layout viejo no pisa el target del click hasta que el layout lo alcanza.
+  items[9].dispatch("click");
+  assert.equal(controller.getActive(), "caso-9");
+  tops = sections.map((_, i) => (i === 2 ? 80 : 700 + i * 500));
+  observers[0].callback([{ target: sections[2], isIntersecting: true, intersectionRatio: 0.9 }]);
+  assert.equal(controller.getActive(), "caso-9");
+  assert.equal(items[9].getAttribute("aria-current"), "true");
+  tops = sections.map((_, i) => (i === 9 ? 90 : i < 9 ? -800 : 700 + i * 500));
+  observers[0].callback([{ target: sections[9], isIntersecting: true, intersectionRatio: 0.6 }]);
+  assert.equal(controller.getActive(), "caso-9");
+});
+
+test("app v2: initCompareIndex usa umbral combinado scroll-padding+scroll-margin y closest al expirar", () => {
+  const doc = createFakeDocument({ page: "go", lang: "es" });
+  doc.documentElement.scrollHeight = 9000;
+  const win = createFakeWindow();
+  win.innerHeight = 900;
+  win.scrollY = 0;
+  const observers = [];
+  class FakeIO {
+    constructor(callback, options) {
+      this.callback = callback;
+      this.options = options;
+      this.observed = [];
+      observers.push(this);
+    }
+    observe(target) { this.observed.push(target); }
+    disconnect() {}
+  }
+  win.IntersectionObserver = FakeIO;
+  const items = [];
+  const sections = [];
+  for (let i = 0; i < 3; i += 1) {
+    const id = "caso-" + i;
+    const item = makeElement(doc, "a", { className: "compare-index__item", attrs: { "data-compare-link": id } });
+    const section = makeElement(doc, "article", { className: "compare", attrs: { "data-compare": id } });
+    doc.body.appendChild(item);
+    doc.body.appendChild(section);
+    items.push(item);
+    sections.push(section);
+  }
+  let tops = [-300, 176, 1200];
+  sections.forEach((section, i) => {
+    section.getBoundingClientRect = () => ({ top: tops[i], height: 700 });
+  });
+  let offsets = { padding: 84, margin: 92 };
+  win.getComputedStyle = (node) => node === doc.documentElement
+    ? { scrollPaddingTop: offsets.padding + "px", scrollMarginTop: "0px" }
+    : { scrollPaddingTop: "0px", scrollMarginTop: offsets.margin + "px" };
+
+  const controller = app.initCompareIndex(doc, win, app.getLabels(doc));
+  // 1440: scroll-padding 84 + scroll-margin 92 + 24 = 200 -> top 176 sí cruza el umbral.
+  assert.equal(controller.getActive(), "caso-1");
+  assert.equal(items[1].getAttribute("aria-current"), "true");
+
+  // 390: scroll-padding 72 + scroll-margin 80 + 24 = 176 -> top 152 también cruza.
+  offsets = { padding: 72, margin: 80 };
+  tops = [-300, 152, 1200];
+  controller.update();
+  assert.equal(controller.getActive(), "caso-1");
+
+  // Sin offset combinado (umbral 120) y top 176: el click fija el target; al expirar, closest elige caso-1.
+  win.getComputedStyle = undefined;
+  tops = [-300, 176, 1200];
+  const realNow = Date.now;
+  let now = 10000;
+  Date.now = () => now;
+  try {
+    items[1].dispatch("click");
+    assert.equal(controller.getActive(), "caso-1");
+    observers[0].callback([{ target: sections[0], isIntersecting: true, intersectionRatio: 0.5 }]);
+    assert.equal(controller.getActive(), "caso-1");
+    now = 12000;
+    observers[0].callback([{ target: sections[0], isIntersecting: true, intersectionRatio: 0.5 }]);
+    assert.equal(controller.getActive(), "caso-1");
+    assert.equal(items[1].getAttribute("aria-current"), "true");
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("app v2: comparador Go/Blood copia ambos y solo Blood abre laboratorio, sin editores", async () => {
+  const storage = createMapStorage();
+  const doc = createFakeDocument({ page: "go", lang: "es", title: "Go ↔ Blood · Bloody Manual" });
+  const win = createFakeWindow({ storage, href: "http://localhost/es/go" });
+  const article = makeElement(doc, "article", { className: "compare", attrs: { id: "go-hola-mundo", "data-compare": "hola-mundo" } });
+  const title = makeElement(doc, "h2", { className: "compare__title", text: "Hola mundo y main" });
+  article.appendChild(title);
+  function addCode(lang, source) {
+    const pre = doc.createElement("pre");
+    const code = makeElement(doc, "code", { className: "language-" + lang, text: source });
+    pre.appendChild(code);
+    article.appendChild(pre);
+    return code;
+  }
+  const goSource = "package main\n\nfunc main() { println(\"hola\") }";
+  const bloodSource = "pub fn main() needs { std.sys.Stdio } {}";
+  const bloodrunSource = 'test "hola" { assert true }';
+  addCode("go", goSource);
+  addCode("blood", bloodSource);
+  addCode("bloodrun", bloodrunSource);
+  doc.body.appendChild(article);
+  const beforeTextareas = doc.createdTags.filter((tag) => tag === "textarea").length;
+
+  const controllers = app.initCodeBlocks(doc, win, app.getLabels(doc));
+  assert.equal(controllers.length, 3);
+  assert.equal(doc.createdTags.filter((tag) => tag === "textarea").length, beforeTextareas);
+  assert.equal(doc.querySelectorAll("textarea, .playground, .editor, [data-run], [data-lab-editor]").length, 0);
+  assert.equal(controllers[0].wrapper.querySelector(".codeblock__lang").textContent, "go");
+  assert.equal(controllers[0].labLink, null);
+  assert.ok(controllers[0].copyButton);
+  assert.equal(controllers[1].labLink.href, "/es/lab");
+  assert.equal(controllers[2].labLink.href, "/es/lab");
+
+  controllers[0].copyButton.dispatch("click");
+  await flushMicrotasks();
+  assert.deepEqual(win.clipboardWrites, [goSource]);
+  assert.equal(controllers[0].copyButton.textContent, "Copiado");
+  win.runNextTimer();
+  assert.equal(controllers[0].copyButton.textContent, "Copiar");
+
+  controllers[1].labLink.dispatch("click");
+  assert.deepEqual(app.readLabDraft(storage), {
+    code: bloodSource,
+    title: "Hola mundo y main",
+    lang: "es"
+  });
+  controllers[2].labLink.dispatch("click");
+  assert.deepEqual(app.readLabDraft(storage), {
+    code: bloodrunSource,
+    title: "Hola mundo y main",
+    lang: "es"
+  });
+});
+
 test("app v2: reveal sin IntersectionObserver y video con reduced-motion", () => {
   const doc = createFakeDocument();
   const reveal = makeElement(doc, "section", { attrs: { "data-reveal": "" } });
@@ -1203,6 +1489,14 @@ test("assets: sin eval/innerHTML/URLs externas/@import y fuentes locales present
   assert.doesNotMatch(workerSource, /blood_result_(ptr|len)/);
   assert.match(cssSource, /\.lab__poster\s*\{/);
   assert.match(cssSource, /\.lab__poster img\s*\{/);
+  assert.match(cssSource, /\.compare-page\s*\{/);
+  assert.match(cssSource, /\.compare__grid\s*\{/);
+  assert.match(cssSource, /\.compare__side--blood\s*\{/);
+  assert.match(cssSource, /\.go-banner\s*\{/);
+  assert.match(cssSource, /\.closing-band__actions\s*\{/);
+  assert.match(cssSource, /\.closing-band > \.btn\s*\{[^}]*width:\s*100%/);
+  assert.doesNotMatch(cssSource, /\.compare\s*\{[^}]*scroll-margin-top/);
+  assert.match(cssSource, /@media \(max-width: 960px\)\s*\{/);
 
   const fonts = [
     "Anton-400.woff2",
@@ -1277,4 +1571,6 @@ test("docs/DESIGN.md documenta todos los tokens usados por styles.css", () => {
   for (const token of new Set(used)) {
     assert.ok(defined.has(token), "token usado sin definir: " + token);
   }
+  assert.match(design, /`bp-compare`/);
+  assert.match(design, /`--compare-max`/);
 });

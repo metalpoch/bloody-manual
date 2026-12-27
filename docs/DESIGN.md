@@ -190,6 +190,7 @@ Mono; números y contadores con `font-variant-numeric: tabular-nums`; sin fuente
 |-------|-------|-----|
 | `--page-max` | `1200px` | Ancho máximo editorial de landing/map/stage |
 | `--page-wide` | `1320px` | Ancho máximo del laboratorio |
+| `--compare-max` | `1240px` | Ancho máximo del comparador Go ↔ Blood |
 | `--page-pad` | `clamp(1rem, 4vw, 2.5rem)` | Padding horizontal fluido |
 | `--hero-min-height` | `46rem` | Altura mínima del hero en escritorio (78vh como límite fluido) |
 | `--topbar-height` | `4.25rem` | Altura de topbar sticky |
@@ -263,6 +264,7 @@ Los media queries no admiten custom properties; se documentan aquí y se usan li
 | Breakpoint lógico | Valor | Comportamiento |
 |-------------------|-------|----------------|
 | `bp-lg` | `max-width: 1024px` | Hero 1 columna y arte 16/9; manifiesto 1 columna; level-strip 2 columnas; stage 1 columna con rail horizontal scroll; lab 1 columna (rail → editor → consola); se oculta arte de cabecera de nivel |
+| `bp-compare` | `max-width: 960px` | Comparador Go ↔ Blood: `.compare__grid` pasa de 2 columnas a 1; `.compare-index` es estático por defecto (no sticky) y se compacta; cabecera y banner se compactan |
 | `bp-md` | `max-width: 768px` | Topbar compacta (`--topbar-height-sm`); nav móvil con toggle opcional y backdrop; bandas y level-strip 1 columna; filas de lección en 3 áreas; acciones de lab apiladas; footer en columna |
 | `bp-sm` | `max-width: 520px` | Displays escalan (`--text-display-*`); padding táctil compacto; gutter y editor/consola compactos (`--lab-gutter-sm: 2.5rem`, `--lab-editor-height-sm: 22rem`, `--lab-console-min: 9rem`); acciones hero a ancho completo; editor/consola/código a `--text-xs` |
 | `max-width` | `1280px` / `1440px` | Sin media propia: layout fluido con `--page-max`/`--page-wide` y `clamp()` |
@@ -300,7 +302,9 @@ Los media queries no admiten custom properties; se documentan aquí y se usan li
   display, párrafo y botón fantasma; `.band__media` con `level-N.jpg`, marco y halftone.
 - `.path-preview` + `.level-strip` + `.level-card`: preview de los 4 niveles con figura,
   número rojo, nombre display y meta; hover eleva con borde rojo y `--shadow-panel`.
-- `.closing-band`: cierre con display grande y CTA final al laboratorio.
+- `.closing-band`: cierre con display grande y CTA final al laboratorio. Acepta dos acciones
+  (`.closing-band__actions` en flex wrap o `.btn` hermanos directos con separación) para el
+  CTA secundario a `/{lang}/go`; en `<=520px` los botones pasan a ancho completo.
 
 ### 5.3 Mapa del curso (`.map-page`)
 
@@ -368,7 +372,45 @@ El timeout de 5 s (`RUN_TIMEOUT_MS`) y la terminación/recreación del worker vi
 el worker (`playground-worker.js`) carga `/assets/playground.wasm` con cero imports y usa el
 ABI `blood_run(src_ptr, src_len, out_ptr, out_cap)`.
 
-### 5.6 404 y utilidades
+### 5.6 Comparador Go ↔ Blood (`.compare-page`)
+
+- `.compare-page`: `main` centrado con `--compare-max`, padding `--page-pad`, sin sidebar ni
+  contador de lecciones; se apoya en el fondo negro/grid y tipografía Blood.
+- `.compare-hero`: cabecera editorial con kicker rojo, `.compare-hero__title.display`
+  (`--text-display-lg`), lead mono `--color-muted` y `.compare-hero__note` con borde izquierdo
+  de acento rojo (honestidad Go vs Blood pre-alpha).
+- `.compare-index`: índice de chips mono en flex wrap; **base no es sticky** (el contrato lo
+  deja opcional; se mantiene estático en todos los tamaños). `.compare-index__item` con borde
+  1px, número rojo `.compare-index__num`, hover y estado activo `[aria-current="true"]` con
+  borde y fondo `--color-blood-soft`; `app.js` mantiene el activo con `IntersectionObserver`
+  y cálculo geométrico: umbral combinado de `scroll-padding-top` (global en `html`) +
+  `scroll-margin-top` de la sección + margen de seguridad, última sección con
+  `top <= umbral`, override de la última sección al final del scroll, fallback de mayor
+  intersección normalizada y click directo con target fijado hasta que el layout lo alcanza
+  (al expirar, sección con `top` más cercano al umbral).
+- `.compare-list`: lista de 14 `.compare` (uno por caso, ancla `#go-<slug>`). Cada `.compare`
+  tiene borde inferior 1px, `.compare__head` con número
+  display rojo `.compare__num`, tag de categoría `.compare__tag`, título display
+  `.compare__title` y resumen `.compare__summary`. Las anclas usan únicamente el
+  `scroll-padding-top` global de `html` (sin `scroll-margin-top` duplicado en `.compare`).
+- `.compare__grid`: grid de 2 columnas iguales (`repeat(2, minmax(0, 1fr))`) con gap de tokens.
+  `.compare__side` es panel con borde 1px, `min-width: 0` y overflow contenido; cabecera
+  `.compare__side-head` con badge `.compare__lang` (Go: neutro hueso sobre `--color-panel-2`;
+  Blood: blanco sobre `--color-blood`). El lado Blood marca su borde con `--color-blood-line`.
+  Los `pre > code` reutilizan el `codeblock` enhancer (Copiar en Go y Blood; Abrir en
+  laboratorio solo Blood/Bloodrun), adaptado a ancho completo con scroll horizontal interno y
+  sin editores/ejecución en la página. `.compare__note` mono pequeña al pie de cada lado.
+- `.compare__verdict`: línea inferior con borde izquierdo rojo `--border-width-marker`, kicker
+  rojo y `.compare__verdict-text` mono en `--text-md`.
+- `.go-banner`: banda 1px en `/{lang}/ruta` con borde izquierdo rojo, texto muted/strong y CTA
+  flexible (`.btn`), se apila y ocupa ancho completo en móvil.
+- Breakpoint `bp-compare` (`max-width: 960px`): `.compare__grid` pasa a 1 columna,
+  `.compare-index` (ya estático por defecto) se compacta, `.compare__head` reduce gap y el
+  banner se alinea al inicio; en `<=520px` la cabecera del caso se apila y los botones del
+  cierre de landing (`.closing-band__actions .btn` y hermanos directos `.closing-band > .btn`)
+  pasan a ancho completo con `display: flex; width: 100%; margin-left: 0`.
+
+### 5.7 404 y utilidades
 
 - `.notfound` (también `.notfound-page` como alias): `main` centrado en `--page-max`;
   `.notfound__inner` en columna con kicker, `.notfound__title.display`
@@ -440,7 +482,7 @@ ABI `blood_run(src_ptr, src_len, out_ptr, out_cap)`.
 - [ ] Usa los tokens de este documento; sin colores/tamaños mágicos fuera de `:root`.
 - [ ] Estética Blood: negro/rojo/bone, Anton display + IBM Plex Mono, bordes 1px, halftone o
       dot-grid sutiles, sin tarjetas genéricas ni look dashboard.
-- [ ] Regiones y jerarquía claras en landing, mapa, stage, lab y 404.
+- [ ] Regiones y jerarquía claras en landing, mapa, stage, lab, comparador Go ↔ Blood y 404.
 - [ ] Estados vacío/carga/error/éxito definidos y verificados.
 - [ ] Foco visible, teclado (←/→, Ctrl/Cmd+Enter, Escape), contraste AA y
       `prefers-reduced-motion` comprobados.
