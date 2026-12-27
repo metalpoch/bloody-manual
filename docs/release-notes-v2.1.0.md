@@ -1,9 +1,9 @@
 # Notas de release — bloody-manual v2.1.0
 
 **Fecha:** 2026-12-27
-**Estado:** preparada en `dev` para merge/tag/release `v2.1.0`, con QA **APTO CON RESERVAS**
-(Chromium 161; reserva: Firefox no disponible en el entorno); pendiente del orquestador:
-fusionar el cierre documental, merge `dev` → `main`, tag anotado `v2.1.0` y GitHub Release.
+**Estado:** publicada (tag `v2.1.0`; merge `dev` → `main` PR #38, commit `70122e2`; [GitHub
+Release](https://github.com/metalpoch/bloody-manual/releases/tag/v2.1.0)). QA **APTO CON
+RESERVAS** (Chromium 161; reserva: Firefox no disponible en el entorno).
 
 ## Resumen
 
@@ -115,8 +115,9 @@ troubleshooting.
 - **Veredicto QA APTO CON RESERVAS**: QA v2.1 verificada en Chromium 161; **Firefox no estaba
   disponible en el entorno** y queda como reserva declarada, pendiente de ejecutar cuando haya
   binario.
-- **Publicación pendiente**: el merge `dev` → `main`, el tag anotado `v2.1.0` y la GitHub
-  Release los realiza el orquestador tras fusionar el cierre documental.
+- **Publicación**: `v2.1.0` publicada desde `main` con tag anotado `v2.1.0` y GitHub Release
+  (https://github.com/metalpoch/bloody-manual/releases/tag/v2.1.0); merge `dev` → `main` en
+  PR #38, commit `70122e2`; `v2.0.0` queda como release histórica superseded por `v2.1.0`.
 
 ## Enlaces permitidos
 
