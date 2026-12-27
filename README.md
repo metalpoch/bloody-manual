@@ -9,10 +9,9 @@ distribuye como imagen Docker multi-stage.
 
 ## Estado actual
 
-- Versión: **v2.1.1** (patch de syntax highlighting estático; preparada para
-  merge/tag/release; pendiente del orquestador; ver `docs/PLAN.md` y
-  `docs/release-notes-v2.1.1.md`). `v2.1.0` y `v2.0.0` quedan como releases históricas
-  superseded.
+- Versión: **v2.1.1** publicada (tag `v2.1.1`; [GitHub Release](https://github.com/metalpoch/bloody-manual/releases/tag/v2.1.1)).
+  Ver `docs/PLAN.md` y `docs/release-notes-v2.1.1.md`; `v2.1.0` y `v2.0.0` quedan como
+  releases históricas superseded.
 - Calidad: `./scripts/odd.sh validate all` en verde (**60 pruebas Blood + 28 JS = 88 tests**,
   lint 0 findings y build completo); CI en verde en los PRs v2 fusionados.
 - QA v2.1.1 completada en Chromium 161 con veredicto **APTO CON RESERVAS**: **155/155 OK**
