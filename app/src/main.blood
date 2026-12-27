@@ -1,9 +1,261 @@
 namespace bloody_manual
 
-pub fn main() -> u8 {
-    0u8
+@derive(Eq, Show, Copy)
+pub enum CliAction {
+    Run,
+    Help,
+    Version,
 }
 
-test "scaffold" {
-    assert true
+@derive(Eq, Show, Copy)
+pub enum CliError {
+    InvalidPort,
+    MissingPortValue,
+    UnknownOption,
+    UnexpectedArgument,
+}
+
+@derive(Copy)
+pub struct ParsedCli {
+    pub action: CliAction,
+    pub port: Option<u16>,
+}
+
+pub fn help_text() -> str {
+    "Uso: bloody-manual [--port N] [--help] [--version]\n\nServidor web local del tutorial Bloody Manual.\n\nOpciones:\n  --port N    Puerto local (1..65535); por defecto PORT o 8080\n  --help      Muestra esta ayuda y sale\n  --version   Muestra la versión y sale\n\nVariables de entorno:\n  PORT                       Puerto por defecto si no se pasa --port\n  BLOODY_MANUAL_CONTENT_DIR  Directorio de contenido (por defecto content)\n  BLOODY_MANUAL_WEB_DIR      Directorio web/assets (por defecto web)\n"
+}
+
+pub fn parse_port(text: str) -> u16 fails { CliError } {
+    let n: u64 = try {
+        std.num.parse_u64(text)?
+    } catch {
+        std.Malformed { .. } => fail CliError.InvalidPort,
+        std.Overflow {} => fail CliError.InvalidPort,
+    }
+    if n < 1u64 || n > 65535u64 {
+        fail CliError.InvalidPort
+    }
+    n.to_u16()
+}
+
+pub fn parse_cli(args: Vec<str>) -> ParsedCli fails { CliError } {
+    let action: CliAction = .Run
+    let port: Option<u16> = .None
+    let i: u64 = 0u64
+    while i < args.len() {
+        let arg: str = args[i].clone()
+        if arg == "--help" || arg == "-h" {
+            return ParsedCli { action: .Help, port: .None }
+        } else if arg == "--version" {
+            return ParsedCli { action: .Version, port: .None }
+        } else if arg == "--port" {
+            if i + 1u64 >= args.len() {
+                fail CliError.MissingPortValue
+            }
+            let p: u16 = parse_port(args[i + 1u64])?
+            port = .Some(p)
+            i += 2u64
+        } else if arg.starts_with("--port=") {
+            let value: str = arg[7u64..arg.len()].clone()
+            let p: u16 = parse_port(value)?
+            port = .Some(p)
+            i += 1u64
+        } else if arg.starts_with("-") {
+            fail CliError.UnknownOption
+        } else {
+            fail CliError.UnexpectedArgument
+        }
+    }
+    ParsedCli { action, port }
+}
+
+pub fn resolve_port(override_port: Option<u16>, env_port: Option<str>) -> u16 fails { CliError } {
+    match override_port {
+        .Some(p) => p,
+        .None => match env_port {
+            .Some(text) => {
+                if text.len() == 0u64 {
+                    fail CliError.InvalidPort
+                } else {
+                    parse_port(text)?
+                }
+            },
+            .None => DEFAULT_PORT,
+        },
+    }
+}
+
+pub fn resolve_dir(cwd: str, dir: str) -> str {
+    if dir.len() == 0u64 {
+        cwd.clone()
+    } else if std.path.is_abs(dir) {
+        dir.clone()
+    } else {
+        std.path.join(cwd, dir)
+    }
+}
+
+pub fn cli_error_message(err: CliError) -> str {
+    match err {
+        .InvalidPort => "el puerto debe ser un entero entre 1 y 65535",
+        .MissingPortValue => "falta el valor para --port",
+        .UnknownOption => "opción desconocida (usa --help para ver la ayuda)",
+        .UnexpectedArgument => "argumento inesperado (usa --help para ver la ayuda)",
+    }
+}
+
+priv fn env_or(name: str, default: str) -> str needs { std.sys.Env } {
+    match std.sys.Env.var(name) {
+        .Some(v) => if v.len() > 0u64 { v } else { default.clone() },
+        .None => default.clone(),
+    }
+}
+
+priv fn write_stdout(text: str) -> u8 needs { std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out(text)?
+        0u8
+    } catch {
+        std.sys.IoError { .. } => 1u8,
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    let parsed: ParsedCli = match (try parse_cli(std.os.args())) {
+        .Ok(p) => p,
+        .Err(err) => {
+            std.sys.Stdio.eprintln("bloody-manual: ${cli_error_message(err)}")
+            return 1u8
+        },
+    }
+    if parsed.action is .Help {
+        return write_stdout(help_text())
+    }
+    if parsed.action is .Version {
+        return write_stdout("bloody-manual ${APP_VERSION}\n")
+    }
+
+    let env_port: Option<str> = std.sys.Env.var("PORT")
+    let port: u16 = match (try resolve_port(parsed.port, env_port)) {
+        .Ok(p) => p,
+        .Err(err) => {
+            std.sys.Stdio.eprintln("bloody-manual: ${cli_error_message(err)}")
+            return 1u8
+        },
+    }
+
+    let cwd: str = try {
+        std.sys.Fs.resolve(".")?
+    } catch {
+        std.sys.IoError { .. } => ".",
+    }
+    let content_raw: str = env_or("BLOODY_MANUAL_CONTENT_DIR", "content")
+    let web_raw: str = env_or("BLOODY_MANUAL_WEB_DIR", "web")
+    let content_dir: str = resolve_dir(cwd, content_raw)
+    let web_dir: str = resolve_dir(cwd, web_raw)
+
+    provide { Site(move content_dir, move web_dir) } {
+        try {
+            http.serve(port)?
+            0u8
+        } catch {
+            http.RouteConflict.Duplicate { .. }
+            | http.RouteConflict.AmbiguousParam { .. }
+            | http.RouteConflict.AmbiguousAffix { .. }
+            | http.RouteConflict.DuplicateRouteId { .. }
+            | http.RouteConflict.InvalidPattern { .. }
+            | http.RouteConflict.BacktrackLimitExceeded { .. } => {
+                std.sys.Stdio.eprintln("bloody-manual: no se pudieron registrar las rutas del servidor")
+                1u8
+            },
+            std.sys.IoError { kind, path } => {
+                std.sys.Stdio.eprintln("bloody-manual: no se pudo arrancar el servidor en 127.0.0.1:${port}: $path ($kind)")
+                1u8
+            },
+        }
+    }
+}
+
+priv fn port_error_of(text: str) -> Option<CliError> {
+    try {
+        let _ = parse_port(text)?
+        Option<CliError>.None
+    } catch {
+        e => .Some(e),
+    }
+}
+
+priv fn cli_error_of(args: Vec<str>) -> Option<CliError> {
+    try {
+        let _ = parse_cli(args)?
+        Option<CliError>.None
+    } catch {
+        e => .Some(e),
+    }
+}
+
+priv fn env_port_error_of(text: str) -> Option<CliError> {
+    try {
+        let _ = resolve_port(.None, .Some(text.clone()))?
+        Option<CliError>.None
+    } catch {
+        e => .Some(e),
+    }
+}
+
+test "parse_port accepts valid ports and rejects invalid" {
+    assert parse_port("1")? == 1u16
+    assert parse_port("8080")? == 8080u16
+    assert parse_port("65535")? == 65535u16
+    assert port_error_of("0") == .Some(CliError.InvalidPort)
+    assert port_error_of("65536") == .Some(CliError.InvalidPort)
+    assert port_error_of("abc") == .Some(CliError.InvalidPort)
+    assert port_error_of("-1") == .Some(CliError.InvalidPort)
+    assert port_error_of("999999999999999999999999") == .Some(CliError.InvalidPort)
+}
+
+test "parse_cli handles port, help, version and errors" {
+    let a: ParsedCli = parse_cli(["--port", "9090"])?
+    assert a.action == CliAction.Run
+    assert a.port == .Some(9090u16)
+
+    let b: ParsedCli = parse_cli(["--port=1234"])?
+    assert b.port == .Some(1234u16)
+
+    let c: ParsedCli = parse_cli([])?
+    assert c.action == CliAction.Run
+    assert c.port is .None
+
+    assert parse_cli(["--help"])?.action == CliAction.Help
+    assert parse_cli(["-h"])?.action == CliAction.Help
+    assert parse_cli(["--version"])?.action == CliAction.Version
+
+    assert cli_error_of(["--port"]) == .Some(CliError.MissingPortValue)
+    assert cli_error_of(["--port", "0"]) == .Some(CliError.InvalidPort)
+    assert cli_error_of(["--nope"]) == .Some(CliError.UnknownOption)
+    assert cli_error_of(["extra"]) == .Some(CliError.UnexpectedArgument)
+}
+
+test "resolve_port falls back to env and default" {
+    assert resolve_port(.Some(9090u16), .Some("1234"))? == 9090u16
+    assert resolve_port(.None, .Some("1234"))? == 1234u16
+    assert resolve_port(.None, .None)? == 8080u16
+    assert env_port_error_of("0") == .Some(CliError.InvalidPort)
+    assert env_port_error_of("abc") == .Some(CliError.InvalidPort)
+    assert env_port_error_of("") == .Some(CliError.InvalidPort)
+}
+
+test "resolve_dir resolves relative paths against cwd" {
+    assert resolve_dir("/work", "content") == "/work/content"
+    assert resolve_dir("/work", "/var/content") == "/var/content"
+    assert resolve_dir("/work", "") == "/work"
+}
+
+test "help and version text are present" {
+    assert help_text().contains("--port N")
+    assert help_text().contains("--help")
+    assert help_text().contains("--version")
+    assert help_text().contains("BLOODY_MANUAL_CONTENT_DIR")
+    assert APP_VERSION == "0.1.0"
+    assert cli_error_message(.InvalidPort).contains("1 y 65535")
 }
