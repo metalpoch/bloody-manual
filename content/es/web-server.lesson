@@ -42,7 +42,7 @@ blood pkg lock
 blood check
 ```
 
-## API y capa en memoria
+## API tipada con @derive(http.Api)
 
 `@derive(http.Api)` sobre un `service` genera el router, el servidor `Notas.Http.App` y un
 cliente tipado `Notas.Http.Client`. Cada operación se anota con `@http.get`, `@http.post`,
@@ -50,6 +50,8 @@ etc.; `@http.post(path: "/notas", status: 201)` indica el código de éxito y
 `@http.body(borrador)` enlaza el receptor del cuerpo JSON. Los fallos declarados con `fails`
 se traducen a respuestas HTTP (`std.NotFound` → 404, `std.Malformed` → 400,
 `std.sys.IoError` → 500).
+
+En `src/api.blood`:
 
 ```blood
 namespace notas
@@ -72,6 +74,19 @@ service Notas {
     @http.body(borrador)
     fn agregar(borrador: Nota.Borrador) -> Nota
 }
+```
+
+## Capa en memoria, arranque y prueba Loopback
+
+La `layer Notas.Memoria` implementa el servicio y guarda las notas en memoria; `main`
+inyecta el host, la capa y el router con `provide`, y arranca `http.serve(8080)`. La prueba
+usa `http.Call.Loopback` para entregar las peticiones del cliente derivado directamente a la
+aplicación, sin abrir sockets.
+
+En `src/memoria.blood`:
+
+```blood
+namespace notas
 
 layer Notas.Memoria: Notas {
     let notas: std.sync.Shared<std.sync.Mutex<Vec<Nota>>> = std.sync.Shared.new_mutex<Vec<Nota>>([])
@@ -111,7 +126,7 @@ test "crear y leer una nota" {
 }
 ```
 
-Detalles importantes:
+## Detalles de ejecución y alcance
 
 - `provide { std.sys.Host, Notas.Memoria, Notas.Http.App }` conecta el host real del sistema
   (red, reloj, etc.), la capa de datos en memoria y el router derivado. `http.serve(8080)`

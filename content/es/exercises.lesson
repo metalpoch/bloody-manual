@@ -10,9 +10,10 @@ summary: Seis ejercicios progresivos con objetivo, código inicial, resultado es
 final escribiendo programas pequeños y verificándolos con `assert` y `blood test`.
 
 Resuelve cada ejercicio en un archivo de un proyecto Blood (por ejemplo `src/main.blood`) y
-ejecuta `blood test`. Los bloques `bloodrun` se pueden pegar además en el
-[playground](/{{lang}}/playground). Para cada ejercicio tienes el objetivo, el enunciado, un
-código inicial, el resultado esperado, una pista y la solución o criterios de verificación.
+ejecuta `blood test`. Los bloques `bloodrun` se pueden practicar en el
+[laboratorio](/{{lang}}/lab); la lección de [playground](/{{lang}}/playground) explica el
+sandbox. Para cada ejercicio tienes el objetivo, el enunciado, un código inicial, el resultado
+esperado, una pista y la solución o criterios de verificación.
 
 ## Ejercicio 1 — Funciones y recursión
 
@@ -256,7 +257,9 @@ Pista: `let` ya es mutable; un parámetro `move` se consume en la llamada y tras
 puedes reutilizarlo. Puedes clonar antes de mover si necesitas dos valores. Para el promedio,
 declara `fails { ErrorDivision }` y propaga con `?`.
 
-Solución y criterios de verificación (debe compilar y pasar con `blood test`):
+## Ejercicio 5 — Solución y criterios de verificación
+
+La solución debe compilar y pasar con `blood test`:
 
 ```blood
 namespace ejemplo.ej5
