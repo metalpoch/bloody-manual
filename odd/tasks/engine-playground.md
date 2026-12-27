@@ -25,7 +25,7 @@ el motor/intérprete didáctico en Blood y exportarlo a `wasm32-unknown-unknown`
 Lee antes de empezar:
 - `AGENTS.md`, `odd.config.json`, `docs/ARCHITECTURE.md`, `docs/CONTRACTS.md` §6 y
   `docs/CONTENT.md` §6.
-- La skill de Blood (`/home/poch/.agents/skills/blood/SKILL.md` si está disponible) y
+- La skill de Blood (`$HOME/.agents/skills/blood/SKILL.md` si está disponible) y
   `blood guide language`, `blood guide std`, `blood guide testing`, `blood guide traps`.
 - El scaffold actual en `engine/` (`package.blood`, `src/main.blood`); `scripts/build.sh` ya
   ejecuta `blood build bloody_engine.run --target wasm32-unknown-unknown --emit cdylib -o web/assets/playground.wasm`.

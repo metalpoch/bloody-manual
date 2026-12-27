@@ -25,7 +25,7 @@ APIs.
 Lee antes de empezar:
 - `AGENTS.md`, `odd.config.json`, `docs/SCOPE.md`, `docs/CONTENT.md` (obligatorio, completo),
   `docs/CONTRACTS.md` §4/§7, `docs/ARCHITECTURE.md`.
-- La skill de Blood: `/home/poch/.agents/skills/blood/SKILL.md` y sus referencias; y `blood
+- La skill de Blood: `$HOME/.agents/skills/blood/SKILL.md` y sus referencias; y `blood
   guide language`, `blood guide ownership`, `blood guide effects`, `blood guide bytes`,
   `blood guide testing`, `blood guide ui`, `blood guide perf`, `blood guide ffi`, `blood guide
   style`, `blood guide traps`, `blood guide std`.

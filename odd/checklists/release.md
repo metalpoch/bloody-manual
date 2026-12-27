@@ -16,7 +16,7 @@
   `leccion-syntax-paso1.png`, `leccion-syntax-paso2.png`, `leccion-ownership-media.png`,
   `leccion-mobile.png`, `lab-ejecutando.png`, `lab-error.png`, `lab-mobile.png`,
   `404-es.png`; referenciadas en README y `docs/QA.md`.
-- [x] `./scripts/odd.sh validate all` en verde en `docs/release-v2-final` sobre `dev`:
+- [x] `./scripts/odd.sh validate all` en verde en `main` (`docs/post-release-v2`, tras PR #31):
   check OK, test (**56 pruebas Blood + 21 JS = 77 tests**), lint 0 findings y build OK
   (`target/bloody-manual` 2.0.0 y `web/assets/playground.wasm`). CI en GitHub Actions verde
   en `dev` (run `52129508998`, `validate all`).
@@ -33,8 +33,9 @@
   `bloody-manual 2.0.0`.
 - [x] Documentación v2 sincronizada con el código real: `README.md` (experiencia v2,
   quickstart local/Docker, imágenes reales embebidas y 13 capturas, resumen QA),
-  `docs/PLAN.md` (v2.0.0 preparado para merge/tag/release; v1.0.0 histórico superseded;
-  workstreams PRs #17–#29), `docs/ARCHITECTURE.md` (77 tests, QA/Docker/PRs finales),
+  `docs/PLAN.md` (v2.0.0 **publicado** con merge PR #31, tag y GitHub Release; QA APTO CON
+  RESERVAS; v1.0.0 histórico superseded; workstreams PRs #17–#31), `docs/ARCHITECTURE.md`
+  (77 tests, QA/Docker/PRs finales),
   `docs/CONTRACTS.md`, `docs/CONTENT.md`, `docs/DESIGN.md` (`--syntax-comment`
   `var(--color-muted)` `#a9a59f`; ratios 7.88/8.08/8.32), `docs/DOCKER.md`,
   `docs/release-notes-v2.0.0.md` y este checklist.
@@ -44,13 +45,17 @@
 - [x] Sin secretos, temporales ni artefactos generados (`target/`,
   `web/assets/playground.wasm`) en el diff.
 
-## Publicación (pendiente del orquestador)
+## Publicación (completada por el orquestador)
 
-- [ ] Merge `dev` → `main` revisado y fusionado.
-- [ ] Tag anotado `v2.0.0` creado y pusheado.
-- [ ] Release en GitHub publicada con `docs/release-notes-v2.0.0.md` y capturas v2.
-- [ ] Worktrees/paneles/ramas temporales: el orquestador los conserva/cierra tras la
-      publicación (nota operativa; fuera de este PR).
+- [x] Merge `dev` → `main` revisado y fusionado: PR #31 (commit `d74bea9`).
+- [x] Tag anotado `v2.0.0` creado y pusheado.
+- [x] Release en GitHub publicada con `docs/release-notes-v2.0.0.md` y capturas v2:
+      https://github.com/metalpoch/bloody-manual/releases/tag/v2.0.0
+- [x] Capturas v2 y artefactos adjuntos/enlazados (`docs/screenshots/`, 13 PNG; evidencia
+      Docker en `docs/DOCKER.md`).
+- [x] `docs/PLAN.md` actualizado con el estado `publicado` tras el tag/release de `v2.0.0`.
+- [x] Worktrees/paneles/ramas temporales: el orquestador conserva el tablero visible/archivado
+      tras la publicación (nota operativa; no se eliminan desde este PR).
 
 ## Aprendizajes y siguientes pasos
 

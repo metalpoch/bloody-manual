@@ -20,6 +20,6 @@ NO toques: `web/**`, `content/**`, `motion/**`, `engine/**`, `scripts/**`, `docs
    - i18n ES/EN de todos los textos nuevos (hero, bands, mapa, lab, 404, labels). Mantener `APP_VERSION` (lo bumpea docs).
    - CSP con `media-src 'self'` en TODAS las respuestas; assets anidados seguros (sin traversal; MIME correcto: woff2, mp4, jpg, svg, css, js, wasm) usando `http.serve_file`.
    - Actualizar/reescribir tests `app/src/site_tests.blood` (y demás) para cubrir §9; mantener ≥ tests significativos y actualizar los existentes que asumían sidebar/TOC/playground inline.
-2. Verificar `./scripts/odd.sh validate all` (TMPDIR=/home/poch/.tmp). Los assets `web/assets/media/*` y fuentes los añaden otros; en tus tests usa fixtures/competencias sin requerir archivos reales de contenido; para probar estáticos usa TempDir con archivos fixture.
+2. Verificar `./scripts/odd.sh validate all` (TMPDIR=$HOME/.tmp). Los assets `web/assets/media/*` y fuentes los añaden otros; en tus tests usa fixtures/competencias sin requerir archivos reales de contenido; para probar estáticos usa TempDir con archivos fixture.
 3. Reportar bloques/ambigüedades de contrato; no inventar rutas/HTML fuera de `docs/REDESIGN.md`.
 4. Commit(s) conventional-commits (`es`), push, PR a `dev` con gh, reporte `hc send t10x "resumen + URL del PR"`. No subagentes.
