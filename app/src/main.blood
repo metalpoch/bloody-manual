@@ -374,6 +374,6 @@ test "help and version text are present" {
     assert help_text().contains("--help")
     assert help_text().contains("--version")
     assert help_text().contains("BLOODY_MANUAL_CONTENT_DIR")
-    assert APP_VERSION == "2.1.0"
+    assert APP_VERSION == "2.1.1"
     assert cli_error_message(.InvalidPort).contains("1 y 65535")
 }

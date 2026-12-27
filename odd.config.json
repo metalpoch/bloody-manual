@@ -7,7 +7,7 @@
     "owner": "Metalpoch",
     "repository": "https://github.com/metalpoch/bloody-manual",
     "license": "MIT",
-    "version": "v2.1.0"
+    "version": "v2.1.1"
   },
   "scope": {
     "problem": "Enseñar a trabajar con el lenguaje de programación Blood y sus buenas prácticas mediante un tutorial web interactivo.",
@@ -188,6 +188,16 @@
         "Ruta /{lang}/go con 14 comparaciones 1 a 1 Go ↔ Blood bilingües",
         "Topbar Go, banner en ruta y CTA en landing",
         "QA real/visual, capturas y release v2.1.0"
+      ],
+      "usable": true
+    },
+    {
+      "version": "v2.1.1",
+      "name": "Syntax highlighting en codeblocks estáticos",
+      "deliverables": [
+        "Tokenizadores lossless en app.js para Blood/Bloodrun, Go, shell, C, JS, ASM y JSON",
+        "Resaltado de codeblocks estáticos en lecciones y comparador con copia/borrador exactos",
+        "QA v2.1.1 (155/155 Chromium), capturas actualizadas y release v2.1.1"
       ],
       "usable": true
     }
