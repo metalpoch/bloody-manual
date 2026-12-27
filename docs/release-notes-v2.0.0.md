@@ -1,9 +1,9 @@
 # Notas de release — bloody-manual v2.0.0
 
 **Fecha:** 2026-12-27
-**Estado:** preparada en `dev` para merge/tag/release `v2.0.0`, con QA **APTO CON RESERVAS**
-(Chromium 161; reserva: Firefox no disponible); pendiente del orquestador: fusionar el cierre
-documental, merge `dev` → `main`, tag anotado `v2.0.0` y GitHub Release.
+**Estado:** publicada (tag `v2.0.0`; merge `dev` → `main` PR #31, commit `d74bea9`; [GitHub
+Release](https://github.com/metalpoch/bloody-manual/releases/tag/v2.0.0)). QA **APTO CON
+RESERVAS** (Chromium 161; reserva: Firefox no disponible en el entorno).
 
 ## Resumen
 
@@ -73,8 +73,8 @@ contenido/web: `BLOODY_MANUAL_CONTENT_DIR` y `BLOODY_MANUAL_WEB_DIR`.
 ### Docker
 
 ```sh
-docker build -t bloody-manual:local .
-docker run --rm --name bloody-manual -p 8080:8080 bloody-manual:local
+docker build -t bloody-manual:v2 .
+docker run --rm --name bloody-manual -p 8080:8080 bloody-manual:v2
 # o:
 docker compose up --build -d
 ```
@@ -129,9 +129,9 @@ troubleshooting.
   233 OK / 0 FALLA, 13 capturas, I1–I4 resueltas). **Firefox no estaba disponible en el
   entorno** y queda como reserva declarada (`F1 NO PROBADO`), pendiente de ejecutar cuando
   haya binario.
-- **Publicación pendiente**: el cierre documental (`docs/release-v2-final`), merge
-  `dev` → `main`, tag anotado `v2.0.0` y GitHub Release los realiza el orquestador; `v1.0.0`
-  queda como release histórica superseded por `v2.0.0`.
+- **Publicación**: `v2.0.0` publicada desde `main` con tag anotado `v2.0.0` y GitHub Release
+  (https://github.com/metalpoch/bloody-manual/releases/tag/v2.0.0); merge `dev` → `main` en
+  PR #31, commit `d74bea9`; `v1.0.0` queda como release histórica superseded por `v2.0.0`.
 
 ## Enlaces permitidos
 

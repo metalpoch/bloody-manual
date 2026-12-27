@@ -9,8 +9,9 @@ multi-stage.
 
 ## Estado actual
 
-- Versión: **v2.0.0** (preparada para merge final/tag/release `v2.0.0`; pendiente del
-  orquestador; ver `docs/PLAN.md` y `docs/release-notes-v2.0.0.md`).
+- Versión: **v2.0.0** publicada (tag `v2.0.0`; [GitHub Release](https://github.com/metalpoch/bloody-manual/releases/tag/v2.0.0)).
+  Ver `docs/PLAN.md` y `docs/release-notes-v2.0.0.md`; `v1.0.0` queda como release histórica
+  superseded.
 - Calidad: `./scripts/odd.sh validate all` en verde (**56 pruebas Blood + 21 JS = 77 tests**,
   lint 0 findings y build completo); CI en verde en los PRs v2 fusionados.
 - QA v2 completada en Chromium 161 con veredicto **APTO CON RESERVAS**: sonda HTTP/seguridad
@@ -82,10 +83,10 @@ y `web/` desde la raíz del repo; se pueden cambiar con `BLOODY_MANUAL_CONTENT_D
 
 ```sh
 # Construir la imagen multi-stage
-docker build -t bloody-manual:local .
+docker build -t bloody-manual:v2 .
 
 # Ejecutar en http://127.0.0.1:8080/ (redirige a /es/)
-docker run --rm --name bloody-manual -p 8080:8080 bloody-manual:local
+docker run --rm --name bloody-manual -p 8080:8080 bloody-manual:v2
 
 # O con Docker Compose (healthcheck + restart unless-stopped)
 docker compose up --build -d

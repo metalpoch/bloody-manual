@@ -33,7 +33,7 @@ los únicos enlaces externos visibles del sitio son los 4 permitidos en `odd.con
 Lee antes de empezar:
 - `AGENTS.md`, `odd.config.json`, `docs/ARCHITECTURE.md`, `docs/CONTRACTS.md` (§4-§6),
   `docs/CONTENT.md` (§3, §4, §6), `docs/DESIGN.md` (actual y reescríbelo).
-- `/home/poch/.agents/skills/blood/SKILL.md` si está disponible (contexto del lenguaje).
+- `$HOME/.agents/skills/blood/SKILL.md` si está disponible (contexto del lenguaje).
 
 ## Requisitos
 

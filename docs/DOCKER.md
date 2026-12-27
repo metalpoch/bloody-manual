@@ -25,7 +25,7 @@ La imagen es **multi-stage**:
 ## Construcción
 
 ```sh
-docker build -t bloody-manual:local .
+docker build -t bloody-manual:v2 .
 ```
 
 El build compila el motor WebAssembly y el servidor Blood dentro de la etapa builder y
@@ -34,13 +34,13 @@ descarta las herramientas de compilación en la imagen final.
 ## Ejecución directa
 
 ```sh
-docker run --rm --name bloody-manual -p 8080:8080 bloody-manual:local
+docker run --rm --name bloody-manual -p 8080:8080 bloody-manual:v2
 ```
 
 Abre http://127.0.0.1:8080/ (redirige a `/es/`). Para escuchar solo en loopback del host:
 
 ```sh
-docker run --rm --name bloody-manual -p 127.0.0.1:8080:8080 bloody-manual:local
+docker run --rm --name bloody-manual -p 127.0.0.1:8080:8080 bloody-manual:v2
 ```
 
 El contenedor arranca con:
@@ -94,7 +94,7 @@ con `curl`; el estado se ve con `docker ps` (`healthy`/`unhealthy`) o `docker in
 También se puede sobrescribir el comando de arranque, por ejemplo:
 
 ```sh
-docker run --rm -p 9090:9090 bloody-manual:local --host 0.0.0.0 --port 9090
+docker run --rm -p 9090:9090 bloody-manual:v2 --host 0.0.0.0 --port 9090
 ```
 
 ## Validación manual
@@ -190,8 +190,8 @@ Resultados observados (v2.0.0 final):
   imagen final parte de `debian:bookworm-slim` y solo conserva binario, `web/` y `content/`.
 - Medición de referencia del build v2.0.0 final con medios Bloodshot y fixes de QA
   (`docker image ls` con Docker 29): **~158 MB de uso en disco** (~44.4 MB de contenido;
-  `158 280 845` bytes). Consulta el valor actual con `docker image ls bloody-manual:local` y
-  libera espacio con `docker image rm bloody-manual:local` o `docker builder prune`.
+  `158 280 845` bytes). Consulta el valor actual con `docker image ls bloody-manual:v2` y
+  libera espacio con `docker image rm bloody-manual:v2` o `docker builder prune`.
 
 ## Troubleshooting
 
