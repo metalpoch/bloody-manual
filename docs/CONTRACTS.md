@@ -9,6 +9,12 @@ orquestador; los agentes no editan archivos de otro workstream.
 > medios Bloodshot) vive en `docs/REDESIGN.md`. Este documento mantiene la fuente de verdad de
 > CLI, rutas HTTP, cabeceras, assets, worker y motor; donde §4 describa el HTML v1
 > (sidebar/TOC/playground inline), prevalece `docs/REDESIGN.md` §2–§6.
+>
+> **Extensión v2.1.0 (GO-COMPARE)**: `docs/GO-COMPARE.md` extiende este contrato y
+> `docs/REDESIGN.md` con la ruta estática `/{lang}/go` (`data-page="go"`), el enlace `Go` en
+> topbar (Ruta/Go/Laboratorio con `aria-current="page"` en la sección activa), el selector de
+> idioma que conserva `/go`, el banner `.go-banner` en `/{lang}/ruta` y el CTA de landing hacia
+> `/{lang}/go`.
 
 ## 1. Estructura y propiedad de archivos
 
@@ -34,7 +40,7 @@ frontend **no** edita `app/**`; solo consume el HTML/atributos del contrato. El 
   - `--host HOST` (o `HOST` en entorno; por defecto `127.0.0.1`). Valores válidos: `127.0.0.1`
     (loopback) o `0.0.0.0` (todas las interfaces, p.ej. contenedores); si es inválido, mensaje en
     stderr y salida `1`.
-  - `--help`: ayuda breve y salida `0`; `--version`: `bloody-manual 2.0.0` y salida `0`.
+  - `--help`: ayuda breve y salida `0`; `--version`: `bloody-manual 2.1.0` y salida `0`.
 - Escucha en `127.0.0.1` por defecto (`http.serve(port)`) o en `0.0.0.0` con
   `--host 0.0.0.0`/`HOST=0.0.0.0` (`http.serve_with(port, ServeOptions { addr: http.ANY_ADDR }, ...)`).
 - Directorio de trabajo: raíz del repo (o donde estén `content/` y `web/`). Overrides por
@@ -51,7 +57,8 @@ frontend **no** edita `app/**`; solo consume el HTML/atributos del contrato. El 
 | GET/HEAD | `/es/` o `/en/` | `200` HTML landing v2 (`data-page="home"`), sin Markdown de `overview` |
 | GET/HEAD | `/{lang}/ruta` | `200` HTML mapa del curso (`data-page="map"`, 4 niveles y 16 lecciones) |
 | GET/HEAD | `/{lang}/lab` | `200` HTML laboratorio dedicado (`data-page="lab"`) |
-| GET/HEAD | `/es/<slug>` o `/en/<slug>` | `200` HTML lección por pasos (`data-page="lesson"`), o `404` HTML localizada si el slug no existe |
+| GET/HEAD | `/{lang}/go` | `200` HTML comparador Go ↔ Blood (`data-page="go"`, 14 casos, ruta estática con precedencia sobre `/{lang}/{slug}`; `go` no es slug del catálogo) |
+| GET/HEAD | `/es/<slug>` o `/en/<slug>` | `200` HTML lección por pasos (`data-page="lesson"`), o `404` HTML localizada si el slug no existe (salvo rutas estáticas como `/go`) |
 | GET/HEAD | `/assets/<path...>` | `200` estático desde `<web_dir>/assets/<path...>`, incluidos subdirectorios `fonts/` y `media/` (Content-Type correcto; `text/css`, `text/javascript`, `image/svg+xml`, `application/wasm`, `application/json` para `lab-presets.json`, `font/woff2`, `video/mp4`, `image/jpeg`). Solo GET/HEAD; otros métodos `405`. Nada de path traversal |
 | GET/HEAD | `/favicon.ico` | opcional: `302` a `/assets/favicon.svg` o `204`; no requerido |
 | GET/HEAD | `/healthz` | `200` `text/plain; charset=utf-8`, cuerpo `ok\n` |
@@ -74,10 +81,16 @@ frontend **no** edita `app/**`; solo consume el HTML/atributos del contrato. El 
 
 > **Superseded en v2.0.0 por `docs/REDESIGN.md` §2–§6**: el backend v2 emite topbar/footer
 > (con versión visible), landing `data-page="home"`, mapa `data-page="map"`, laboratorio
-> `data-page="lab"` y lección por pasos `data-page="lesson"`, sin sidebar ni TOC; el ejemplo
-> siguiente se conserva como referencia histórica del contrato v1 y no describe el DOM v2.
+> `data-page="lab"`, comparador `data-page="go"` (extensión v2.1 `docs/GO-COMPARE.md`) y
+> lección por pasos `data-page="lesson"`, sin sidebar ni TOC; el ejemplo siguiente se conserva
+> como referencia histórica del contrato v1 y no describe el DOM v2.
+>
+> Topbar v2/v2.1: enlaces `Ruta` (`/{lang}/ruta`), `Go` (`/{lang}/go`) y `Laboratorio`
+> (`/{lang}/lab`), con `aria-current="page"` solo en la página activa; el selector de idioma
+> conserva la ruta (`/es/go` ↔ `/en/go`); `/{lang}/ruta` muestra `.go-banner` hacia `/{lang}/go`
+> y la landing incluye CTA `.btn.btn--ghost` a `/{lang}/go`.
 
-El backend genera HTML5 completo, en UTF-8, con `<html lang="es|en" data-lang="..." data-page="home|map|lab|lesson|notfound" data-slug="<slug>">` y `<body data-labels...>` con las etiquetas
+El backend genera HTML5 completo, en UTF-8, con `<html lang="es|en" data-lang="..." data-page="home|map|go|lab|lesson|notfound" data-slug="<slug>">` y `<body data-labels...>` con las etiquetas
 para JS. El frontend asume estos ganchos (clases y atributos):
 
 ```html
@@ -225,8 +238,8 @@ Rutas obligatorias producidas por mb-3:
 
 | Archivo | Uso |
 |---------|-----|
-| `web/assets/styles.css` | todos los estilos v2; tokens como CSS custom properties en `:root`; responsive |
-| `web/assets/app.js` | mejora progresiva v2: topbar/menú, reveals, pasos, copiar, abrir en lab, progreso v2, editor del laboratorio y worker |
+| `web/assets/styles.css` | todos los estilos v2 + comparador (`compare-*`, `.go-banner`); tokens como CSS custom properties en `:root`; responsive |
+| `web/assets/app.js` | mejora progresiva v2 + comparador: topbar/menú, reveals, pasos, copiar, abrir en lab, progreso v2, `initCompareIndex`, editor del laboratorio y worker |
 | `web/assets/playground-worker.js` | Web Worker: carga `/assets/playground.wasm`, protocolo de mensajes |
 | `web/assets/lab-presets.json` | 7 retos bilingües del laboratorio (MIME `application/json`) |
 | `web/assets/fonts/*.woff2` | fuentes locales Anton e IBM Plex Mono + `OFL.txt` |
