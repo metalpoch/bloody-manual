@@ -48,7 +48,7 @@ bloody-manual/
 │   ├── assets/            # styles.css, app.js, playground-worker.js, logo.svg, favicon.svg,
 │   │                      # lab-presets.json, fonts/*.woff2, media/* (mp4/jpg)
 │   │                      # (playground.wasm generado por build; ignorado en git)
-│   └── tests/frontend.test.mjs # pruebas node:test de lógica JS/worker/pasos/lab (20)
+│   └── tests/frontend.test.mjs # pruebas node:test de lógica JS/worker/pasos/lab (21)
 ├── content/
 │   ├── es/*.lesson        # 16 lecciones ES (pasos ## y directivas de medios)
 │   └── en/*.lesson        # 16 lecciones EN (pasos ## y directivas de medios)
@@ -154,7 +154,7 @@ HTML, assets y errores llevan CSP, `X-Content-Type-Options: nosniff`,
   - `lint`: `blood lint` (0 findings)
   - `build`: `./scripts/build.sh` (wasm del motor + binario servidor)
 - Suite actual (v2.0.0): **56 pruebas Blood** (35 en `app/`: 24 unitarias + 11 de integración;
-  21 en `engine/`) y **20 pruebas JS** (`node --test`), 76 en total.
+  21 en `engine/`) y **21 pruebas JS** (`node --test`), **77 tests en total**.
   `engine/check-wasm.mjs` verifica además el wasm compilado con Node
   (`node engine/check-wasm.mjs` tras `./scripts/build.sh`).
 - Estrategia:
@@ -166,13 +166,18 @@ HTML, assets y errores llevan CSP, `X-Content-Type-Options: nosniff`,
     (`app/src/site_tests.blood`) con `http.TestReq`/`MemFs`: rutas landing/mapa/lab/lección,
     200/302/404/405/500, pasos, directivas, assets anidados (fuentes, medios, JSON, wasm),
     MIME, CSP con `media-src 'self'` y path traversal.
-  - **Frontend**: 20 pruebas `node:test` de progreso v2, pasos, tokenización/highlight, lab,
-    presets, aislamiento, worker/ABI y tokens/contraste; QA real en Chromium (ver `docs/QA.md`)
-    para navegación, medios, teclado, responsive, progreso y laboratorio.
+  - **Frontend**: 21 pruebas `node:test` de progreso v2, pasos, tokenización/highlight, lab,
+    presets, aislamiento, worker/ABI, tokens/contraste y fixes de QA; QA v2 real en Chromium
+    161 completada (`docs/QA.md`): sonda HTTP/seguridad **1687/1687 OK**, **233 OK / 0 FALLA**
+    en Chromium, 13 capturas, incidencias I1–I4 resueltas y veredicto **APTO CON RESERVAS**
+    (reserva: Firefox no disponible en el entorno).
   - **Contenido**: catálogo de 16 lecciones por idioma, paridad de slugs, enlaces permitidos,
     pasos y directivas de medios, y ejemplos `bloodrun` validados con Blood real.
   - **Docker**: `docker build -t bloody-manual:v2 .` + contenedor con healthcheck, usuario
-    no-root, curls a rutas/assets/medios y Playwright; evidencia en `docs/DOCKER.md`.
+    no-root, curls a rutas/assets/medios y Playwright contra el contenedor (QA v2: 6/6 OK);
+    evidencia final en `docs/DOCKER.md`.
+- PRs finales v2 fusionados en `dev`: #17–#29 (incluye QA #27 y fixes de backend/frontend
+  #28/#29).
 - CI: `.github/workflows/ci.yml` (push/PR a `dev`/`main`): Ubuntu, Clang + lld, Python 3,
   Node 20, Blood 0.0.24 con el instalador oficial, `blood pkg fetch` y
   `./scripts/odd.sh validate all`. Sin secretos.
@@ -188,6 +193,8 @@ HTML, assets y errores llevan CSP, `X-Content-Type-Options: nosniff`,
 - Regenerar los medios Bloodshot requiere un checkout de Bloodshot y `ffmpeg`/`ffprobe`
   (`scripts/render-media.sh`); los 13 medios finales se versionan en `web/assets/media/`.
 - La imagen Docker se verificó en Linux `amd64`; `clang-16`/`lld-16` provienen de bookworm.
+- QA v2 verificada en Chromium 161; **Firefox no disponible** en el entorno (reserva declarada
+  del veredicto APTO CON RESERVAS).
 - Navegadores modernos con WebAssembly y Web Workers.
 
 ## Cómo extender

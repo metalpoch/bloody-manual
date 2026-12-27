@@ -9,13 +9,14 @@ multi-stage.
 
 ## Estado actual
 
-- Versión: **v2.0.0** (preparada para tag/release `v2.0.0`; pendiente QA v2 y publicación por el
+- Versión: **v2.0.0** (preparada para merge final/tag/release `v2.0.0`; pendiente del
   orquestador; ver `docs/PLAN.md` y `docs/release-notes-v2.0.0.md`).
-- Calidad: `./scripts/odd.sh validate all` en verde (**56 pruebas Blood + 20 JS**, lint 0
-  findings y build completo).
-- QA v1 (Chromium) completada en `docs/QA.md` con veredicto APTO CON RESERVAS (Firefox no
-  disponible en el entorno); las capturas y resultados de QA v2 se publican en paralelo en
-  `docs/QA.md` y `docs/screenshots/`.
+- Calidad: `./scripts/odd.sh validate all` en verde (**56 pruebas Blood + 21 JS = 77 tests**,
+  lint 0 findings y build completo); CI en verde en los PRs v2 fusionados.
+- QA v2 completada en Chromium 161 con veredicto **APTO CON RESERVAS**: sonda HTTP/seguridad
+  **1687/1687 OK**, **233 OK / 0 FALLA** en Chromium, 13 capturas reales en
+  `docs/screenshots/` e incidencias I1–I4 resueltas. Reserva declarada: Firefox no disponible
+  en el entorno. Resultados completos en `docs/QA.md`.
 - Flujo de trabajo: **ODD (Organic Driven Development)** — ver `docs/ORCHESTRATION.md`.
 - Configuración del proyecto: `odd.config.json` (stack, alcance, comandos, hitos, agentes, QA).
 - Contratos de integración: `docs/REDESIGN.md` (experiencia v2), `docs/CONTRACTS.md` y
@@ -116,16 +117,24 @@ bloody-manual/
 
 ## Capturas v2
 
-Capturas reales de QA v2 en `docs/screenshots/` (nombres exactos que publica el PR de QA v2):
+Capturas reales de QA v2 en Chromium 161 sobre el servidor real (**13 PNG** en
+`docs/screenshots/`, ver `docs/QA.md`):
 
-- `docs/screenshots/home-es.png` — landing ES (hero y primeras bandas).
-- `docs/screenshots/home-full-es.png` — landing ES completa.
-- `docs/screenshots/ruta-es.png` — mapa del curso (`/es/ruta`).
-- `docs/screenshots/leccion-syntax-paso1.png` — lección `syntax` por pasos.
-- `docs/screenshots/leccion-ownership-media.png` — lección `ownership` con medio Bloodshot.
-- `docs/screenshots/lab-ejecutando.png` — laboratorio ejecutando un preset.
-- `docs/screenshots/home-mobile.png` — landing en móvil.
-- `docs/screenshots/404-es.png` — página 404 localizada.
+![Landing en español](docs/screenshots/home-es.png)
+
+*Landing ES: hero con vídeo Bloodshot, Anton y acento rojo Blood (`docs/screenshots/home-es.png`).*
+
+![Laboratorio ejecutando un preset](docs/screenshots/lab-ejecutando.png)
+
+*Laboratorio dedicado ejecutando un preset con póster, consola y estado OK
+(`docs/screenshots/lab-ejecutando.png`).*
+
+Otras capturas v2: `docs/screenshots/home-en.png`, `docs/screenshots/home-full-es.png`,
+`docs/screenshots/home-mobile.png`, `docs/screenshots/ruta-es.png`,
+`docs/screenshots/leccion-syntax-paso1.png`, `docs/screenshots/leccion-syntax-paso2.png`,
+`docs/screenshots/leccion-ownership-media.png`, `docs/screenshots/leccion-mobile.png`,
+`docs/screenshots/lab-error.png`, `docs/screenshots/lab-mobile.png` y
+`docs/screenshots/404-es.png`.
 
 ## Documentación
 
