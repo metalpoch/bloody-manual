@@ -1,20 +1,26 @@
 namespace bloody_engine
 
+/// Entrypoint del motor para el playground (wasm32). Recibe el código Blood en
+/// `src` y escribe en `out`: 4 bytes little-endian con la longitud del texto
+/// UTF-8 de salida, seguidos de esos bytes. Si no cabe, trunca y la cabecera
+/// lleva la longitud realmente escrita. Devuelve 0 (ok), 1 (error/fallo) o 2
+/// (límite de pasos).
 @export("blood_run")
-pub fn run(_src: [u8]) -> i32 {
-    0i32
-}
-
-@export("blood_result_ptr")
-pub fn result_ptr() -> u32 {
-    0u32
-}
-
-@export("blood_result_len")
-pub fn result_len() -> u32 {
-    0u32
-}
-
-test "engine scaffold" {
-    assert true
+pub fn run(src: [u8], mut out: [u8]) -> i32 {
+    let res = execute(src)
+    let cap = if out.len() > 4u64 { out.len() - 4u64 } else { 0u64 }
+    let written = std.num.min(res.text.len(), cap)
+    if out.len() >= 4u64 {
+        let n = written
+        out[0] = (n & 0xffu64).to_u8()
+        out[1] = ((n >> 8u64) & 0xffu64).to_u8()
+        out[2] = ((n >> 16u64) & 0xffu64).to_u8()
+        out[3] = ((n >> 24u64) & 0xffu64).to_u8()
+    }
+    let i = 0u64
+    while i < written && 4u64 + i < out.len() {
+        out[4u64 + i] = res.text.byte(i)
+        i += 1
+    }
+    res.code
 }

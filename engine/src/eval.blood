@@ -1,0 +1,975 @@
+namespace bloody_engine
+
+pub const FLOW_NONE: u64 = 0
+pub const FLOW_BREAK: u64 = 1
+pub const FLOW_CONTINUE: u64 = 2
+pub const FLOW_RETURN: u64 = 3
+
+pub const MAX_STEPS: u64 = 250_000
+pub const MAX_DEPTH: u64 = 256
+pub const MAX_OUTPUT: u64 = 65_536
+
+pub enum Value {
+    Unit
+    Bool(bool)
+    Int(i64)
+    Float(f64)
+    Str(str)
+}
+
+priv struct Var {
+    name: str
+    val: Value
+}
+
+pub struct EvalOut {
+    pub code: i32
+    pub text: str
+}
+
+priv struct Interp {
+    vars: Vec<Var>
+    marks: Vec<u64>
+    out: std.bytes.Bytes
+    steps: u64
+    depth: u64
+    flow: u64
+    ret_val: Value
+    has_error: bool
+    error: str
+    limit_hit: bool
+    assert_failed: bool
+    assert_msg: str
+}
+
+priv fn Interp.new() -> Interp {
+    Interp {
+        vars: [],
+        marks: [],
+        out: std.bytes.Bytes.new(),
+        steps: 0u64,
+        depth: 0u64,
+        flow: FLOW_NONE,
+        ret_val: Value.Unit,
+        has_error: false,
+        error: "",
+        limit_hit: false,
+        assert_failed: false,
+        assert_msg: "",
+    }
+}
+
+priv fn Interp.stopped(st: Interp) -> bool {
+    st.has_error || st.limit_hit || st.assert_failed || st.flow != FLOW_NONE
+}
+
+priv fn Interp.fail(mut st: Interp, msg: str) {
+    if !st.has_error {
+        st.has_error = true
+        st.error = msg.clone()
+    }
+}
+
+priv fn Interp.charge(mut st: Interp) -> bool {
+    if st.limit_hit || st.has_error || st.assert_failed {
+        return false
+    }
+    st.steps += 1
+    if st.steps > MAX_STEPS {
+        st.limit_hit = true
+        return false
+    }
+    true
+}
+
+priv fn Interp.emit(mut st: Interp, text: str) {
+    let have = st.out.len()
+    if have >= MAX_OUTPUT || text.len() == 0u64 {
+        return
+    }
+    let room = MAX_OUTPUT - have
+    if text.len() <= room {
+        st.out.push_str(text)
+    } else {
+        let take = room
+        while take > 0u64 && !std.text.is_char_boundary(text, take) {
+            take -= 1
+        }
+        if take > 0u64 {
+            st.out.push_str_range(text, 0u64, take)
+        }
+    }
+}
+
+priv fn Interp.push_scope(mut st: Interp) {
+    st.marks.push(st.vars.len())
+}
+
+priv fn Interp.pop_scope(mut st: Interp) {
+    if st.marks.len() > 0u64 {
+        let mark = st.marks[st.marks.len() - 1u64]
+        let new_marks = st.marks.len() - 1u64
+        st.marks.truncate(new_marks)
+        st.vars.truncate(mark)
+    }
+}
+
+priv fn Interp.define(mut st: Interp, name: str, value: Value) {
+    st.vars.push(Var { name: name.clone(), val: value.clone() })
+}
+
+priv fn Interp.lookup(st: Interp, name: str) -> Option<Value> {
+    let found: Option<Value> = .None
+    let i = st.vars.len()
+    while i > 0u64 && found.is_none() {
+        let idx = i - 1u64
+        if st.vars[idx].name == name {
+            found = .Some(st.vars[idx].val.clone())
+        }
+        i = idx
+    }
+    found
+}
+
+priv fn Interp.assign(mut st: Interp, name: str, value: Value) -> bool {
+    let found = false
+    let i = st.vars.len()
+    while i > 0u64 && !found {
+        let idx = i - 1u64
+        if st.vars[idx].name == name {
+            found = true
+            st.vars[idx].val = value.clone()
+        }
+        i = idx
+    }
+    if !found {
+        st.fail("undefined variable")
+    }
+    found
+}
+
+priv fn show_value(v: Value) -> str {
+    match v {
+        Value.Unit => "()"
+        Value.Bool(b) => std.text.show(b)
+        Value.Int(n) => std.text.show(n)
+        Value.Float(x) => std.text.show(x)
+        Value.Str(s) => std.text.show(s)
+    }
+}
+
+priv fn make_error(msg: str, line: u64, col: u64) -> str {
+    "error: line $line, col $col: $msg\n"
+}
+
+priv fn Interp.apply_binary(mut st: Interp, op: u64, a: Value, b: Value) -> Value {
+    if op == TK_PLUS || op == TK_MINUS || op == TK_STAR || op == TK_SLASH || op == TK_PERCENT {
+        match a {
+            Value.Int(x) => {
+                match b {
+                    Value.Int(y) => {
+                        if op == TK_PLUS {
+                            if (y > 0i64 && x > std.i64.MAX - y) || (y < 0i64 && x < std.i64.MIN - y) {
+                                st.fail("integer overflow")
+                                return Value.Unit
+                            }
+                            return Value.Int(x + y)
+                        }
+                        if op == TK_MINUS {
+                            if (y > 0i64 && x < std.i64.MIN + y) || (y < 0i64 && x > std.i64.MAX + y) {
+                                st.fail("integer overflow")
+                                return Value.Unit
+                            }
+                            return Value.Int(x - y)
+                        }
+                        if op == TK_STAR {
+                            if x == 0i64 || y == 0i64 {
+                                return Value.Int(0i64)
+                            }
+                            if (x == std.i64.MIN && y == -1i64) || (y == std.i64.MIN && x == -1i64) {
+                                st.fail("integer overflow")
+                                return Value.Unit
+                            }
+                            let p = std.i64.wrapping_mul(x, y)
+                            if x == -1i64 {
+                                return Value.Int(p)
+                            }
+                            if p / x != y {
+                                st.fail("integer overflow")
+                                return Value.Unit
+                            }
+                            return Value.Int(p)
+                        }
+                        if op == TK_SLASH {
+                            if y == 0i64 {
+                                st.fail("division by zero")
+                                return Value.Unit
+                            }
+                            if x == std.i64.MIN && y == -1i64 {
+                                st.fail("integer overflow")
+                                return Value.Unit
+                            }
+                            return Value.Int(x / y)
+                        }
+                        if y == 0i64 {
+                            st.fail("division by zero")
+                            return Value.Unit
+                        }
+                        if x == std.i64.MIN && y == -1i64 {
+                            st.fail("integer overflow")
+                            return Value.Unit
+                        }
+                        return Value.Int(x % y)
+                    }
+                    _ => {
+                        st.fail("type mismatch in arithmetic")
+                        return Value.Unit
+                    }
+                }
+            }
+            Value.Float(x) => {
+                match b {
+                    Value.Float(y) => {
+                        if op == TK_PLUS {
+                            return Value.Float(x + y)
+                        }
+                        if op == TK_MINUS {
+                            return Value.Float(x - y)
+                        }
+                        if op == TK_STAR {
+                            return Value.Float(x * y)
+                        }
+                        if op == TK_SLASH {
+                            if y == 0.0f64 {
+                                st.fail("division by zero")
+                                return Value.Unit
+                            }
+                            return Value.Float(x / y)
+                        }
+                        st.fail("operator '%' expects integers")
+                        return Value.Unit
+                    }
+                    _ => {
+                        st.fail("type mismatch in arithmetic")
+                        return Value.Unit
+                    }
+                }
+            }
+            _ => {
+                st.fail("type mismatch in arithmetic")
+                return Value.Unit
+            }
+        }
+    }
+    if op == TK_LT || op == TK_LE || op == TK_GT || op == TK_GE {
+        match a {
+            Value.Int(x) => {
+                match b {
+                    Value.Int(y) => {
+                        let cond = if op == TK_LT { x < y } else if op == TK_LE { x <= y } else if op == TK_GT { x > y } else { x >= y }
+                        return Value.Bool(cond)
+                    }
+                    _ => {
+                        st.fail("type mismatch in comparison")
+                        return Value.Unit
+                    }
+                }
+            }
+            Value.Float(x) => {
+                match b {
+                    Value.Float(y) => {
+                        let cond = if op == TK_LT { x < y } else if op == TK_LE { x <= y } else if op == TK_GT { x > y } else { x >= y }
+                        return Value.Bool(cond)
+                    }
+                    _ => {
+                        st.fail("type mismatch in comparison")
+                        return Value.Unit
+                    }
+                }
+            }
+            Value.Str(x) => {
+                match b {
+                    Value.Str(y) => {
+                        let ord = std.text.cmp(x, y)
+                        let lt = ord is std.Ordering.Less
+                        let eq = ord is std.Ordering.Equal
+                        let cond = if op == TK_LT { lt } else if op == TK_LE { lt || eq } else if op == TK_GT { !lt && !eq } else { !lt }
+                        return Value.Bool(cond)
+                    }
+                    _ => {
+                        st.fail("type mismatch in comparison")
+                        return Value.Unit
+                    }
+                }
+            }
+            _ => {
+                st.fail("type mismatch in comparison")
+                return Value.Unit
+            }
+        }
+    }
+    if op == TK_EQEQ || op == TK_NE {
+        let eq = false
+        let same = true
+        match a {
+            Value.Unit => {
+                match b {
+                    Value.Unit => eq = true
+                    _ => same = false
+                }
+            }
+            Value.Bool(x) => {
+                match b {
+                    Value.Bool(y) => eq = x == y
+                    _ => same = false
+                }
+            }
+            Value.Int(x) => {
+                match b {
+                    Value.Int(y) => eq = x == y
+                    _ => same = false
+                }
+            }
+            Value.Float(x) => {
+                match b {
+                    Value.Float(y) => eq = x == y
+                    _ => same = false
+                }
+            }
+            Value.Str(x) => {
+                match b {
+                    Value.Str(y) => eq = x == y
+                    _ => same = false
+                }
+            }
+        }
+        if !same {
+            st.fail("type mismatch in equality")
+            return Value.Unit
+        }
+        if op == TK_NE {
+            return Value.Bool(!eq)
+        }
+        return Value.Bool(eq)
+    }
+    st.fail("unsupported operator")
+    Value.Unit
+}
+
+priv fn Interp.num_min(mut st: Interp, a: Value, b: Value) -> Value {
+    match a {
+        Value.Int(x) => {
+            match b {
+                Value.Int(y) => {
+                    if x < y { return Value.Int(x) }
+                    return Value.Int(y)
+                }
+                _ => {
+                    st.fail("min expects matching numeric types")
+                    return Value.Unit
+                }
+            }
+        }
+        Value.Float(x) => {
+            match b {
+                Value.Float(y) => {
+                    if x < y { return Value.Float(x) }
+                    return Value.Float(y)
+                }
+                _ => {
+                    st.fail("min expects matching numeric types")
+                    return Value.Unit
+                }
+            }
+        }
+        _ => {
+            st.fail("min expects numeric values")
+            Value.Unit
+        }
+    }
+}
+
+priv fn Interp.num_max(mut st: Interp, a: Value, b: Value) -> Value {
+    match a {
+        Value.Int(x) => {
+            match b {
+                Value.Int(y) => {
+                    if x > y { return Value.Int(x) }
+                    return Value.Int(y)
+                }
+                _ => {
+                    st.fail("max expects matching numeric types")
+                    return Value.Unit
+                }
+            }
+        }
+        Value.Float(x) => {
+            match b {
+                Value.Float(y) => {
+                    if x > y { return Value.Float(x) }
+                    return Value.Float(y)
+                }
+                _ => {
+                    st.fail("max expects matching numeric types")
+                    return Value.Unit
+                }
+            }
+        }
+        _ => {
+            st.fail("max expects numeric values")
+            Value.Unit
+        }
+    }
+}
+
+priv fn Interp.num_clamp(mut st: Interp, x: Value, lo: Value, hi: Value) -> Value {
+    match x {
+        Value.Int(n) => {
+            match lo {
+                Value.Int(a) => {
+                    match hi {
+                        Value.Int(b) => {
+                            if n < a { return Value.Int(a) }
+                            if n > b { return Value.Int(b) }
+                            return Value.Int(n)
+                        }
+                        _ => {
+                            st.fail("clamp expects matching numeric types")
+                            return Value.Unit
+                        }
+                    }
+                }
+                _ => {
+                    st.fail("clamp expects matching numeric types")
+                    return Value.Unit
+                }
+            }
+        }
+        Value.Float(n) => {
+            match lo {
+                Value.Float(a) => {
+                    match hi {
+                        Value.Float(b) => {
+                            if n < a { return Value.Float(a) }
+                            if n > b { return Value.Float(b) }
+                            return Value.Float(n)
+                        }
+                        _ => {
+                            st.fail("clamp expects matching numeric types")
+                            return Value.Unit
+                        }
+                    }
+                }
+                _ => {
+                    st.fail("clamp expects matching numeric types")
+                    return Value.Unit
+                }
+            }
+        }
+        _ => {
+            st.fail("clamp expects numeric values")
+            Value.Unit
+        }
+    }
+}
+
+priv fn find_func(program: Program, name: str) -> Option<u64> {
+    let found: Option<u64> = .None
+    let i = 0u64
+    while i < program.funcs.len() && found.is_none() {
+        if program.funcs[i].name == name {
+            found = .Some(i)
+        }
+        i += 1
+    }
+    found
+}
+
+priv fn Interp.call_user(mut st: Interp, program: Program, name: str, args: Vec<Value>) -> Value {
+    match find_func(program, name) {
+        .None => {
+            st.fail("undefined function")
+            Value.Unit
+        }
+        .Some(idx) => {
+            let arity = program.funcs[idx].params.len()
+            if args.len() != arity {
+                st.fail("argument count mismatch")
+                return Value.Unit
+            }
+            if st.depth >= MAX_DEPTH {
+                st.fail("call depth exceeded")
+                return Value.Unit
+            }
+            st.depth += 1
+            st.push_scope()
+            let i = 0u64
+            while i < arity && !st.has_error && !st.limit_hit {
+                let pname = program.funcs[idx].params[i].name.clone()
+                st.define(pname, args[i].clone())
+                i += 1
+            }
+            let body_val = Value.Unit
+            if !st.has_error && !st.limit_hit && !st.assert_failed {
+                body_val = st.eval_block(program, program.funcs[idx].body)
+            }
+            let result = body_val
+            if st.flow == FLOW_RETURN {
+                result = st.ret_val.clone()
+                st.flow = FLOW_NONE
+                st.ret_val = Value.Unit
+            } else if st.flow == FLOW_BREAK || st.flow == FLOW_CONTINUE {
+                st.flow = FLOW_NONE
+                st.fail("loop control outside loop")
+            }
+            st.pop_scope()
+            st.depth -= 1
+            result
+        }
+    }
+}
+
+priv fn Interp.eval_call(mut st: Interp, program: Program, name: str, args: Vec<Value>) -> Value {
+    if name == "dbg" {
+        if args.len() != 1u64 {
+            st.fail("dbg expects 1 argument")
+            return Value.Unit
+        }
+        let shown = show_value(args[0])
+        st.emit("dbg: ")
+        st.emit(shown)
+        st.emit("\n")
+        return args[0].clone()
+    }
+    if name == "std.text.show" {
+        if args.len() != 1u64 {
+            st.fail("std.text.show expects 1 argument")
+            return Value.Unit
+        }
+        return Value.Str(show_value(args[0]))
+    }
+    if name == "std.num.min" {
+        if args.len() != 2u64 {
+            st.fail("std.num.min expects 2 arguments")
+            return Value.Unit
+        }
+        return st.num_min(args[0], args[1])
+    }
+    if name == "std.num.max" {
+        if args.len() != 2u64 {
+            st.fail("std.num.max expects 2 arguments")
+            return Value.Unit
+        }
+        return st.num_max(args[0], args[1])
+    }
+    if name == "std.num.clamp" {
+        if args.len() != 3u64 {
+            st.fail("std.num.clamp expects 3 arguments")
+            return Value.Unit
+        }
+        return st.num_clamp(args[0], args[1], args[2])
+    }
+    st.call_user(program, name, args)
+}
+
+priv fn Interp.eval_expr(mut st: Interp, program: Program, expr: Expr) -> Value {
+    if st.has_error || st.limit_hit || st.assert_failed {
+        return Value.Unit
+    }
+    match expr {
+        Expr.IntLit(v) => Value.Int(v)
+        Expr.FloatLit(v) => Value.Float(v)
+        Expr.BoolLit(v) => Value.Bool(v)
+        Expr.UnitLit => Value.Unit
+        Expr.StrLit(parts) => {
+            let buf = std.bytes.Bytes.new()
+            let i = 0u64
+            while i < parts.len() && !st.has_error && !st.limit_hit && !st.assert_failed {
+                match parts[i] {
+                    StrPiece.Text(t) => buf.push_str(t)
+                    StrPiece.Interp(e) => {
+                        let v = st.eval_expr(program, e)
+                        if !st.has_error && !st.limit_hit && !st.assert_failed {
+                            let shown = show_value(v)
+                            buf.push_str(shown)
+                        }
+                    }
+                }
+                i += 1
+            }
+            Value.Str(buf.to_str() ?? "")
+        }
+        Expr.Var(name) => {
+            match st.lookup(name) {
+                .Some(v) => v
+                .None => {
+                    st.fail("undefined variable")
+                    Value.Unit
+                }
+            }
+        }
+        Expr.Unary(op, sub) => {
+            let v = st.eval_expr(program, sub)
+            if st.has_error || st.limit_hit || st.assert_failed {
+                return Value.Unit
+            }
+            if op == OP_NEG {
+                match v {
+                    Value.Int(n) => {
+                        if n == std.i64.MIN {
+                            st.fail("integer overflow")
+                            return Value.Unit
+                        }
+                        return Value.Int(-n)
+                    }
+                    Value.Float(x) => return Value.Float(-x)
+                    _ => {
+                        st.fail("unary '-' expects a number")
+                        return Value.Unit
+                    }
+                }
+            }
+            if op == OP_NOT {
+                match v {
+                    Value.Bool(b) => return Value.Bool(!b)
+                    _ => {
+                        st.fail("unary '!' expects a bool")
+                        return Value.Unit
+                    }
+                }
+            }
+            st.fail("unsupported unary operator")
+            Value.Unit
+        }
+        Expr.Binary(op, l, r) => {
+            let lv = st.eval_expr(program, l)
+            if st.has_error || st.limit_hit || st.assert_failed {
+                return Value.Unit
+            }
+            if op == TK_ANDAND {
+                match lv {
+                    Value.Bool(b) => {
+                        if !b {
+                            return Value.Bool(false)
+                        }
+                        let rv = st.eval_expr(program, r)
+                        if st.has_error || st.limit_hit || st.assert_failed {
+                            return Value.Unit
+                        }
+                        match rv {
+                            Value.Bool(rb) => return Value.Bool(rb)
+                            _ => {
+                                st.fail("'&&' expects bool operands")
+                                return Value.Unit
+                            }
+                        }
+                    }
+                    _ => {
+                        st.fail("'&&' expects bool operands")
+                        return Value.Unit
+                    }
+                }
+            }
+            if op == TK_OROR {
+                match lv {
+                    Value.Bool(b) => {
+                        if b {
+                            return Value.Bool(true)
+                        }
+                        let rv = st.eval_expr(program, r)
+                        if st.has_error || st.limit_hit || st.assert_failed {
+                            return Value.Unit
+                        }
+                        match rv {
+                            Value.Bool(rb) => return Value.Bool(rb)
+                            _ => {
+                                st.fail("'||' expects bool operands")
+                                return Value.Unit
+                            }
+                        }
+                    }
+                    _ => {
+                        st.fail("'||' expects bool operands")
+                        return Value.Unit
+                    }
+                }
+            }
+            let rv = st.eval_expr(program, r)
+            if st.has_error || st.limit_hit || st.assert_failed {
+                return Value.Unit
+            }
+            st.apply_binary(op, lv, rv)
+        }
+        Expr.Call(name, arg_exprs) => {
+            let args: Vec<Value> = []
+            let i = 0u64
+            while i < arg_exprs.len() && !st.has_error && !st.limit_hit && !st.assert_failed {
+                let v = st.eval_expr(program, arg_exprs[i])
+                args.push(v)
+                i += 1
+            }
+            if st.has_error || st.limit_hit || st.assert_failed {
+                return Value.Unit
+            }
+            st.eval_call(program, name, args)
+        }
+        Expr.MethodLen(base) => {
+            let v = st.eval_expr(program, base)
+            if st.has_error || st.limit_hit || st.assert_failed {
+                return Value.Unit
+            }
+            match v {
+                Value.Str(s) => Value.Int(s.len().to_i64()),
+                _ => {
+                    st.fail("'.len()' expects a str")
+                    Value.Unit
+                }
+            }
+        }
+        Expr.If(cond, then_block, else_block) => {
+            let cv = st.eval_expr(program, cond)
+            if st.has_error || st.limit_hit || st.assert_failed {
+                return Value.Unit
+            }
+            match cv {
+                Value.Bool(b) => {
+                    if b {
+                        return st.eval_block(program, then_block)
+                    }
+                    return st.eval_block(program, else_block)
+                }
+                _ => {
+                    st.fail("if condition expects bool")
+                    Value.Unit
+                }
+            }
+        }
+    }
+}
+
+priv fn Interp.eval_block(mut st: Interp, program: Program, stmts: Vec<Stmt>) -> Value {
+    st.push_scope()
+    let last = Value.Unit
+    let i = 0u64
+    while i < stmts.len() && !st.has_error && !st.limit_hit && !st.assert_failed && st.flow == FLOW_NONE {
+        let v = st.eval_stmt(program, stmts[i])
+        last = move v
+        i += 1
+    }
+    st.pop_scope()
+    last
+}
+
+priv fn Interp.eval_stmt(mut st: Interp, program: Program, stmt: Stmt) -> Value {
+    if !st.charge() {
+        return Value.Unit
+    }
+    match stmt {
+        Stmt.Let(name, e) => {
+            let v = st.eval_expr(program, e)
+            if !st.has_error && !st.limit_hit && !st.assert_failed {
+                st.define(name, v)
+            }
+            Value.Unit
+        }
+        Stmt.Assign(name, op, e) => {
+            let rhs = st.eval_expr(program, e)
+            if st.has_error || st.limit_hit || st.assert_failed {
+                return Value.Unit
+            }
+            if op == TK_EQ {
+                let _ok = st.assign(name, rhs)
+                return Value.Unit
+            }
+            match st.lookup(name) {
+                .None => {
+                    st.fail("undefined variable")
+                    return Value.Unit
+                }
+                .Some(cur) => {
+                    let bop = if op == TK_PLUSEQ { TK_PLUS } else if op == TK_MINUSEQ { TK_MINUS } else if op == TK_STAREQ { TK_STAR } else if op == TK_SLASHEQ { TK_SLASH } else if op == TK_PERCENTEQ { TK_PERCENT } else { 0u64 }
+                    let nv = st.apply_binary(bop, cur, rhs)
+                    if !st.has_error && !st.limit_hit && !st.assert_failed {
+                        let _ok = st.assign(name, nv)
+                    }
+                    Value.Unit
+                }
+            }
+        }
+        Stmt.ExprStmt(e) => st.eval_expr(program, e),
+        Stmt.For(binder, a, b, incl, body) => {
+            let av = st.eval_expr(program, a)
+            if st.has_error || st.limit_hit || st.assert_failed {
+                return Value.Unit
+            }
+            let bv = st.eval_expr(program, b)
+            if st.has_error || st.limit_hit || st.assert_failed {
+                return Value.Unit
+            }
+            let start_i = match av {
+                Value.Int(n) => n
+                _ => {
+                    st.fail("for range start expects integer")
+                    return Value.Unit
+                }
+            }
+            let end_i = match bv {
+                Value.Int(n) => n
+                _ => {
+                    st.fail("for range end expects integer")
+                    return Value.Unit
+                }
+            }
+            st.push_scope()
+            st.define(binder, Value.Int(start_i))
+            let cur = start_i
+            let keep = true
+            while keep && !st.has_error && !st.limit_hit && !st.assert_failed {
+                if incl {
+                    if cur > end_i {
+                        keep = false
+                    }
+                } else {
+                    if cur >= end_i {
+                        keep = false
+                    }
+                }
+                if keep {
+                    if !st.charge() {
+                        keep = false
+                    } else {
+                        let _ok = st.assign(binder, Value.Int(cur))
+                        let _v = st.eval_block(program, body)
+                        if st.flow == FLOW_BREAK {
+                            st.flow = FLOW_NONE
+                            keep = false
+                        } else if st.flow == FLOW_CONTINUE {
+                            st.flow = FLOW_NONE
+                        } else if st.flow == FLOW_RETURN || st.has_error || st.limit_hit || st.assert_failed {
+                            keep = false
+                        }
+                        if keep {
+                            if cur == std.i64.MAX {
+                                keep = false
+                            } else {
+                                cur += 1
+                            }
+                        }
+                    }
+                }
+            }
+            st.pop_scope()
+            Value.Unit
+        }
+        Stmt.Break => {
+            st.flow = FLOW_BREAK
+            Value.Unit
+        }
+        Stmt.Continue => {
+            st.flow = FLOW_CONTINUE
+            Value.Unit
+        }
+        Stmt.Return(opt) => {
+            let v = Value.Unit
+            match opt {
+                .Some(e) => v = st.eval_expr(program, e)
+                .None => v = Value.Unit
+            }
+            if !st.has_error && !st.limit_hit && !st.assert_failed {
+                st.ret_val = move v
+                st.flow = FLOW_RETURN
+            }
+            Value.Unit
+        }
+        Stmt.Assert(e, text) => {
+            let v = st.eval_expr(program, e)
+            if st.has_error || st.limit_hit || st.assert_failed {
+                return Value.Unit
+            }
+            match v {
+                Value.Bool(b) => {
+                    if !b {
+                        st.assert_failed = true
+                        st.assert_msg = text.clone()
+                    }
+                }
+                _ => {
+                    st.fail("assert expects a bool")
+                }
+            }
+            Value.Unit
+        }
+    }
+}
+
+priv fn reset_test(mut st: Interp) {
+    st.flow = FLOW_NONE
+    st.ret_val = Value.Unit
+    st.has_error = false
+    st.error = ""
+    st.assert_failed = false
+    st.assert_msg = ""
+    st.depth = 0u64
+    st.vars.clear()
+    st.marks.clear()
+}
+
+pub fn execute(src: [u8]) -> EvalOut {
+    if !std.bytes.is_valid_utf8(src) {
+        return EvalOut { code: 1i32, text: "error: invalid UTF-8 input\n" }
+    }
+    let lx = lex(src)
+    if !lx.ok {
+        return EvalOut { code: 1i32, text: make_error(lx.err, lx.line, lx.col) }
+    }
+    let pr = parse_program(src, move lx.tokens)
+    if !pr.ok {
+        return EvalOut { code: 1i32, text: make_error(pr.err, pr.line, pr.col) }
+    }
+    let st = Interp.new()
+    let passed = 0u64
+    let failed = 0u64
+    let idx = 0u64
+    while idx < pr.program.tests.len() && !st.limit_hit {
+        reset_test(mut st)
+        let tname = pr.program.tests[idx].name.clone()
+        st.push_scope()
+        let _tv = st.eval_block(pr.program, pr.program.tests[idx].body)
+        st.pop_scope()
+        if st.limit_hit {
+            break
+        }
+        if st.has_error {
+            st.emit("FAIL ")
+            st.emit(tname)
+            st.emit(": runtime error: ")
+            st.emit(st.error)
+            st.emit("\n")
+            failed += 1
+        } else if st.assert_failed {
+            st.emit("FAIL ")
+            st.emit(tname)
+            st.emit(": assertion failed: ")
+            st.emit(st.assert_msg)
+            st.emit("\n")
+            failed += 1
+        } else {
+            st.emit("ok   ")
+            st.emit(tname)
+            st.emit("\n")
+            passed += 1
+        }
+        idx += 1
+    }
+    if st.limit_hit {
+        st.emit("error: step limit exceeded\n")
+        return EvalOut { code: 2i32, text: st.out.to_str() ?? "" }
+    }
+    st.emit("summary: ")
+    st.emit(std.text.show(passed))
+    st.emit(" passed, ")
+    st.emit(std.text.show(failed))
+    st.emit(" failed\n")
+    let code: i32 = if failed > 0u64 { 1i32 } else { 0i32 }
+    EvalOut { code: code, text: st.out.to_str() ?? "" }
+}
