@@ -1,0 +1,265 @@
+# Contratos de integración — bloody-manual
+
+Contrato entre el backend Blood (`app/`), el frontend estático (`web/`), el motor del
+playground (`engine/`) y el contenido (`content/`). Cualquier cambio de contrato debe pedirse al
+orquestador; los agentes no editan archivos de otro workstream.
+
+## 1. Estructura y propiedad de archivos
+
+| Ruta | Responsable | Contenido |
+|------|-------------|-----------|
+| `workspace.blood`, `scripts/build.sh`, `scripts/run.sh`, `scripts/test.sh`, `odd.config.json`, `docs/CONTRACTS.md`, `docs/CONTENT.md` | orquestador | configuración y contratos |
+| `engine/**` | mb-1 (engine) | intérprete Blood → WebAssembly |
+| `app/**` | mb-2 (backend) | servidor HTTP Blood, parser de lecciones, plantillas, i18n, tests |
+| `web/**`, `docs/DESIGN.md` | mb-3 (frontend) | CSS, JS, worker, logos, tokens, interacción |
+| `content/es/**` | mb-4 (content-es) | 16 lecciones en español |
+| `content/en/**` | mb-5 (content-en) | 16 lecciones en inglés |
+
+El backend **no** edita `web/**`; solo sirve archivos y referencia rutas `/assets/...`. El
+frontend **no** edita `app/**`; solo consume el HTML/atributos del contrato. El motor no edita
+`web/**` (salvo que el contrato lo pida); su wasm se genera con `scripts/build.sh`.
+
+## 2. Arranque y CLI del servidor
+
+- Binario: `target/bloody-manual` (generado por `./scripts/build.sh`).
+- Uso: `target/bloody-manual [--port N] [--help] [--version]`.
+  - `--port N` (o `PORT` en entorno; por defecto `8080`). N entero `1..65535`; si es inválido,
+    mensaje en stderr y salida `1`.
+  - `--help`: ayuda breve y salida `0`; `--version`: `bloody-manual 0.1.0` y salida `0`.
+- Escucha en `127.0.0.1` (usar `http.serve(port)`).
+- Directorio de trabajo: raíz del repo (o donde estén `content/` y `web/`). Overrides por
+  entorno opcionales: `BLOODY_MANUAL_CONTENT_DIR` (por defecto `content`) y
+  `BLOODY_MANUAL_WEB_DIR` (por defecto `web`).
+- `main` devuelve `0` si el servidor termina limpiamente; errores de arranque a stderr y `1`.
+
+## 3. Rutas HTTP
+
+| Método | Ruta | Respuesta |
+|--------|------|-----------|
+| GET/HEAD | `/` | `302` `Location: /es/` |
+| GET/HEAD | `/es` o `/en` | `302` `Location: /<lang>/` |
+| GET/HEAD | `/es/` o `/en/` | `200` HTML página de inicio (`data-page="home"`) |
+| GET/HEAD | `/es/<slug>` o `/en/<slug>` | `200` HTML lección (`data-page="lesson"`), o `404` HTML localizada si el slug no existe |
+| GET/HEAD | `/assets/<archivo>` | `200` estático desde `<web_dir>/assets/<archivo>` (Content-Type correcto; `text/css`, `text/javascript`, `image/svg+xml`, `application/wasm`). Solo GET/HEAD; otros métodos `405`. Nada de path traversal |
+| GET/HEAD | `/favicon.ico` | opcional: `302` a `/assets/favicon.svg` o `204`; no requerido |
+| GET/HEAD | `/healthz` | `200` `text/plain; charset=utf-8`, cuerpo `ok\n` |
+| Otro método en rutas HTML | cualquiera | `405` (lo gestiona el router) o `404` controlado |
+| GET/HEAD | ruta desconocida | `404` HTML localizada (`data-page="notfound"`) |
+
+- Idioma `es` por defecto para rutas desconocidas/404.
+- No hay API de ejecución en el servidor: el playground corre en el navegador (Web Worker +
+  wasm). No se aceptan POST con código.
+- Cabeceras de seguridad en **todas** las respuestas (HTML, estáticos, healthz, errores):
+  - `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
+  - `X-Content-Type-Options: nosniff`
+  - `Referrer-Policy: no-referrer`
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+  - HTML: `Cache-Control: no-store`; estáticos: `Cache-Control: no-cache` (o `public, max-age=60`).
+- No usar `style="..."` inline en HTML (CSP `style-src 'self'`). Tampoco scripts inline ni
+  `onclick=`. Las imágenes/iconos salen de `/assets/`.
+
+## 4. HTML esperado (backend → frontend)
+
+El backend genera HTML5 completo, en UTF-8, con `<html lang="es|en" data-lang="..." data-page="home|lesson|notfound" data-slug="<slug>">` y `<body data-labels...>` con las etiquetas
+para JS. El frontend asume estos ganchos (clases y atributos):
+
+```html
+<!doctype html>
+<html lang="es" data-lang="es" data-page="lesson" data-slug="syntax">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>… · Bloody Manual</title>
+  <meta name="description" content="…">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body
+  data-lang="es"
+  data-label-run="Ejecutar"
+  data-label-running="Ejecutando…"
+  data-label-reset="Restablecer"
+  data-label-copy="Copiar"
+  data-label-copied="Copiado"
+  data-label-complete="Marcar como completada"
+  data-label-completed="Completada"
+  data-label-progress="Progreso"
+  data-label-timeout="Tiempo de ejecución agotado"
+  data-label-loading="Cargando playground…"
+  data-label-error="No se pudo cargar el playground"
+  data-label-placeholder="Pulsa «Ejecutar» para lanzar el código en el sandbox WebAssembly."
+  data-label-menu="Menú"
+  data-label-close="Cerrar">
+  <a class="skip-link" href="#main">Saltar al contenido</a>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="brand" href="/es/" aria-label="Bloody Manual — inicio">
+        <img class="brand__mark" src="/assets/logo.svg" alt="" width="28" height="28">
+        <span class="brand__name">Bloody<span class="brand__accent">Manual</span></span>
+      </a>
+      <nav class="lang-switch" aria-label="Idioma / Language">
+        <a class="lang-switch__link" href="/es/syntax" lang="es" aria-current="true">ES</a>
+        <a class="lang-switch__link" href="/en/syntax" lang="en">EN</a>
+      </nav>
+      <button class="nav-toggle" type="button" data-nav-toggle aria-expanded="false" aria-controls="sidebar">Menú</button>
+    </div>
+  </header>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar" aria-label="Navegación del curso">
+      <nav class="sidebar__nav">
+        <section class="nav-level" data-level="0">
+          <h2 class="nav-level__title">Nivel 0 · Fundamentos</h2>
+          <ul class="nav-list">
+            <li><a class="nav-link" href="/es/overview" data-slug="overview">
+              <span class="nav-link__index">00</span>
+              <span class="nav-link__title">Descubre Blood</span>
+            </a></li>
+            <!-- … todas las lecciones, con aria-current="page" en la activa -->
+          </ul>
+        </section>
+        <!-- niveles 1..3 -->
+      </nav>
+      <div class="progress" data-progress>
+        <div class="progress__head"><span>Progreso</span><span data-progress-text>0 / 16</span></div>
+        <progress class="progress__bar" data-progress-bar value="0" max="16">0 / 16</progress>
+      </div>
+    </aside>
+    <main class="content" id="main">
+      <!-- home: <section class="hero">…</section> + <section class="curriculum">…</section> + <div class="prose home-prose" data-prose>…</div> -->
+      <!-- lesson: -->
+      <article class="lesson" data-lesson="syntax">
+        <header class="lesson__header">
+          <p class="lesson__eyebrow">Nivel 1 · Esenciales · 15 min</p>
+          <h1 class="lesson__title">Sintaxis esencial</h1>
+          <p class="lesson__summary">…</p>
+          <div class="lesson__actions">
+            <button class="button" type="button" data-complete-toggle aria-pressed="false">Marcar como completada</button>
+          </div>
+        </header>
+        <div class="prose" data-prose>
+          <!-- HTML de md.to_html: h1..h6 con id, p, ul, ol, pre>code.language-*, table, blockquote… -->
+        </div>
+        <nav class="lesson__pager" aria-label="Lecciones">
+          <a class="pager pager--prev" href="/es/install"><span class="pager__dir">← Anterior</span><span class="pager__title">Instalación…</span></a>
+          <a class="pager pager--next" href="/es/types"><span class="pager__dir">Siguiente →</span><span class="pager__title">Tipos…</span></a>
+        </nav>
+      </article>
+    </main>
+    <aside class="toc" aria-label="En esta página">
+      <p class="toc__title">En esta página</p>
+      <ol class="toc__list" data-toc></ol>
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div class="site-footer__inner">
+      <p>Bloody Manual · MIT</p>
+      <nav class="site-footer__links" aria-label="Enlaces">
+        <a href="https://blood-lang.org/" rel="noopener noreferrer" target="_blank">blood-lang.org</a>
+        <a href="https://github.com/anomalyco/blood" rel="noopener noreferrer" target="_blank">Blood</a>
+        <a href="https://keiberup.dev/" rel="noopener noreferrer" target="_blank">Keiber Up</a>
+        <a href="https://github.com/metalpoch/bloody-manual" rel="noopener noreferrer" target="_blank">Repositorio</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
+```
+
+Detalles obligatorios del backend:
+
+- **Sidebar**: en todas las páginas, con las 16 lecciones agrupadas por nivel 0..3, ordenadas
+  por `order`; enlace activo con `aria-current="page"` en la lección actual (o en `overview` en
+  home); índice `00`..`15`.
+- **Progreso**: `<progress data-progress-bar max="16" value="0">`; JS lo actualiza con
+  `localStorage`. `data-progress-text` muestra `N / 16`.
+- **Home** (`/{lang}/`): `.hero` con `p.hero__eyebrow`, `h1.hero__title`, `p.hero__lead`,
+  `.hero__actions` con `<a class="button button--primary" href="/{lang}/install">` y
+  `<a class="button" href="/{lang}/playground">`; `.curriculum` con un `.level-group` por nivel
+  y `ul.lesson-cards > li > a.lesson-card` (hijos `.lesson-card__meta`, `.lesson-card__title`,
+  `.lesson-card__summary`, `data-slug`); y `<div class="prose home-prose" data-prose>` con el
+  cuerpo Markdown de `overview`.
+- **Lección**: `.lesson__eyebrow` con `Nivel N · <nombre nivel> · <minutes> min`;
+  `[data-complete-toggle]`; `[data-prose]` con el Markdown renderizado de la lección;
+  `.lesson__pager` con anterior/siguiente (ocultar el que no exista o enlazar a home).
+- **TOC**: el backend deja el `<aside class="toc">` con `<ol data-toc>` vacío; el frontend lo
+  rellena desde `h2[id]`/`h3[id]` dentro de `[data-prose]`. En home/404 puede omitirse el TOC o
+  quedar vacío.
+- **Código ejecutable**: los bloques ```bloodrun se renderizan con `md.to_html` como
+  `<pre><code class="language-bloodrun">…</code></pre>`; el frontend los convierte en editor +
+  botón Ejecutar. Los bloques ```blood normales se renderizan como
+  `<pre><code class="language-blood">…</code></pre>`. El backend no debe alterar el contenido
+  de los bloques.
+- **Markdown**: usar `md.to_html_with` con `md.Options.gfm()`, sustituyendo `{{lang}}` por el
+  idioma antes de renderizar. No habilitar `unsafe_html`.
+- **Labels** (`data-label-*` en `<body>`): traducidos según idioma; los nombres de claves son
+  exactamente los del ejemplo (pueden añadirse más, nunca faltar los mostrados).
+- **404**: `data-page="notfound"`, `h1`, mensaje, enlace a `/{lang}/`; mismos estilos/nav o
+  layout simple con sidebar.
+- **Home/lesson/404** deben tener `<main class="content" id="main">`, skip-link, header,
+  sidebar, footer y `<title>` + `meta description` únicos y localizados.
+- En `<head>` solo `/assets/styles.css` y `/assets/app.js` (defer), favicon, meta. Sin fuentes
+  externas, sin scripts inline, sin estilos inline.
+
+## 5. Assets del frontend
+
+Rutas obligatorias producidas por mb-3:
+
+| Archivo | Uso |
+|---------|-----|
+| `web/assets/styles.css` | todos los estilos; tokens como CSS custom properties en `:root`; responsive |
+| `web/assets/app.js` | mejora progresiva: menú móvil, TOC, copiar código, progreso localStorage, playground |
+| `web/assets/playground-worker.js` | Web Worker: carga `/assets/playground.wasm`, protocolo de mensajes |
+| `web/assets/logo.svg` | marca Bloody Manual (SVG local, sin fuentes externas) |
+| `web/assets/favicon.svg` | favicon SVG |
+
+- `web/assets/playground.wasm` es generado por `./scripts/build.sh` (no se commitea; ignorado
+  en `.gitignore`). El worker debe mostrar un error claro si falta o falla la carga.
+- Sin dependencias npm, sin CDN, sin fuentes externas, sin recursos remotos.
+- `app.js` debe funcionar en todas las páginas (home/lesson/notfound) sin errores si faltan
+  elementos (TOC vacío, sin playground, etc.).
+- Protocolo Worker (`playground-worker.js` ↔ `app.js`):
+  - `app.js` crea `new Worker('/assets/playground-worker.js')` al pulsar Ejecutar por primera
+    vez (o al cargar la página; perezoso recomendado).
+  - Mensaje a worker: `{ "id": <number>, "type": "run", "source": "<código>" }`.
+  - Respuesta del worker: `{ "id": <number>, "type": "result", "ok": <bool>, "output": "<texto>" }`.
+  - Error de carga/instanciación/timeout: `{ "id": ..., "type": "error", "message": "<texto>" }`;
+    `app.js` también aplica timeout de 5 s por ejecución y termina/recrea el worker.
+  - En el worker: `fetch('/assets/playground.wasm')`, `WebAssembly.instantiate(..., {})` con
+    cero imports, llamar `__wasm_call_ctors()` si existe, usar `blood_alloc`/`blood_free` para
+    copiar el código fuente (UTF-8) en memoria, llamar `blood_run(ptr, len)`, releer
+    `memory.buffer` y leer `blood_result_len()` bytes desde `blood_result_ptr()`; devolver
+    `ok = (rc === 0)` y el texto decodificado. No ejecutar código Blood como JS; no usar `eval`.
+
+## 6. Motor Blood (`engine/`)
+
+- Paquete: `engine/package.blood` con `name: "bloody_engine"`, `caps: []` y
+  `ffi: Ffi { symbols: ["blood_run", "blood_result_ptr", "blood_result_len"] }`.
+- Build: `blood build bloody_engine.run --target wasm32-unknown-unknown --emit cdylib -o web/assets/playground.wasm`
+  (ya invocado por `scripts/build.sh`).
+- Exportaciones Wasm:
+  - `blood_run(src_ptr, src_len) -> i32` (`@export("blood_run") pub fn run(src: [u8]) -> i32`):
+    compila/ejecuta el subconjunto de `docs/CONTENT.md` §6 y guarda la salida en un buffer
+    interno propiedad del motor. Devuelve `0` (todo ok), `1` (error de sintaxis/trap/test
+    fallido) o `2` (límite de pasos).
+  - `blood_result_ptr() -> u32` (`@export("blood_result_ptr")`): puntero al buffer de salida.
+  - `blood_result_len() -> u32` (`@export("blood_result_len")`): longitud en bytes UTF-8.
+  - El buffer de resultado es válido hasta la siguiente llamada a `blood_run`.
+- Sin imports de Wasm (ni WASI ni funciones de host). Sin `std.sys.*` en el motor. Sin FFI
+  externa aparte de las declaraciones de exportación.
+- La salida y los estados deben cumplir `docs/CONTENT.md` §6.
+- Pruebas nativas en `engine/src/*_tests.blood` (`blood test engine`) y comprobación del wasm
+  con Node: `WebAssembly.Module.imports` vacío, ejecución de ejemplos, errores y límite de pasos.
+
+## 7. Contenido (`content/`)
+
+Ver `docs/CONTENT.md` (formato, slugs, enlaces, `bloodrun`, validación).
+
+## 8. Definition of Done compartida (implementadores)
+
+- Solo editar archivos de tu alcance; nada de temporales/secretos.
+- `./scripts/odd.sh validate all` en verde en tu worktree (o justificar bloqueo).
+- Tests significativos para la lógica nueva.
+- Commit(s) conventional-commits en español, push de tu rama, PR a `dev` con cuerpo detallado.
+- Reporte al orquestador: `hc send t10x "resumen + URL del PR"` (sin reportes intermedios).

@@ -1,0 +1,195 @@
+{
+  "$schema": "./odd/odd.config.schema.json",
+  "project": {
+    "name": "bloody-manual",
+    "slug": "bloody-manual",
+    "description": "Tutorial web interactivo para conocer y dominar el lenguaje de programación Blood.",
+    "owner": "Metalpoch",
+    "repository": "https://github.com/metalpoch/bloody-manual",
+    "license": "MIT",
+    "version": "v0.0.1"
+  },
+  "scope": {
+    "problem": "Enseñar a trabajar con el lenguaje de programación Blood y sus buenas prácticas mediante un tutorial web interactivo.",
+    "goals": [
+      "Cubrir instalación, sintaxis, primeros pasos, librería estándar y ejemplos prácticos de Blood.",
+      "Organizar el contenido por niveles de dificultad con ejercicios reales verificables.",
+      "Incluir tutoriales de aplicaciones reales: CLI, servidor web, app de escritorio y ASM.",
+      "Implementar un tutorial web dinámico con la identidad visual de Blood.",
+      "Permitir la selección de idioma de la interfaz y del contenido.",
+      "Ejecutar código Blood en el navegador en tiempo real de forma segura y aislada.",
+      "Usar Blood como lenguaje principal del proyecto.",
+      "Documentar y usar la librería estándar de Blood."
+    ],
+    "non_goals": [
+      "Ejecutar código malicioso de Blood u otro lenguaje, o funcionalidades no relacionadas con el tutorial."
+    ],
+    "audience": [
+      "Desarrolladores de software",
+      "Vibe coders",
+      "Estudiantes de sistemas y carreras afines"
+    ],
+    "constraints": [
+      "Los únicos enlaces externos del sitio son https://blood-lang.org/, https://github.com/anomalyco/blood, https://keiberup.dev/ y el repositorio del proyecto (https://github.com/metalpoch/bloody-manual).",
+      "Usar únicamente la librería estándar de Blood, sus paquetes oficiales y, si es necesario, las aplicaciones oficiales de https://github.com/anomalyco/blood/tree/dev/apps.",
+      "La ejecución de código Blood en el navegador debe ser segura y aislada: sin acceso no autorizado al entorno del usuario, al sistema de archivos ni a la red."
+    ],
+    "definition_of_done": [
+      "Comportamiento principal implementado y documentado",
+      "Validación automática en verde (./scripts/odd.sh validate all)",
+      "QA manual o visual completada con capturas en docs/screenshots/",
+      "Release publicada en la rama estable"
+    ]
+  },
+  "stack": {
+    "languages": [
+      "Blood",
+      "HTML5",
+      "CSS"
+    ],
+    "toolchain": {
+      "name": "Blood",
+      "minimum_version": "0.0.24",
+      "install": "Descargar y revisar https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh, ejecutar `sh install.sh` y añadir `$HOME/.blood/bin` al PATH"
+    },
+    "package_manager": "blood pkg (manifiestos package.blood / workspace.blood)",
+    "platforms": [
+      "linux",
+      "web"
+    ],
+    "runtime_requirements": [
+      "Clang 16+ (compilación de proyectos Blood)",
+      "Navegador con soporte WebAssembly",
+      "Python 3 (scripts/odd.sh)"
+    ],
+    "entrypoint": "app/src/main.blood"
+  },
+  "commands": {
+    "install": "blood toolchain install 0.0.24",
+    "check": "blood check",
+    "test": "./scripts/test.sh",
+    "lint": "blood lint",
+    "build": "./scripts/build.sh",
+    "run": "./scripts/run.sh",
+    "format": ""
+  },
+  "workflow": {
+    "default_branch": "main",
+    "integration_branch": "dev",
+    "branch_prefixes": [
+      "feat",
+      "fix",
+      "docs",
+      "refactor",
+      "test",
+      "chore",
+      "perf",
+      "ci"
+    ],
+    "commit_convention": "conventional-commits",
+    "commit_language": "es",
+    "pr_base": "dev",
+    "review_required": true,
+    "milestones_to_main": true,
+    "stable_release_tag_format": "vMAJOR.MINOR.PATCH",
+    "worktree_parent": "../bloody-manual-wt"
+  },
+  "agents": {
+    "runner": "hc",
+    "orchestrator_terminal": "t10x",
+    "panel_prefix": "mb",
+    "max_parallel_implementers": 3,
+    "report_to_orchestrator": true,
+    "models": {
+      "orchestrator": "opencode-go/deepseek-v4.1-flash",
+      "implementer": "opencode-go/deepseek-v4.1-flash",
+      "reviewer": "opencode-go/deepseek-v4.1-flash",
+      "qa": "opencode-go/deepseek-v4.1-flash",
+      "docs": "opencode-go/deepseek-v4.1-flash"
+    },
+    "rules": [
+      "Un agente por worktree y por panel; alcances de archivos disjuntos.",
+      "Los implementadores no lanzan subagentes salvo indicación explícita.",
+      "El revisor valida cada PR contra la rama de integración antes del merge.",
+      "Nadie hace merge a la rama estable sin cerrar un hito usable.",
+      "Los agentes reportan al orquestador con el resumen y la URL del PR."
+    ]
+  },
+  "design": {
+    "references": [
+      "https://blood-lang.org/",
+      "https://github.com/anomalyco/blood",
+      "https://keiberup.dev/",
+      "https://blood-rite.org/ — solo referencia de diseño (estilos de Blood y estructura de tutorial); no es un enlace externo del sitio"
+    ],
+    "tokens_file": "docs/DESIGN.md",
+    "principles": [
+      "Define una única fuente de tokens visuales en docs/DESIGN.md",
+      "Replica la identidad visual de Blood sin depender de recursos externos",
+      "Documenta jerarquía, color, tipografía, estados vacío/carga/error y navegación por niveles",
+      "Diseño responsive y accesible: contraste, foco visible, teclado y movimiento reducido",
+      "Valida el diseño en condiciones reales con capturas en docs/screenshots/"
+    ]
+  },
+  "milestones": [
+    {
+      "version": "v0.1.0",
+      "name": "Fundaciones",
+      "deliverables": [
+        "Scaffold web en Blood y HTML5 que compila y se sirve",
+        "Comandos reales definidos en commands y ./scripts/odd.sh validate all en verde",
+        "Estructura de navegación, tokens visuales de Blood y páginas base (instalación y sintaxis)"
+      ],
+      "usable": true
+    },
+    {
+      "version": "v0.2.0",
+      "name": "Contenido por niveles",
+      "deliverables": [
+        "Contenidos de instalación, sintaxis, primeros pasos y librería estándar organizados por nivel",
+        "Ejercicios prácticos con resultados esperados",
+        "Selector de idioma de la interfaz funcionando"
+      ],
+      "usable": true
+    },
+    {
+      "version": "v0.3.0",
+      "name": "Aplicaciones reales y ejecución segura",
+      "deliverables": [
+        "Tutoriales de aplicaciones reales: CLI, servidor web, app de escritorio y ASM",
+        "Ejecución segura de código Blood en el navegador en tiempo real"
+      ],
+      "usable": true
+    },
+    {
+      "version": "v1.0.0",
+      "name": "Pulido y release",
+      "deliverables": [
+        "QA real y visual con capturas en docs/screenshots/",
+        "Documentación sincronizada con la versión",
+        "Release estable publicada y etiquetada"
+      ],
+      "usable": true
+    }
+  ],
+  "qa": {
+    "validation_commands": [
+      "./scripts/odd.sh validate all"
+    ],
+    "environments": [
+      "Local Linux x86-64 (desarrollo)",
+      "Navegadores web de escritorio (Chromium y Firefox)"
+    ],
+    "screenshots_dir": "docs/screenshots",
+    "require_screenshot": true,
+    "checks": [
+      "Compila y arranca desde cero",
+      "Flujo principal sin errores (navegación, contenidos y ejercicios)",
+      "Estados vacíos y errores controlados (código inválido y recursos ausentes)",
+      "Ejecución de código Blood aislada y segura (sin acceso no autorizado al host)",
+      "Selector de idioma y enlaces externos limitados a la lista permitida",
+      "Sin regresiones visuales ni de datos",
+      "Documentación coherente con la versión"
+    ]
+  }
+}

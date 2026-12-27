@@ -1,0 +1,20 @@
+namespace bloody_engine
+
+@export("blood_run")
+pub fn run(_src: [u8]) -> i32 {
+    0i32
+}
+
+@export("blood_result_ptr")
+pub fn result_ptr() -> u32 {
+    0u32
+}
+
+@export("blood_result_len")
+pub fn result_len() -> u32 {
+    0u32
+}
+
+test "engine scaffold" {
+    assert true
+}

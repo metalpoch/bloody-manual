@@ -1,0 +1,147 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.invalid/odd.config.schema.json",
+  "title": "ODD project configuration",
+  "description": "Configuración de un proyecto que sigue Organic Driven Development (ODD). Edita odd.config.json en la raíz del proyecto. Esta es la fuente de verdad estructurada para humanos y agentes.",
+  "type": "object",
+  "required": ["project", "scope", "stack", "commands", "workflow", "agents", "milestones", "qa"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "project": {
+      "type": "object",
+      "description": "Identidad del proyecto. Se usa para sustituir {{PROJECT_*}} en docs, README y CI.",
+      "required": ["name", "slug", "description", "owner", "repository", "license"],
+      "properties": {
+        "name": { "type": "string", "description": "Nombre visible del proyecto." },
+        "slug": { "type": "string", "description": "Identificador corto (kebab-case) para carpetas, worktrees y nombres." },
+        "description": { "type": "string", "description": "Resumen de una frase: qué hace y para quién." },
+        "owner": { "type": "string", "description": "Persona u organización responsable." },
+        "repository": { "type": "string", "description": "URL del repositorio remoto." },
+        "license": { "type": "string", "description": "Licencia (MIT, Apache-2.0, propietaria...)." },
+        "version": { "type": "string", "description": "Versión visible actual (opcional; por defecto v0.0.1)." }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "description": "Alcance resumido y estructurado. La narrativa ampliada va en docs/SCOPE.md.",
+      "required": ["problem", "goals", "non_goals", "audience", "constraints", "definition_of_done"],
+      "properties": {
+        "problem": { "type": "string", "description": "Problema concreto que resuelve el proyecto." },
+        "goals": { "type": "array", "items": { "type": "string" }, "description": "Objetivos medibles." },
+        "non_goals": { "type": "array", "items": { "type": "string" }, "description": "Qué queda explícitamente fuera de alcance." },
+        "audience": { "type": "array", "items": { "type": "string" }, "description": "Usuarios o sistemas destinatarios." },
+        "constraints": { "type": "array", "items": { "type": "string" }, "description": "Restricciones de plataforma, tiempo, dependencias o seguridad." },
+        "definition_of_done": { "type": "array", "items": { "type": "string" }, "description": "Criterios para considerar una entrega terminada." }
+      }
+    },
+    "stack": {
+      "type": "object",
+      "description": "Tecnología y entorno necesario para construir y ejecutar.",
+      "required": ["languages", "toolchain", "package_manager", "platforms", "runtime_requirements", "entrypoint"],
+      "properties": {
+        "languages": { "type": "array", "items": { "type": "string" }, "description": "Lenguajes principales." },
+        "toolchain": {
+          "type": "object",
+          "required": ["name", "minimum_version", "install"],
+          "properties": {
+            "name": { "type": "string", "description": "Compilador, runtime o herramienta principal." },
+            "minimum_version": { "type": "string", "description": "Versión mínima soportada." },
+            "install": { "type": "string", "description": "Comando o enlace para instalar el toolchain." }
+          }
+        },
+        "package_manager": { "type": "string", "description": "Gestor de dependencias (npm, pip, cargo, go mod, etc.)." },
+        "platforms": { "type": "array", "items": { "type": "string" }, "description": "Sistemas/plataformas objetivo." },
+        "runtime_requirements": { "type": "array", "items": { "type": "string" }, "description": "Dependencias de sistema o servicios externos." },
+        "entrypoint": { "type": "string", "description": "Ruta del punto de entrada principal." }
+      }
+    },
+    "commands": {
+      "type": "object",
+      "description": "Comandos reales que ejecuta ./scripts/odd.sh validate. Deja vacío ('') lo que no aplique.",
+      "properties": {
+        "install": { "type": "string" },
+        "check": { "type": "string", "description": "Chequeo estático / typecheck / compilación rápida." },
+        "test": { "type": "string", "description": "Suite de pruebas." },
+        "lint": { "type": "string" },
+        "build": { "type": "string" },
+        "run": { "type": "string" },
+        "format": { "type": "string" }
+      }
+    },
+    "workflow": {
+      "type": "object",
+      "description": "Reglas de ramas, commits y PRs del flujo ODD.",
+      "required": ["default_branch", "integration_branch", "branch_prefixes", "commit_convention", "pr_base", "review_required"],
+      "properties": {
+        "default_branch": { "type": "string", "description": "Rama estable con versiones etiquetadas (main)." },
+        "integration_branch": { "type": "string", "description": "Rama de integración donde se fusionan PRs (dev)." },
+        "branch_prefixes": { "type": "array", "items": { "type": "string" }, "description": "Tipos permitidos para ramas de trabajo." },
+        "commit_convention": { "type": "string", "description": "Convención de commits (conventional-commits)." },
+        "commit_language": { "type": "string", "description": "Idioma de los mensajes de commit (es, en, ...)." },
+        "pr_base": { "type": "string", "description": "Rama base de los PR de agentes (dev)." },
+        "review_required": { "type": "boolean", "description": "Si todo PR debe pasar por un revisor antes del merge." },
+        "milestones_to_main": { "type": "boolean", "description": "Si solo se fusiona a main al cerrar un hito usable." },
+        "stable_release_tag_format": { "type": "string", "description": "Formato de tags de release (vX.Y.Z)." },
+        "worktree_parent": { "type": "string", "description": "Carpeta donde se crean los worktrees de agentes (relativa al proyecto o absoluta)." }
+      }
+    },
+    "agents": {
+      "type": "object",
+      "description": "Cómo se orquestan los agentes y paneles.",
+      "required": ["runner", "orchestrator_terminal", "panel_prefix", "max_parallel_implementers", "models", "rules"],
+      "properties": {
+        "runner": { "type": "string", "description": "Herramienta de terminales/agentes (hc, tmux, manual...)." },
+        "orchestrator_terminal": { "type": "string", "description": "Dirección/ID del terminal del orquestador para reportes." },
+        "panel_prefix": { "type": "string", "description": "Prefijo de nombres de paneles/agentes (mb-1, mb-2...)." },
+        "max_parallel_implementers": { "type": "integer", "minimum": 1, "description": "Cuántos implementadores pueden trabajar a la vez." },
+        "report_to_orchestrator": { "type": "boolean" },
+        "models": {
+          "type": "object",
+          "description": "Modelo sugerido por rol (formato provider/id).",
+          "properties": {
+            "orchestrator": { "type": "string" },
+            "implementer": { "type": "string" },
+            "reviewer": { "type": "string" },
+            "qa": { "type": "string" },
+            "docs": { "type": "string" }
+          }
+        },
+        "rules": { "type": "array", "items": { "type": "string" }, "description": "Reglas de convivencia entre agentes." }
+      }
+    },
+    "design": {
+      "type": "object",
+      "description": "Referencias y principios del sistema visual/UX.",
+      "properties": {
+        "references": { "type": "array", "items": { "type": "string" } },
+        "tokens_file": { "type": "string", "description": "Archivo único de tokens visuales." },
+        "principles": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "milestones": {
+      "type": "array",
+      "description": "Hitos que producen versiones usables. Cada uno es un punto de 'cosecha' del flujo ODD.",
+      "items": {
+        "type": "object",
+        "required": ["version", "name", "deliverables", "usable"],
+        "properties": {
+          "version": { "type": "string", "description": "Tag/versión del hito (v0.1.0...)." },
+          "name": { "type": "string" },
+          "deliverables": { "type": "array", "items": { "type": "string" } },
+          "usable": { "type": "boolean", "description": "Si el hito debe ser utilizable al publicarse." }
+        }
+      }
+    },
+    "qa": {
+      "type": "object",
+      "description": "Plan de calidad y validación.",
+      "properties": {
+        "validation_commands": { "type": "array", "items": { "type": "string" }, "description": "Comandos que debe pasar una entrega." },
+        "environments": { "type": "array", "items": { "type": "string" } },
+        "screenshots_dir": { "type": "string", "description": "Carpeta para capturas de QA/README." },
+        "require_screenshot": { "type": "boolean" },
+        "checks": { "type": "array", "items": { "type": "string" }, "description": "Puntos de la checklist de QA." }
+      }
+    }
+  }
+}

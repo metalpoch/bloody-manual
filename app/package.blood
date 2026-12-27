@@ -1,0 +1,5 @@
+Package {
+    name: "bloody_manual"
+    version: "0.1.0"
+    entry: "bloody_manual.main"
+}
