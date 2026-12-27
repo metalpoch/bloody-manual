@@ -30,8 +30,41 @@ Reglas de la cabecera:
 - `level`: entero `0..3`; `order`: entero `0..15` según la tabla; `minutes`: entero positivo.
 - `title` y `summary`: una sola línea, en el idioma del archivo.
 - El cuerpo empieza en la primera línea tras el `---` de cierre y es Markdown GFM (encabezados,
-  listas, tablas, código cercado, citas, énfasis, enlaces). El HTML crudo se escapa (no usar
-  `<details>`, `<div>`, `<style>`, `<script>` en el Markdown).
+  listas, tablas, código cercado, citas, énfasis, enlaces) con pasos y directivas de medios v2
+  (abajo). El HTML crudo se escapa (no usar `<details>`, `<div>`, `<style>`, `<script>` en el
+  Markdown).
+
+### 1.1 Pasos (`##`) y directivas de medios v2
+
+- El backend divide el cuerpo en **pasos** por encabezados de segundo nivel `##`. El preámbulo
+  anterior al primer `##` se fusiona al inicio del paso 0; cada `##` da título al paso (sin
+  `##`). Los `##` dentro de bloques de código cercados no dividen. Si no hay `##`, la lección
+  tiene 1 paso titulado con el `title` de la cabecera.
+- Cada paso se renderiza como Markdown GFM (`md.to_html_with` con `md.Options.gfm()`, sin
+  `unsafe_html`), sustituyendo `{{lang}}` antes de renderizar. La UI muestra solo el paso
+  activo (el backend los emite todos en el DOM).
+- Directivas de medio (bloques cercados antes del render; el backend los convierte en
+  `<figure>`):
+
+````text
+```video /assets/media/memory-loop.mp4 /assets/media/memory-poster.jpg
+Leyenda opcional localizada
+```
+
+```still /assets/media/level-0.jpg
+Leyenda opcional localizada
+```
+````
+
+- `video` requiere dos rutas `/assets/...` (mp4 y póster jpg) y genera
+  `<figure class="media media--video" data-reveal>` con `<video autoplay muted loop playsinline
+  preload="metadata" poster="...">` y `<figcaption>` si hay leyenda.
+- `still` requiere una ruta `/assets/...` (jpg) y genera
+  `<figure class="media media--still" data-reveal>` con `<img loading="lazy">` y `<figcaption>`.
+- Solo se aceptan rutas que empiecen por `/assets/`; si la ruta no es válida o falta el cierre,
+  el bloque se deja como texto/figure de fallback escapado (sin HTML crudo). Los medios reales
+  v2 viven en `web/assets/media/` (ver `docs/REDESIGN.md` §7).
+- Markdown estándar (`![alt](/assets/media/x.jpg)`) sigue funcionando sin recursos externos.
 
 ## 2. Lista fija de lecciones
 
@@ -67,17 +100,24 @@ Niveles (los nombres visibles los traduce el backend):
 
 - Enlace interno a otra lección: `[texto](/{{lang}}/<slug>)`. El backend sustituye literales
   `{{lang}}` por `es` o `en` antes de renderizar. Ejemplo: `/{{lang}}/install` → `/es/install`.
+- Enlaces internos v2 permitidos: `/{lang}/ruta` (mapa del curso), `/{lang}/lab` (laboratorio;
+  usar `/{{lang}}/lab` en el cuerpo) y `/{lang}/<slug>` (lecciones).
 - Enlaces permitidos **únicamente** a: `https://blood-lang.org/`,
   `https://github.com/anomalyco/blood`, `https://keiberup.dev/` y
   `https://github.com/metalpoch/bloody-manual`. Cualquier otro enlace externo está prohibido.
-- No incluir imágenes externas ni recursos remotos. Se permite HTML? No: solo Markdown.
+- No incluir imágenes externas ni recursos remotos; los medios permitidos son las directivas
+  `video`/`still` con rutas locales `/assets/media/...` o Markdown estándar apuntando a
+  `/assets/...`. No se permite HTML crudo: solo Markdown y directivas.
 
 ## 4. Convenciones de código y ejercicios
 
 - Ejemplos de Blood no ejecutables en el navegador: bloque ` ```blood `.
-- Ejemplos ejecutables en el playground: bloque ` ```bloodrun ` (sin espacios tras las
+- Ejemplos ejecutables en el laboratorio: bloque ` ```bloodrun ` (sin espacios tras las
   comillas). Deben cumplir el subconjunto de la sección 6 y ser Blood real válido (se validan con
   `blood test`).
+- En las lecciones **no hay editor ni botón Ejecutar inline**: los bloques de código se
+  muestran estáticos con Copiar y "Abrir en laboratorio" (la fuente se guarda en
+  `localStorage` y navega a `/{lang}/lab`). La ejecución ocurre solo en el laboratorio dedicado.
 - Salidas esperadas: bloque ` ```text `; comandos de terminal: ` ```sh `; otros lenguajes:
   ` ```c `, ` ```asm `, etc.
 - Cada lección debe tener: objetivo claro al inicio, explicación progresiva, al menos un ejemplo
@@ -158,6 +198,9 @@ host). Ejecuta un subconjunto didáctico de Blood. Los ejemplos `bloodrun` DEBEN
 
 ### Límites y salida (motor)
 
+- El motor Wasm expone `blood_run(src, mut out) -> i32` con buffer de salida de 65540 bytes
+  (cabecera u32 little-endian con la longitud + texto UTF-8 truncado/clamp; sin
+  `blood_result_ptr`/`blood_result_len`; ver `docs/CONTRACTS.md` §6).
 - Límite de pasos: 250 000 sentencias evaluadas (excederlo devuelve estado 2 y un mensaje de
   límite). Profundidad máxima de llamadas: 256. Salida máxima: 64 KiB.
 - Un error de sintaxis/semántica devuelve estado 1 y un mensaje con línea/columna aproximada.

@@ -689,7 +689,7 @@ test "render_home follows the v2 landing contract" {
     assert html.contains("href=\"/es/ruta#nivel-0\"")
     assert html.contains("/assets/media/level-0.jpg")
     assert html.contains("class=\"closing-band\" data-reveal")
-    assert html.contains("v1.0.0 · MIT")
+    assert html.contains("v2.0.0 · MIT")
     assert html.contains("data-label-open_lab=\"Abrir en laboratorio\"")
     assert html.contains("data-label-lab_status_ready=\"Listo\"")
     assert html.contains("data-label-notfound_title=\"Página no encontrada\"")

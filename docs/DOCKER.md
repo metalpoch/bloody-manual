@@ -116,6 +116,8 @@ curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/playgrou
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/media/hero-loop.mp4
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/media/hero-poster.jpg
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/assets/media/level-0.jpg
+curl -sS http://127.0.0.1:8080/es/ | grep -o 'site-footer__version">[^<]*'
+curl -sS http://127.0.0.1:8080/es/ | grep -o 'v2\.0\.0 · MIT'
 ```
 
 Resultados esperados: `/healthz` → `200` con cuerpo `ok\n` (dos bytes `ok` + salto de línea);
@@ -124,40 +126,48 @@ Resultados esperados: `/healthz` → `200` con cuerpo `ok\n` (dos bytes `ok` + s
 `/assets/fonts/Anton-400.woff2` → `200` `font/woff2`; `/assets/playground.wasm` → `200`
 `application/wasm`; `/assets/media/hero-loop.mp4` → `200` `video/mp4`;
 `/assets/media/hero-poster.jpg` y `level-0.jpg` → `200` `image/jpeg`; assets inexistentes o
-rutas sin idioma como `/ruta` o `/lab` → `404` localizada. Los assets anidados de
-`web/assets/` (`fonts/`, `media/`) se copian completos en `/app/web`.
+rutas sin idioma como `/ruta` o `/lab` → `404` localizada. El footer muestra
+`<p class="site-footer__version">v2.0.0 · MIT</p>` en las páginas ES/EN. Los assets anidados
+de `web/assets/` (`fonts/`, `media/`) se copian completos en `/app/web`.
 
 Para probar el playground en navegador abre `/es/lab` o `/es/playground`, pulsa **Ejecutar**
 y comprueba que aparece la salida del motor (`ok ...` / `summary`).
 
-### Evidencia de verificación (build v2 con medios Bloodshot)
+### Evidencia de verificación (build v2.0.0 con medios Bloodshot)
 
-Comandos ejecutados con Docker 29 sobre Linux `amd64`:
+Comandos ejecutados con Docker 29 sobre Linux `amd64` (el puerto 18080 estaba ocupado por
+un proceso local, se usó 18083 como puerto libre):
 
 ```sh
 docker build -t bloody-manual:v2 .
-docker run -d --name bm-v2-final -p 18080:8080 bloody-manual:v2
-docker inspect --format '{{.State.Health.Status}}' bm-v2-final
-docker exec bm-v2-final id
+docker run --rm --entrypoint ./bloody-manual bloody-manual:v2 --version
+docker run -d --name bm-v2-release -p 127.0.0.1:18083:8080 bloody-manual:v2
+docker inspect --format '{{.State.Health.Status}}' bm-v2-release
+docker exec bm-v2-release id
 docker image ls bloody-manual:v2
+curl -sS http://127.0.0.1:18083/es/ | grep -o 'site-footer__version">[^<]*'
 ```
 
-Resultados observados:
+Resultados observados (v2.0.0):
 
-- `blood pkg fetch` → `pkg: 7 verified dependencies`; build completo OK.
+- `blood pkg fetch` → `pkg: 7 verified dependencies`; build completo OK; el binario del
+  contenedor responde `bloody-manual 2.0.0` con `--version`.
 - Contenedor `healthy` (healthcheck `curl /healthz` con `ExitCode: 0`, salida `ok\n`) y
   proceso como `uid=10001(appuser) gid=10001(appgroup)`.
 - `docker image ls bloody-manual:v2`: **~158 MB de uso en disco / 44.4 MB de contenido**
-  (`158 271 808` bytes en `docker image inspect`), con los 13 archivos de
+  (`158 271 744` bytes en `docker image inspect`), con los 13 archivos de
   `web/assets/media/` y las 5 fuentes woff2 incluidos en `/app/web/assets/`.
-- Curls en `127.0.0.1:18080`: `/healthz` → `200 text/plain` (`ok`); `/es/` → `200 text/html`
+- Curls en `127.0.0.1:18083`: `/healthz` → `200 text/plain` (`ok`); `/es/` → `200 text/html`
   (8302 bytes); `/en/` → `200 text/html` (8111 bytes); `/es/ruta` → `200`; `/es/lab` → `200`;
   `/es/playground` → `200`; `/ruta` y `/lab` → `404` localizada;
   `/assets/fonts/Anton-400.woff2` → `200 font/woff2` (18 612 bytes);
   `/assets/lab-presets.json` → `200 application/json` (2900 bytes);
   `/assets/media/hero-loop.mp4` → `200 video/mp4` (1 054 800 bytes);
   `/assets/media/level-0.jpg` → `200 image/jpeg` (259 017 bytes);
-  `/assets/media/hero-poster.jpg` → `200 image/jpeg` (245 414 bytes).
+  `/assets/media/hero-poster.jpg` → `200 image/jpeg` (245 414 bytes);
+  `/assets/styles.css` → `200 text/css` (57 105 bytes); `/assets/playground.wasm` →
+  `200 application/wasm` (134 822 bytes).
+- Footer en `/es/` y `/es/lab`: `<p class="site-footer__version">v2.0.0 · MIT</p>`.
 - Cabeceras: CSP con `media-src 'self'`, `nosniff`, `Referrer-Policy`,
   `Permissions-Policy` y `Cache-Control` (`no-store` HTML, `no-cache` estáticos).
 - Playwright (Chromium headless) contra el contenedor: `/es/` carga fuente Anton (`fonts:
@@ -172,9 +182,9 @@ Resultados observados:
 
 - La etapa builder incluye Node, Clang/LLVM y la toolchain Blood, por lo que es grande; la
   imagen final parte de `debian:bookworm-slim` y solo conserva binario, `web/` y `content/`.
-- Medición de referencia del build v2 con medios Bloodshot (`docker image ls` con Docker 29):
-  **~158 MB de uso en disco** (~44.4 MB de contenido; `158 271 808` bytes). Consulta el valor
-  actual con `docker image ls bloody-manual:local` y libera espacio con
+- Medición de referencia del build v2.0.0 con medios Bloodshot (`docker image ls` con Docker
+  29): **~158 MB de uso en disco** (~44.4 MB de contenido; `158 271 744` bytes). Consulta el
+  valor actual con `docker image ls bloody-manual:local` y libera espacio con
   `docker image rm bloody-manual:local` o `docker builder prune`.
 
 ## Troubleshooting
