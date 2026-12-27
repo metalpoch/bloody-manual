@@ -9,16 +9,17 @@ distribuye como imagen Docker multi-stage.
 
 ## Estado actual
 
-- Versión: **v2.1.0** publicada (tag `v2.1.0`; [GitHub Release](https://github.com/metalpoch/bloody-manual/releases/tag/v2.1.0)).
-  Ver `docs/PLAN.md` y `docs/release-notes-v2.1.0.md`; `v2.0.0` queda como release histórica
+- Versión: **v2.1.1** (patch de syntax highlighting estático; preparada para
+  merge/tag/release; pendiente del orquestador; ver `docs/PLAN.md` y
+  `docs/release-notes-v2.1.1.md`). `v2.1.0` y `v2.0.0` quedan como releases históricas
   superseded.
-- Calidad: `./scripts/odd.sh validate all` en verde (**60 pruebas Blood + 25 JS = 85 tests**,
+- Calidad: `./scripts/odd.sh validate all` en verde (**60 pruebas Blood + 28 JS = 88 tests**,
   lint 0 findings y build completo); CI en verde en los PRs v2 fusionados.
-- QA v2.1 completada en Chromium 161 con veredicto **APTO CON RESERVAS**: sonda HTTP/seguridad
-  **1823/1823 OK** (136 de `/es/go` y `/en/go` + 1687 de regresión v2), **71/71 OK** en
-  Chromium (52 del comparador + 19 de regresión, sobre baseline v2.0.0 de 233/233), **17
-  capturas** reales en `docs/screenshots/` y **0 incidencias**. Reserva declarada: Firefox no
-  disponible en el entorno. Resultados completos en `docs/QA.md`.
+- QA v2.1.1 completada en Chromium 161 con veredicto **APTO CON RESERVAS**: **155/155 OK**
+  (136 de syntax highlighting + 19 de regresión rápida), **0 incidencias** y **17 capturas**
+  reales en `docs/screenshots/` (10 refrescadas por el resaltado de código; la sonda HTTP
+  v2.1 de 1823/1823 se conserva). Reserva declarada: Firefox no disponible en el entorno.
+  Resultados completos en `docs/QA.md`.
 - Flujo de trabajo: **ODD (Organic Driven Development)** — ver `docs/ORCHESTRATION.md`.
 - Configuración del proyecto: `odd.config.json` (stack, alcance, comandos, hitos, agentes, QA).
 - Contratos de integración: `docs/REDESIGN.md` (experiencia v2), `docs/GO-COMPARE.md`
@@ -33,6 +34,11 @@ distribuye como imagen Docker multi-stage.
 - **Lecciones por pasos** (`/{lang}/{slug}`): el cuerpo se divide por encabezados `##` en pasos
   navegables (teclado ←/→, progreso y URL); directivas `video`/`still` con medios Bloodshot y
   lecciones sin editor inline.
+- **Syntax highlighting en codeblocks estáticos**: tokenizadores **lossless** en `app.js` para
+  Blood/Bloodrun, Go, shell, C, JS, ASM y JSON que emiten spans `.tok .tok--*` con los tokens
+  `--syntax-*`; `text`/`plain` quedan planos, el `textContent` es idéntico al original y
+  Copiar / "Abrir en laboratorio" conservan el source exacto. Aplica a lecciones y comparador
+  (las capturas reflejan el resaltado).
 - **Comparador Go ↔ Blood** (`/{lang}/go`): **14 comparaciones 1 a 1** bilingües con ejemplos
   Go 1.26 y Blood 0.0.24 verificados (sintaxis, tipos, errores, datos, memoria, concurrencia y
   tooling), índice de 14 anclas con activo por scroll/click, columnas Go/Blood lado a lado
@@ -86,16 +92,16 @@ Rutas principales: `/es/` (landing), `/es/ruta` (mapa), `/es/go` (comparador Go 
 `/es/lab` (laboratorio), `/es/syntax` (lección por pasos), `/en/...` (inglés) y `/healthz`. El
 servidor lee `content/` y `web/` desde la raíz del repo; se pueden cambiar con
 `BLOODY_MANUAL_CONTENT_DIR` y `BLOODY_MANUAL_WEB_DIR`. `--help` y `--version` muestran la ayuda
-y `bloody-manual 2.1.0`.
+y `bloody-manual 2.1.1`.
 
 ### Docker
 
 ```sh
-# Construir la imagen multi-stage (versión v2.1.0; opcionalmente etiqueta v2)
-docker build -t bloody-manual:v2.1.0 -t bloody-manual:v2 .
+# Construir la imagen multi-stage (versión v2.1.1; etiquetas v2.1 y v2)
+docker build -t bloody-manual:v2.1.1 -t bloody-manual:v2.1 -t bloody-manual:v2 .
 
 # Ejecutar en http://127.0.0.1:8080/ (redirige a /es/)
-docker run --rm --name bloody-manual -p 8080:8080 bloody-manual:v2.1.0
+docker run --rm --name bloody-manual -p 8080:8080 bloody-manual:v2.1.1
 
 # O con Docker Compose (healthcheck + restart unless-stopped)
 docker compose up --build -d
@@ -128,8 +134,8 @@ bloody-manual/
 ## Capturas v2 y v2.1
 
 Capturas reales de QA en Chromium 161 sobre el servidor real: **17 PNG** en
-`docs/screenshots/` (13 de la v2.0 actualizadas + 4 nuevas del comparador Go ↔ Blood; ver
-`docs/QA.md`).
+`docs/screenshots/` (13 de la v2.0 + 4 del comparador Go ↔ Blood; 10 refrescadas tras el
+fix de syntax highlighting; ver `docs/QA.md`).
 
 ![Landing en español](docs/screenshots/home-es.png)
 
@@ -167,8 +173,9 @@ Otras capturas: `docs/screenshots/home-en.png`, `docs/screenshots/home-full-es.p
 - [Diseño](docs/DESIGN.md) — sistema visual v2, tokens y principios.
 - [QA](docs/QA.md) — matriz de validación, checklist y resultados.
 - [Docker](docs/DOCKER.md) — build, ejecución, Compose, healthcheck y troubleshooting.
-- [Notas de release v2.1.0](docs/release-notes-v2.1.0.md) — comparador Go ↔ Blood, QA,
-  Docker v2.1.0 y cambios desde v2.0.0.
+- [Notas de release v2.1.1](docs/release-notes-v2.1.1.md) — patch de syntax highlighting
+  estático, QA 155/155, capturas y Docker v2.1.1.
+- [Notas de release v2.1.0](docs/release-notes-v2.1.0.md) — comparador Go ↔ Blood histórico.
 - [Notas de release v2.0.0](docs/release-notes-v2.0.0.md) — rediseño v2 histórico.
 - [Notas de release v1.0.0](docs/release-notes-v1.0.0.md) — release histórica anterior.
 - [Orquestación ODD](docs/ORCHESTRATION.md) — cómo trabajan agentes y humano.

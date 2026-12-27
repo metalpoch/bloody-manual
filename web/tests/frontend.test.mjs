@@ -624,6 +624,171 @@ test("app v2: tokenizeBlood conserva el texto y clasifica keywords, tipos, strin
   assert.ok(target.children.length > 0);
 });
 
+test("app v2: tokenizeBlood reconoce atributos @, Package, chars y colores hex sin perder texto", () => {
+  const source = '@derive(Copy, Eq, Show)\nPackage { name: "hola" }\nfn f(x: u64) -> u64 {\n  // comentario\n  let color = #dc1f3a\n  let c = \'a\'\n  let s = "hola $x"\n  42\n}';
+  const tokens = app.tokenizeBlood(source);
+  assert.equal(tokens.map((t) => t.text).join(""), source);
+  assert.ok(tokens.some((t) => t.type === "keyword" && t.text === "@derive"));
+  assert.ok(tokens.some((t) => t.type === "type" && t.text === "Package"));
+  assert.ok(tokens.some((t) => t.type === "keyword" && t.text === "fn"));
+  assert.ok(tokens.some((t) => t.type === "function" && t.text === "f"));
+  assert.ok(tokens.some((t) => t.type === "type" && t.text === "u64"));
+  assert.ok(tokens.some((t) => t.type === "comment" && t.text === "// comentario"));
+  assert.ok(tokens.some((t) => t.type === "number" && t.text === "#dc1f3a"));
+  assert.ok(tokens.some((t) => t.type === "string" && t.text === "'a'"));
+  assert.ok(tokens.some((t) => t.type === "string" && t.text === '"hola $x"'));
+  assert.ok(tokens.some((t) => t.type === "number" && t.text === "42"));
+});
+
+test("app v2: tokenizadores Go/shell/C/JS/ASM/JSON son lossless y clasifican", () => {
+  const goSource = 'package main\n\nimport "fmt"\n\n// comentario\n/* bloque */\ntype Tarea struct {\n    ID int64\n}\n\nfunc main() {\n    raw := `hola\\nmundo`\n    r := \'a\'\n    fmt.Println(raw, r, 42)\n}';
+  const go = app.tokenizeGo(goSource);
+  assert.equal(go.map((t) => t.text).join(""), goSource);
+  assert.ok(go.some((t) => t.type === "keyword" && t.text === "package"));
+  assert.ok(go.some((t) => t.type === "keyword" && t.text === "func"));
+  assert.ok(go.some((t) => t.type === "keyword" && t.text === "type"));
+  assert.ok(go.some((t) => t.type === "function" && t.text === "main"));
+  assert.ok(go.some((t) => t.type === "type" && t.text === "int64"));
+  assert.ok(go.some((t) => t.type === "type" && t.text === "Tarea"));
+  assert.ok(go.some((t) => t.type === "string" && t.text === '"fmt"'));
+  assert.ok(go.some((t) => t.type === "string" && t.text === "`hola\\nmundo`"));
+  assert.ok(go.some((t) => t.type === "string" && t.text === "'a'"));
+  assert.ok(go.some((t) => t.type === "comment" && t.text === "// comentario"));
+  assert.ok(go.some((t) => t.type === "comment" && t.text === "/* bloque */"));
+  assert.ok(go.some((t) => t.type === "number" && t.text === "42"));
+  assert.ok(go.some((t) => t.type === "function" && t.text === "Println"));
+
+  const shSource = '#!/bin/sh\n# comentario\nexport PATH="$HOME/.blood/bin:$PATH"\nblood toolchain install 0.0.24 --verbose\nif [ -f file ]; then\n  echo $PATH | grep -q ok\nfi';
+  const sh = app.tokenizeShell(shSource);
+  assert.equal(sh.map((t) => t.text).join(""), shSource);
+  assert.ok(sh.some((t) => t.type === "comment" && t.text === "#!/bin/sh"));
+  assert.ok(sh.some((t) => t.type === "comment" && t.text === "# comentario"));
+  assert.ok(sh.some((t) => t.type === "keyword" && t.text === "export"));
+  assert.ok(sh.some((t) => t.type === "keyword" && t.text === "if"));
+  assert.ok(sh.some((t) => t.type === "keyword" && t.text === "then"));
+  assert.ok(sh.some((t) => t.type === "keyword" && t.text === "fi"));
+  assert.ok(sh.some((t) => t.type === "function" && t.text === "blood"));
+  assert.ok(sh.some((t) => t.type === "function" && t.text === "echo"));
+  assert.ok(sh.some((t) => t.type === "function" && t.text === "grep"));
+  assert.ok(sh.some((t) => t.type === "string" && t.text === '"$HOME/.blood/bin:$PATH"'));
+  assert.ok(sh.some((t) => t.type === "number" && t.text === "0.0.24"));
+  assert.ok(sh.some((t) => t.type === "type" && t.text === "--verbose"));
+  assert.ok(sh.some((t) => t.type === "type" && t.text === "$PATH"));
+  assert.ok(sh.some((t) => t.type === "type" && t.text === "-q"));
+
+  const cSource = '#include <stdio.h>\nint main(void) {\n  // hola\n  printf("hola %d", 42);\n  return 0;\n}';
+  const c = app.tokenizeC(cSource);
+  assert.equal(c.map((t) => t.text).join(""), cSource);
+  assert.ok(c.some((t) => t.type === "keyword" && t.text === "#include"));
+  assert.ok(c.some((t) => t.type === "type" && t.text === "int"));
+  assert.ok(c.some((t) => t.type === "type" && t.text === "void"));
+  assert.ok(c.some((t) => t.type === "function" && t.text === "main"));
+  assert.ok(c.some((t) => t.type === "comment" && t.text === "// hola"));
+  assert.ok(c.some((t) => t.type === "string" && t.text === '"hola %d"'));
+  assert.ok(c.some((t) => t.type === "number" && t.text === "42"));
+  assert.ok(c.some((t) => t.type === "keyword" && t.text === "return"));
+
+  const jsSource = 'const x = 42; // hola\nfunction greet(name) { return `hola ${name}`; }';
+  const js = app.tokenizeJs(jsSource);
+  assert.equal(js.map((t) => t.text).join(""), jsSource);
+  assert.ok(js.some((t) => t.type === "keyword" && t.text === "const"));
+  assert.ok(js.some((t) => t.type === "keyword" && t.text === "function"));
+  assert.ok(js.some((t) => t.type === "keyword" && t.text === "return"));
+  assert.ok(js.some((t) => t.type === "function" && t.text === "greet"));
+  assert.ok(js.some((t) => t.type === "string" && t.text === "`hola ${name}`"));
+  assert.ok(js.some((t) => t.type === "comment" && t.text === "// hola"));
+  assert.ok(js.some((t) => t.type === "number" && t.text === "42"));
+
+  const asmSource = '; comentario\n.global _start\n_start:\n  mov rax, 60\n  mov rdi, 0\n  syscall\nmsg: .asciz "hola"';
+  const asm = app.tokenizeAsm(asmSource);
+  assert.equal(asm.map((t) => t.text).join(""), asmSource);
+  assert.ok(asm.some((t) => t.type === "comment" && t.text === "; comentario"));
+  assert.ok(asm.some((t) => t.type === "keyword" && t.text === ".global"));
+  assert.ok(asm.some((t) => t.type === "function" && t.text === "_start:"));
+  assert.ok(asm.some((t) => t.type === "function" && t.text === "msg:"));
+  assert.ok(asm.some((t) => t.type === "keyword" && t.text === "mov"));
+  assert.ok(asm.some((t) => t.type === "keyword" && t.text === "syscall"));
+  assert.ok(asm.some((t) => t.type === "type" && t.text === "rax"));
+  assert.ok(asm.some((t) => t.type === "type" && t.text === "rdi"));
+  assert.ok(asm.some((t) => t.type === "number" && t.text === "60"));
+  assert.ok(asm.some((t) => t.type === "string" && t.text === '"hola"'));
+
+  const jsonSource = '{"ok": true, "n": 42, "name": "blood", "items": [1, 2]}';
+  const json = app.tokenizeJson(jsonSource);
+  assert.equal(json.map((t) => t.text).join(""), jsonSource);
+  assert.ok(json.some((t) => t.type === "string" && t.text === '"blood"'));
+  assert.ok(json.some((t) => t.type === "number" && t.text === "42"));
+  assert.ok(json.some((t) => t.type === "keyword" && t.text === "true"));
+  assert.equal(app.tokenizeByLang("text", "hola"), null);
+  assert.equal(app.tokenizeByLang("plain", "hola"), null);
+});
+
+test("app v2: enhanceCodeBlock resalta lenguajes, deja text plano y conserva source exacto", async () => {
+  const storage = createMapStorage();
+  const doc = createFakeDocument({ page: "lesson", slug: "syntax", lang: "es", title: "Sintaxis · Bloody Manual" });
+  const win = createFakeWindow({ storage });
+  doc.body.appendChild(makeElement(doc, "p", { className: "stage__lesson-title", text: "Sintaxis esencial" }));
+  const blocks = [
+    ["blood", '@derive(Copy)\npub fn suma(a: u64) -> u64 {\n    // comentario\n    let x = "hola"\n}'],
+    ["bloodrun", 'test "x" {\n    assert suma(2, 3) == 5\n}'],
+    ["go", 'package main\n\nfunc main() {\n    // hola\n    println("hi", 42)\n}'],
+    ["sh", '#!/bin/sh\nblood --version # comentario\n'],
+    ["c", '#include <stdio.h>\nint main(void) { return 0; }\n'],
+    ["asm", '; comentario\n_start:\n  mov rax, 60\n  syscall\n'],
+    ["json", '{"ok": true, "n": 42, "name": "blood"}'],
+    ["text", 'hola   mundo\n  sin resaltar\n']
+  ];
+  const sources = {};
+  for (const [lang, source] of blocks) {
+    sources[lang] = source;
+    const pre = doc.createElement("pre");
+    const code = makeElement(doc, "code", { className: "language-" + lang, text: source });
+    pre.appendChild(code);
+    doc.body.appendChild(pre);
+  }
+  const beforeTextareas = doc.createdTags.filter((tag) => tag === "textarea").length;
+  const controllers = app.initCodeBlocks(doc, win, app.getLabels(doc));
+  assert.equal(controllers.length, blocks.length);
+  assert.equal(doc.createdTags.filter((tag) => tag === "textarea").length, beforeTextareas);
+  for (let i = 0; i < blocks.length; i += 1) {
+    const [lang, source] = blocks[i];
+    const controller = controllers[i];
+    assert.equal(controller.code.textContent, source, "source exacto tras resaltar: " + lang);
+    const spans = controller.code.querySelectorAll("span.tok");
+    if (lang === "text") {
+      assert.equal(spans.length, 0, "text/plain no debe resaltarse");
+    } else {
+      assert.ok(spans.length > 0, "debe resaltar " + lang);
+    }
+  }
+  const byLang = {};
+  for (let i = 0; i < blocks.length; i += 1) byLang[blocks[i][0]] = controllers[i];
+  assert.ok(byLang.blood.code.querySelector("span.tok--keyword"));
+  assert.ok(byLang.blood.code.querySelector("span.tok--function"));
+  assert.ok(byLang.blood.code.querySelector("span.tok--type"));
+  assert.ok(byLang.blood.code.querySelector("span.tok--string"));
+  assert.ok(byLang.blood.code.querySelector("span.tok--comment"));
+  assert.ok(byLang.go.code.querySelector("span.tok--keyword"));
+  assert.ok(byLang.go.code.querySelector("span.tok--comment"));
+  assert.ok(byLang.sh.code.querySelector("span.tok--function"));
+  assert.ok(byLang.c.code.querySelector("span.tok--function"));
+  assert.ok(byLang.asm.code.querySelector("span.tok--type"));
+  assert.ok(byLang.json.code.querySelector("span.tok--keyword"));
+
+  byLang.go.copyButton.dispatch("click");
+  await flushMicrotasks();
+  assert.deepEqual(win.clipboardWrites, [sources.go]);
+  win.runNextTimer();
+  byLang.blood.labLink.dispatch("click");
+  assert.deepEqual(app.readLabDraft(storage), {
+    code: sources.blood,
+    title: "Sintaxis esencial",
+    lang: "es"
+  });
+  assert.equal(byLang.go.labLink, null);
+  assert.equal(byLang.text.labLink, null);
+});
+
 test("app v2: stage player activa pasos, navega, teclado, URL y guarda progreso v2", () => {
   const storage = createMapStorage();
   const doc = createFakeDocument({ page: "lesson", slug: "syntax", lang: "es", title: "Sintaxis · Bloody Manual" });
