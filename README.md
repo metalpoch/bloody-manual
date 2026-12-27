@@ -63,6 +63,26 @@ El servidor lee `content/` y `web/` desde la raíz del repo; se pueden cambiar c
 `BLOODY_MANUAL_CONTENT_DIR` y `BLOODY_MANUAL_WEB_DIR`. `--help` y `--version` muestran la ayuda
 y la versión del binario.
 
+## Docker
+
+La imagen multi-stage compila el motor wasm y el servidor Blood (Blood 0.0.24 + Clang/LLD +
+Node 22) y ejecuta una imagen final mínima `debian:bookworm-slim` como usuario no-root con
+`HEALTHCHECK` en `/healthz`.
+
+```sh
+# Construir la imagen
+docker build -t bloody-manual:local .
+
+# Ejecutar en http://127.0.0.1:8080/ (redirige a /es/)
+docker run --rm --name bloody-manual -p 8080:8080 bloody-manual:local
+
+# O con Docker Compose (incluye healthcheck y restart unless-stopped)
+docker compose up --build -d
+```
+
+Guía completa (variables, puerto/`HOST`, validación con `curl`, playground, tamaño y
+troubleshooting): [docs/DOCKER.md](docs/DOCKER.md).
+
 ## Estructura
 
 ```text
@@ -76,6 +96,8 @@ bloody-manual/
 ├── odd/                  # prompts, tareas, checklists
 ├── scripts/              # odd.sh, build.sh, run.sh, test.sh
 ├── .github/              # workflow de CI y plantilla de PR
+├── Dockerfile            # build multi-stage (builder Blood/Wasm + runtime slim no-root)
+├── docker-compose.yml    # servicio web con healthcheck y puerto 8080
 └── odd.config.json       # configuración ODD (fuente de verdad)
 ```
 
@@ -106,6 +128,7 @@ Otras capturas: `home-en.png`, `lesson-syntax-es.png`, `playground-error.png`,
 - [Contenido](docs/CONTENT.md) — formato `.lesson`, lecciones y subconjunto `bloodrun`.
 - [Diseño](docs/DESIGN.md) — sistema visual, tokens y principios.
 - [QA](docs/QA.md) — matriz de validación, checklist y resultados.
+- [Docker](docs/DOCKER.md) — build, ejecución, Compose, healthcheck y troubleshooting.
 - [Notas de release v1.0.0](docs/release-notes-v1.0.0.md) — características, instalación y
   limitaciones conocidas.
 - [Orquestación ODD](docs/ORCHESTRATION.md) — cómo trabajan agentes y humano.
