@@ -1,0 +1,147 @@
+---
+slug: control-flow
+level: 1
+order: 5
+minutes: 12
+title: Control de flujo
+summary: if como expresión, match exhaustivo con guardas, if is, let else, for, loop y break/continue.
+---
+**Objetivo:** dominar las expresiones y sentencias de control de Blood: `if`/`else`, `match`,
+`if ... is`, `let ... else`, bucles `for`, `loop`/`while` y `break`/`continue`/`return`.
+
+## if y match como expresiones
+
+En Blood, `if` y `match` producen un valor, por lo que puedes asignarlos directamente. `match`
+es exhaustivo: debes cubrir todas las variantes o terminar con `_`. Las guardas (`pat if cond`)
+refinan un brazo del `match` y solo pueden leer valores.
+
+```blood
+namespace ejemplo.control
+
+pub fn clasificar(n: u64) -> str {
+    match n {
+        0 => "cero",
+        x if x % 2 == 0 => "par",
+        _ => "impar",
+    }
+}
+
+pub fn mitad(n: u64) -> Option<u64> {
+    if n % 2 == 0 { .Some(n / 2) } else { .None }
+}
+
+pub fn describir(n: u64) -> str {
+    if mitad(n) is .Some(v) {
+        "mitad $v"
+    } else {
+        "sin mitad entera"
+    }
+}
+
+pub fn cuarto(n: u64) -> Option<u64> {
+    let .Some(m) = mitad(n) else { return .None }
+    mitad(m)
+}
+```
+
+- `if x is .Some(v) { ... }` prueba un patrón y liga sus campos en la rama verdadera.
+- `let .Some(v) = expresion else { ... }` extrae un valor o ejecuta el bloque `else`, que debe
+  terminar saliendo de la función (`return`, `break`, `continue` o `fail`).
+- También puedes combinar alternativas con `|`, por ejemplo `k is .A | .B`.
+
+## Bucles y rangos
+
+`for i in 0..n` recorre el rango exclusivo (no incluye `n`) y `for i in 1..=n` el inclusivo.
+También puedes iterar colecciones: `for x in xs` presta cada elemento, `for x in mut xs` lo
+edita en el lugar y `for x in move xs` consume el `Vec`. `for` admite un bloque `else` cuando
+no se encontró nada y puedes salir con `return` o `break` desde dentro.
+
+Un `loop` con estado se escribe con variables iniciales y `continue(nuevo_estado...)`; debe
+tener una salida (`break valor` o `return`) en todos los caminos. `while` existe para
+condiciones habituales.
+
+```blood
+pub fn sumar_hasta(n: u64) -> u64 {
+    loop (i: u64 = 0, acc: u64 = 0) {
+        if i > n { break acc }
+        continue(i + 1, acc + i)
+    }
+}
+
+pub fn contar_pares(xs: [u64]) -> u64 {
+    let total: u64 = 0
+    for x in xs {
+        if x % 2 == 0 { total += 1 }
+    }
+    total
+}
+```
+
+## Ejemplo ejecutable
+
+Este fragmento usa solo el subconjunto del playground: `if` como expresión, `for` sobre
+rangos inclusivos y exclusivos, `continue`, `break`, `return` y funciones.
+
+```bloodrun
+fn suma_pares_hasta(n: u64) -> u64 {
+    let total: u64 = 0
+    for i in 1..=n {
+        if i % 2 != 0 {
+            continue
+        }
+        total += i
+    }
+    total
+}
+
+fn buscar_mayor(n: u64) -> u64 {
+    for i in 1..n {
+        if i * i > 50 {
+            return i
+        }
+    }
+    n
+}
+
+fn primer_impar_mayor_que(n: u64) -> u64 {
+    let elegido: u64 = 0
+    for i in 1..=n {
+        if i % 2 == 1 && i > 3 {
+            elegido = i
+            break
+        }
+    }
+    elegido
+}
+
+test "if como expresión" {
+    let n: u64 = 7
+    let paridad = if n % 2 == 0 { "par" } else { "impar" }
+    assert paridad == "impar"
+}
+
+test "for con continue, break y return" {
+    assert suma_pares_hasta(6) == 12
+    assert buscar_mayor(20) == 8
+    assert primer_impar_mayor_que(10) == 5
+}
+```
+
+Salida esperada:
+
+```text
+ok   if como expresión
+ok   for con continue, break y return
+summary: 2 passed, 0 failed
+```
+
+## Práctica
+
+1. Escribe `primer_multiplo(n: u64, divisor: u64) -> u64` con un `for` y `break`; devuelve `0`
+   si no hay múltiplo en el rango `1..=n`.
+2. Implementa `cuenta_atras(n: u64) -> str` que construya un texto usando un `for` y una
+   variable `str` mutable con `push`.
+3. Completa un `match` con una guarda que devuelva `"grande"` solo para números pares mayores
+   que 100.
+
+Sigue con [funciones, métodos y cierres](/{{lang}}/functions).

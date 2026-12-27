@@ -1,0 +1,138 @@
+---
+slug: playground
+level: 3
+order: 15
+minutes: 10
+title: Playground: ejecuta Blood en el navegador
+summary: Sandbox Web Worker + Wasm sin imports, subconjunto ejecutable, límites y validación local.
+---
+**Objetivo:** entender cómo funciona el playground del manual, qué parte de Blood ejecuta,
+cuáles son sus límites y cómo validar los mismos ejemplos con el compilador real en tu equipo.
+
+## Un sandbox real: Web Worker + WebAssembly
+
+El botón **Ejecutar** de los bloques `bloodrun` no interpreta Blood como JavaScript ni envía
+tu código a un servidor. El navegador crea un Web Worker y carga un módulo WebAssembly
+`bloody_engine` compilado a `wasm32-unknown-unknown` con **cero imports de host**:
+
+- No hay acceso al sistema de archivos, a la red, al DOM ni a APIs nativas del navegador.
+- El código fuente se copia a la memoria lineal de Wasm y se ejecuta dentro del sandbox.
+- La salida se devuelve como texto UTF-8 por mensajes del Worker; si el Worker tarda
+  demasiado (5 segundos), la página lo cancela y lo recrea para la siguiente ejecución.
+- El motor impone un presupuesto de **250 000 pasos** evaluados y una profundidad máxima de
+  llamadas de 256; la salida máxima es de 64 KiB.
+
+Por diseño, el playground es un intérprete **didáctico** del subconjunto de Blood documentado
+en el contrato del proyecto (`docs/CONTENT.md` §6). No sustituye al compilador real: no
+soporta ownership, efectos, structs, enums, `match`, `Option`, `Result`, `Vec`, `Map`,
+cierres, `needs`/`fails`, `?`/`??`, `try`/`catch`, `defer`, `@derive`, `provide`, métodos de
+usuario, arrays ni APIs de `std.sys.*`. Si necesitas probar algo de eso, usa `blood test` en
+tu máquina.
+
+## Subconjunto ejecutable
+
+El motor acepta `//` comentarios, un `namespace` opcional, funciones con parámetros tipados
+(`u64`, `i64`, `f64`, `bool`, `str`), recursión, `let` (mutable; nunca `let mut`),
+asignaciones y asignaciones compuestas (`+=`, `-=`, `*=`, `/=`, `%=`), `if`/`else if`/`else`
+como sentencia o expresión, `for` sobre rangos `a..b` y `a..=b` con `break`/`continue`,
+`return`, bloques y sentencias sin `;`. En expresiones admite literales enteros, flotantes,
+booleanos y cadenas con escapes e interpolación `"$x"`/`"${expr}"` (`$$` escribe `$`),
+operadores aritméticos, lógicos, comparaciones, `str.len()` y los builtins:
+
+- `dbg(x)` imprime `dbg: <valor>` y devuelve `x`.
+- `std.text.show(x)` convierte un valor a `str`.
+- `std.num.min(a, b)`, `std.num.max(a, b)` y `std.num.clamp(x, lo, hi)` (mismo tipo en todos
+  los argumentos, sin `<T>` explícito).
+
+Cada bloque `test "nombre" { ... }` se ejecuta en orden. `assert expr` y
+`assert a == b` verifican condiciones; si una falla, el test se marca como fallido. La salida
+tiene este formato:
+
+```text
+dbg: 30
+ok   suma básica
+summary: 1 passed, 0 failed
+```
+
+Y en caso de fallo:
+
+```text
+FAIL suma básica: assertion failed: suma(2, 3) == 5
+summary: 0 passed, 1 failed
+```
+
+El código de estado interno de `blood_run` es `0` si todo pasa, `1` si hay error de
+sintaxis/semántica, trap o algún test falla, y `2` si se supera el presupuesto de pasos.
+
+## Ejemplo 1: el contrato mínimo
+
+```bloodrun
+fn suma(a: u64, b: u64) -> u64 {
+    a + b
+}
+
+test "suma básica" {
+    assert suma(2, 3) == 5
+    dbg(suma(10, 20))
+    assert "hola".len() == 4
+}
+```
+
+Salida esperada:
+
+```text
+dbg: 30
+ok   suma básica
+summary: 1 passed, 0 failed
+```
+
+## Ejemplo 2: bucles, interpolación y más aserciones
+
+```bloodrun
+fn suma_cuadrados(n: u64) -> u64 {
+    let acc: u64 = 0
+    for i in 1..=n {
+        acc += i * i
+    }
+    acc
+}
+
+test "suma de cuadrados" {
+    assert suma_cuadrados(4) == 30
+    let nombre = "Blood"
+    assert "Hola $nombre" == "Hola Blood"
+    dbg(suma_cuadrados(3))
+    assert suma_cuadrados(1) == 1
+}
+```
+
+Salida esperada:
+
+```text
+dbg: 14
+ok   suma de cuadrados
+summary: 1 passed, 0 failed
+```
+
+Prueba a cambiar `1..=n` por `1..n`, a provocar un `assert` falso o a escribir un `;`:
+observarás el mensaje de fallo o de error del motor. Recuerda que esas restricciones son las
+del playground didáctico, no las de Blood completo.
+
+## Validar los ejemplos con el compilador real
+
+El playground es cómodo para experimentar, pero la fuente de verdad es Blood `0.0.24`. Para
+validar un bloque `bloodrun`, guarda su contenido en un archivo `.blood` dentro de un paquete
+temporal y ejecuta `blood test`:
+
+```sh
+mkdir -p /tmp/validar-playground
+cd /tmp/validar-playground
+blood new prueba
+# sustituye main.blood por el contenido del bloque bloodrun
+blood test main.blood
+```
+
+Si el bloque es válido, `blood test` termina en verde; si usas algo fuera del subconjunto o
+una firma incorrecta, el compilador real te mostrará el diagnóstico exacto. Cuando quieras
+avanzar más allá del playground, revisa la lección de
+[ASM, FFI y WASM](/{{lang}}/asm) y el resto de aplicaciones reales del nivel 3.

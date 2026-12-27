@@ -1,0 +1,191 @@
+---
+slug: asm
+level: 3
+order: 14
+minutes: 20
+title: Blood hasta el metal: ASM, FFI y WASM
+summary: Inspecciona ASM e IR, llama a C con Ffi/extern service y compila a WebAssembly.
+---
+**Objetivo:** bajar del código Blood al ensamblador y al IR de LLVM, enlazar código C/ASM
+mediante `extern service` y `Ffi`, y compilar el mismo lenguaje a WebAssembly.
+
+## Ver qué genera el compilador: ASM e IR
+
+Blood no tiene sintaxis de ensamblador inline propia. Para inspeccionar el código máquina
+que produce una función, compila tu programa y usa `blood profile` con `--asm`; para ver el
+IR de LLVM usa `blood build --emit ir`:
+
+```sh
+blood profile stats.main --fn stats_doble --asm
+blood profile stats.main --lines
+blood build stats.main --emit ir -o salida-ir
+```
+
+`blood profile ENTRY --fn SUBSTR --asm` imprime el ensamblador de las funciones cuyo nombre
+contiene `SUBSTR` (puedes filtrar con `--fn` y acotar con `--limit`); `--lines` muestra el
+perfil por líneas y `--callers SUBSTR` quién llama a una función. `--emit ir` escribe el IR de
+LLVM y el script de compilación con Clang en el directorio indicado por `-o` (o en salida por
+defecto). Blood mantiene las comprobaciones de desbordamiento también en release; para bucles
+internos puedes aplicar `@inline`, `@overflow(wrap)` o presupuestos `@budget(...)` de forma
+local y medida, documentados en `blood guide perf`.
+
+Como no existe `asm!`, cuando necesitas una instrucción concreta o una rutina en ensamblador
+la compilas fuera (por ejemplo con Clang) y la expones a Blood como una función externa con
+`extern service` y `Ffi`, o como una librería enlazada. El código de la función externa sigue
+siendo C/ASM normal; Blood solo declara su firma y la llama con el ABI C.
+
+## FFI real con C: Ffi, extern service y c_sources
+
+Un paquete que llama a C declara `ffi: Ffi { symbols: [...] }` con los símbolos permitidos y
+enlaza las fuentes C con `common: Link { c_sources: [...] }`. El bloque `extern service`
+declara las funciones C como operaciones; un `[T]` pasa automáticamente como puntero y
+longitud (`(const T *, size_t)`), y un callback `fn(...)` se puede pasar como puntero a
+función con su contexto.
+
+Manifiesto `package.blood`:
+
+```blood
+Package {
+    name: "stats"
+    version: "0.1.0"
+    entry: "stats.main"
+    ffi: Ffi {
+        symbols: ["stats_*"]
+        common: Link { c_sources: ["stats.c"] }
+    }
+}
+```
+
+Código Blood en `main.blood` (adaptado del ejemplo oficial de librería C):
+
+```blood
+namespace stats
+
+/// Las funciones C. Un `[f64]` pasa el puntero y la longitud, en ese orden.
+extern service Stats {
+    fn mean(xs: [f64]) -> f64 = "stats_mean"
+    fn each(xs: [f64], visit: fn(f64, mut Above), mut ctx: Above) = "stats_each"
+}
+
+/// Contexto del callback: C recibe un puntero, así que `@repr(C)` fija su diseño.
+@repr(C) @derive(Copy)
+struct Above { limit: f64, count: u64 }
+
+/// C llama a esto por cada número. `a` es el `void *ctx` que se pasó a `each`.
+fn count_above(x: f64, mut a: Above) {
+    if x > a.limit { a.count += 1 }
+}
+
+fn above_mean(xs: [f64]) -> u64 needs { Stats } {
+    let a = Above { limit: Stats.mean(xs), count: 0 }
+    Stats.each(xs, count_above, mut a)
+    a.count
+}
+
+/// Exportada con ABI C para poder llamarla desde C o desde un módulo WebAssembly.
+@export("stats_doble")
+pub fn doble(n: u64) -> u64 {
+    n * 2
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    provide { Stats } {
+        let xs: Vec<f64> = [2.0, 8.0, 5.0]
+        std.sys.Stdio.write_out("mean ${Stats.mean(xs)}, with ${above_mean(xs)} of ${xs.len()} above it\n")?
+    }
+}
+
+test "C lee el slice y llama al callback por cada número" {
+    provide { Stats } {
+        assert Stats.mean([1.0, 3.0]) == 2.0
+        assert above_mean([8.0, 7.0, 0.0]) == 2
+        assert above_mean([]) == 0
+    }
+}
+```
+
+Fuente C `stats.c`:
+
+```c
+/* Una pequeña librería C: una función simple y un callback por cada número. */
+#include <stddef.h>
+
+double stats_mean(const double *xs, size_t n) {
+    double total = 0;
+    for (size_t i = 0; i < n; i++) total += xs[i];
+    return n > 0 ? total / (double)n : 0;
+}
+
+void stats_each(const double *xs, size_t n, void (*visit)(double x, void *ctx), void *ctx) {
+    for (size_t i = 0; i < n; i++) visit(xs[i], ctx);
+}
+```
+
+Compila, prueba y ejecuta el ejemplo con Clang 16+ disponible:
+
+```sh
+blood test
+blood build stats.main -o stats
+./stats
+```
+
+Salida esperada:
+
+```text
+mean 5.0, with 1 of 3 above it
+```
+
+Notas de FFI seguras:
+
+- `ffi.symbols` restringe qué símbolos externos puede usar el paquete; para librerías del
+  sistema usa `libs`/`lib_dirs` en `Ffi` en lugar de `c_sources` cuando corresponda.
+- Un callback `fn(...)` con parámetros debe usar tipos con diseño C (`@repr(C)`); los
+  buffers prestados viven hasta el final de la llamada, no los guardes en C más allá de eso.
+- En sentido inverso, `@export("nombre")` exporta una función Blood con ABI C para que la
+  llame un programa C o un host; requiere `ffi: Ffi { symbols: [...] }` y un manejo explícito
+  de errores/traps en la frontera. `blood guide ffi` documenta `@export`, `@c_fn`,
+  `std.ffi.CStr` y los punteros.
+
+## Compilar a WebAssembly
+
+Blood puede compilar a dos targets WebAssembly:
+
+```sh
+# Módulo cdylib para wasm32-unknown-unknown: las raíces son las funciones @export
+blood build stats.main --target wasm32-unknown-unknown --emit cdylib -o stats.wasm
+
+# Programa WASI (usa std.sys.Stdio a través de WASI)
+blood build stats.main --target wasm32-wasip1 -o stats-wasi.wasm
+```
+
+Consideraciones prácticas:
+
+- `wasm32-unknown-unknown` es un entorno sin sistema operativo: no hay `std.sys.Fs`, `Net`
+  ni procesos; los imports deben quedar vacíos salvo que declares `extern service` con
+  `ffi.symbols` y enlaces con `--allow-undefined` cuando el host los aporte. Si quieres un
+  módulo con **cero imports** como el motor del [playground](/{{lang}}/playground), evita
+  cualquier servicio de host y exporta las funciones con `@export` (como `stats_doble`, que
+  aparece en `stats.wasm`) o con `ffi.symbols`.
+- `wasm32-wasip1` (alias `wasi`) soporta WASI, incluido `std.sys.Stdio` para entrada/salida
+  básica; los hilos no existen (el scheduler se ejecuta en línea, `Tasks.width() == 1`).
+- Para exportar memoria en un `cdylib` se usa `--export-memory` al enlazar; las firmas con
+  `[T]`/`Option<Ptr<T>>`/`MutPtr` y `CSize` cruzan según la guía de FFI. Puedes ejecutar el
+  `.wasm` con un runtime WASI o inspeccionarlo con las herramientas de WebAssembly.
+- Para WebAssembly se necesita `clang` y `wasm-ld`; si no están en el `PATH`, Blood acepta
+  `BLOOD_WASM_LD`. `BLOOD_CPU=-mno-simd128` desactiva SIMD128 si tu host no lo soporta.
+
+## Práctica
+
+1. Ejecuta `blood profile stats.main --fn stats_doble --asm` y localiza el cálculo en el
+   ensamblador; compara con `blood profile stats.main --fn stats.main --asm` y con `--emit ir`.
+2. Añade a `stats.c` una función `stats_sum(const double *xs, size_t n) -> double`, declárala
+   en `Stats` y pruébala con `blood test`.
+3. Añade `@export("stats_suma_doble")` a una función Blood que reciba `[u8]` y devuelva `u64`
+   (por ejemplo, la suma de sus bytes) en el mismo paquete `stats` (el patrón `stats_*` ya lo
+   admite en `ffi.symbols`), compílalo como `cdylib` y verifica con `node` o una herramienta
+   WebAssembly que `stats.wasm` no tiene imports inesperados.
+4. Compila `stats.main` a `wasm32-wasip1` y ejecútalo con un runtime WASI; si tu entorno no
+   tiene runtime, documenta el bloqueo y valida al menos `blood build ... --target wasm32-unknown-unknown --emit ir`.
+
+Cierra el curso con el [playground](/{{lang}}/playground) y vuelve a los
+[ejercicios](/{{lang}}/exercises) para practicar.

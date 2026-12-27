@@ -1,0 +1,266 @@
+---
+slug: types
+level: 1
+order: 4
+minutes: 18
+title: Tipos, structs y enums
+summary: Primitivos, cadenas, arreglos, slices, Vec, Option/Result, structs, enums, genéricos y traits.
+---
+**Objetivo:** conocer el sistema de tipos de Blood y saber modelar datos con structs, enums,
+`Option`/`Result`, colecciones, genéricos y traits básicos.
+
+## Primitivos y texto
+
+Blood tiene enteros con signo y sin signo de 8, 16, 32 y 64 bits (`u8`–`u64`, `i8`–`i64`),
+flotantes `f32` y `f64`, `bool` y texto UTF-8 `str`. No existe `usize`: para longitudes y
+tamaños se usa `u64`. Los límites están en los companions de cada tipo, por ejemplo
+`std.u64.MAX` o `std.i64.MIN`.
+
+```bloodrun
+test "tipos básicos" {
+    let entero: u64 = 1_000
+    let firmado: i64 = -42
+    let real: f64 = 3.5
+    let activo: bool = true
+    let texto: str = "manzana"
+    assert entero + 24 == 1024
+    assert firmado + 50 == 8
+    assert real * 2.0 == 7.0
+    assert activo && !false
+    assert texto.len() == 7
+}
+```
+
+Salida esperada:
+
+```text
+ok   tipos básicos
+summary: 1 passed, 0 failed
+```
+
+`str` es dueño de su almacenamiento y ocupa 24 bytes en 64 bits (hasta 23 bytes pueden vivir
+en línea); `s.len()` cuenta bytes UTF-8. Además del `str`, existen arreglos fijos `[T; N]`,
+slices prestados `[T]` y `Vec<T>` para secuencias dinámicas.
+
+## Structs, defaults y actualización
+
+Un `struct` agrupa campos con nombre; los campos pueden tener valor por defecto y puedes
+construir una variante actualizada con `..old`. Los tipos que solo contienen bits copiables
+pueden derivar `Copy`; con `Eq` y `Show` ganan comparación e impresión para `assert` y `dbg`.
+
+```blood
+@derive(Copy, Eq, Show)
+pub struct Punto {
+    pub x: i64 = 0,
+    pub y: i64 = 0,
+}
+
+pub fn origen() -> Punto { Punto {} }
+
+pub fn desplazar(p: Punto, dx: i64, dy: i64) -> Punto {
+    Punto { x: p.x + dx, y: p.y + dy, ..p }
+}
+```
+
+## Enums con payload
+
+Un `enum` expresa alternativas y cada variante puede llevar campos. `match` debe cubrir todos
+los casos; el compilador rechaza un `match` incompleto.
+
+```blood
+pub enum Forma {
+    Circulo { radio: f64 },
+    Rectangulo { ancho: f64, alto: f64 },
+}
+
+pub fn area(f: Forma) -> f64 {
+    match f {
+        .Circulo { radio } => 3.14159 * radio * radio,
+        .Rectangulo { ancho, alto } => ancho * alto,
+    }
+}
+```
+
+## Arreglos, slices, Vec, Option y Result
+
+- `[u64; 3]` es un arreglo fijo de tres elementos; `[u64]` es un slice prestado (no dueño) y
+  se pasa por préstamo.
+- `Vec<T>` es un vector dinámico en el heap. `v.push(x)` mueve `x`, `v[i]` presta el elemento
+  y `v.get_cloned(i)` devuelve `Option<T>`.
+- `Option<T>` tiene `.Some(v)` y `.None`; `Result<T, E>` tiene `.Ok(v)` y `.Err(e)`. Sus
+  variantes de un solo campo se construyen con posición: `.Some(x)`, `.Ok(x)`, `.None`.
+
+```blood
+pub fn suma_arreglo(xs: [u64; 3]) -> u64 {
+    xs[0] + xs[1] + xs[2]
+}
+
+pub fn primer_elemento(xs: [u64]) -> Option<u64> {
+    if xs.len() == 0 { .None } else { .Some(xs[0]) }
+}
+
+pub fn total(xs: Vec<u64>) -> u64 {
+    let acc: u64 = 0
+    for x in xs { acc += x }
+    acc
+}
+
+pub fn buscar(xs: Vec<u64>, i: u64) -> Option<u64> {
+    xs.get_cloned(i)
+}
+
+@derive(Copy, Eq, Show)
+pub enum ErrorDivision { PorCero }
+
+pub fn dividir(a: u64, b: u64) -> Result<u64, ErrorDivision> {
+    if b == 0 { .Err(.PorCero) } else { .Ok(a / b) }
+}
+```
+
+## Genéricos y traits
+
+Un genérico se escribe con parámetros de tipo y límites de trait, por ejemplo
+`T: std.Ord + std.Copy`. Los operadores de comparación se resuelven con `std.Eq` y `std.Ord`;
+las derivaciones (`@derive`) escriben esas implementaciones por ti. Para un comportamiento
+propio, declara un `trait` e impleméntalo con `impl ... for ...`.
+
+```blood
+@derive(Copy, Eq, Show)
+pub struct Caja<T> { pub valor: T }
+
+pub fn mayor<T: std.Ord + std.Copy>(move a: T, move b: T) -> T {
+    match a.cmp(b) { .Less => b, _ => a }
+}
+
+pub trait Describible {
+    fn describir(x: Self) -> str;
+}
+
+@derive(Eq, Show)
+pub struct Persona { pub nombre: str }
+
+impl Describible for Persona {
+    fn describir(x: Self) -> str { "persona ${x.nombre}" }
+}
+
+pub fn presentar<T: Describible>(x: T) -> str { Describible.describir(x) }
+```
+
+Prueba todo junto en un archivo de tu proyecto con `blood test`; los `test` siguientes
+comprueban structs, enums, colecciones, `Option`/`Result`, genéricos y el trait:
+
+```blood
+namespace ejemplo.tipos
+
+@derive(Copy, Eq, Show)
+pub struct Punto {
+    pub x: i64 = 0,
+    pub y: i64 = 0,
+}
+
+pub fn origen() -> Punto { Punto {} }
+
+pub fn desplazar(p: Punto, dx: i64, dy: i64) -> Punto {
+    Punto { x: p.x + dx, y: p.y + dy, ..p }
+}
+
+pub enum Forma {
+    Circulo { radio: f64 },
+    Rectangulo { ancho: f64, alto: f64 },
+}
+
+pub fn area(f: Forma) -> f64 {
+    match f {
+        .Circulo { radio } => 3.14159 * radio * radio,
+        .Rectangulo { ancho, alto } => ancho * alto,
+    }
+}
+
+pub fn suma_arreglo(xs: [u64; 3]) -> u64 {
+    xs[0] + xs[1] + xs[2]
+}
+
+pub fn primer_elemento(xs: [u64]) -> Option<u64> {
+    if xs.len() == 0 { .None } else { .Some(xs[0]) }
+}
+
+pub fn total(xs: Vec<u64>) -> u64 {
+    let acc: u64 = 0
+    for x in xs { acc += x }
+    acc
+}
+
+pub fn buscar(xs: Vec<u64>, i: u64) -> Option<u64> {
+    xs.get_cloned(i)
+}
+
+@derive(Copy, Eq, Show)
+pub enum ErrorDivision { PorCero }
+
+pub fn dividir(a: u64, b: u64) -> Result<u64, ErrorDivision> {
+    if b == 0 { .Err(.PorCero) } else { .Ok(a / b) }
+}
+
+@derive(Copy, Eq, Show)
+pub struct Caja<T> { pub valor: T }
+
+pub fn mayor<T: std.Ord + std.Copy>(move a: T, move b: T) -> T {
+    match a.cmp(b) { .Less => b, _ => a }
+}
+
+pub trait Describible {
+    fn describir(x: Self) -> str;
+}
+
+@derive(Eq, Show)
+pub struct Persona { pub nombre: str }
+
+impl Describible for Persona {
+    fn describir(x: Self) -> str { "persona ${x.nombre}" }
+}
+
+pub fn presentar<T: Describible>(x: T) -> str { Describible.describir(x) }
+
+test "estructuras y enums" {
+    let p = desplazar(origen(), 3, -2)
+    assert p.x == 3 && p.y == -2
+    assert area(Forma.Rectangulo { ancho: 2.0, alto: 3.5 }) == 7.0
+}
+
+test "arreglos, slices y vec" {
+    let xs: [u64; 3] = [1, 2, 3]
+    assert suma_arreglo(xs) == 6
+    assert primer_elemento(xs) == .Some(1)
+    let vacio: [u64] = []
+    assert primer_elemento(vacio) == .None
+    let v: Vec<u64> = [10, 20, 30]
+    assert total(v.clone()) == 60
+}
+
+test "option y result" {
+    let xs: Vec<u64> = [10, 20]
+    assert buscar(xs, 1) == .Some(20)
+    assert buscar(xs, 5) == .None
+    assert dividir(9, 3) == .Ok(3)
+    assert dividir(1, 0) == .Err(.PorCero)
+}
+
+test "genericos y trait" {
+    assert mayor(4u64, 9u64) == 9
+    let c: Caja<u64> = Caja { valor: 3 }
+    let d: Caja<u64> = Caja { valor: 3 }
+    assert c == d
+    assert presentar(Persona { nombre: "Ada" }) == "persona Ada"
+}
+```
+
+## Práctica
+
+1. Añade un campo `etiqueta: str = ""` a `Punto` y comprueba que `Punto { x: 1 }` sigue
+   funcionando gracias al valor por defecto.
+2. Crea un enum `Estado` con tres variantes y una función que devuelva un `str` distinto para
+   cada una usando `match` exhaustivo.
+3. Haz una función genérica `primero<T>` que reciba un slice `[T]` y devuelva `Option<T>`
+   usando `std.Clone` como límite cuando necesites copiar el elemento.
+
+Continúa con [control de flujo](/{{lang}}/control-flow).

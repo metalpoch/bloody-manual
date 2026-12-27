@@ -1,0 +1,135 @@
+---
+slug: desktop-app
+level: 3
+order: 13
+minutes: 20
+title: Aplicación real: escritorio
+summary: Ventana nativa con pkg/ui: estado, draw, on, Msg y controles de ui.kit; build y requisitos.
+---
+**Objetivo:** crear una aplicación de escritorio nativa en Blood con el paquete oficial `ui`:
+describir la interfaz con `ui.app.run`, actualizar el estado con `Msg` y `on`, usar controles
+de `ui.kit` y conocer los requisitos de compilación y ejecución nativa.
+
+## Manifiesto con allow_ffi
+
+`pkg/ui` incluye código nativo y callbacks de C, así que la dependencia debe permitir FFI y
+declarar el callback para el redimensionado en vivo. El manifiesto mínimo es:
+
+```blood
+Package {
+    name: "prefs"
+    version: "0.1.0"
+    entry: "prefs.main"
+    deps: [
+        Dep {
+            name: "ui"
+            source: .Blood
+            allow_ffi: true
+            allow_callbacks: ["blood_ui_live_relayout_cb"]
+        }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+    ]
+}
+```
+
+`allow_ffi: true` autoriza a la dependencia a enlazar su código nativo; el callback
+`blood_ui_live_relayout_cb` permite redibujar mientras se arrastra el borde de la ventana.
+No necesitas escribir C a mano: el paquete `ui` trae sus fuentes para macOS, Linux y Windows.
+
+## Modelo: estado, dibujo y mensajes
+
+Una app de `ui.app.run` tiene tres piezas:
+
+- Un **estado** (`Prefs`) que puede ser un struct o enum, con `@derive(Copy)` si quieres
+  copiarlo barato.
+- Un **mensaje** (`Msg`) que describe cada acción del usuario; los botones y controles lo
+  emiten al pulsarse.
+- Un **draw** que describe la interfaz en cada fotograma a partir del estado, y un **on** que
+  recibe un mensaje y muta el estado. `draw` recibe `s: Prefs` y `mut v: ui.View<Msg>`; `on`
+  recibe `mut s: Prefs`, `move msg: Msg` y `mut _cmds: ui.Cmds<Msg>`.
+
+```blood
+namespace prefs
+
+@derive(Copy, Eq)
+pub enum Msg { Flip }
+
+@derive(Copy)
+pub struct Prefs { checked: bool = false }
+
+fn draw(s: Prefs, mut v: ui.View<Msg>) {
+    v.col("s", ui.Box { gap: 8.0 }) { mut v =>
+        ui.kit.switch(mut v, "s", "Activar opción", s.checked, Msg.Flip, .Dark)
+    }
+}
+
+fn on(mut s: Prefs, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+    match move msg {
+        Msg.Flip => s.checked = !s.checked
+    }
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } {
+        ui.app.run("Preferencias", 320.0, 200.0, Prefs {}, draw, on)
+    }
+}
+```
+
+Puntos clave de la API:
+
+- `provide { ui.WindowHost }` entrega la ventana nativa; `ui.app.run(titulo, ancho, alto,
+  estado_inicial, draw, on)` abre una ventana oscura estándar y devuelve `0` cuando se cierra
+  limpiamente o `2` si no se pudo abrir. `ui.run` es la variante de bajo nivel equivalente.
+- `v.col`, `v.row`, `v.stack`, `v.scroll`, `v.grid` y `v.list` maquetan contenedores con una
+  clave estable (`"s"`); `ui.Box { gap, pad, align, ... }` ajusta el layout.
+- `ui.kit` ofrece controles listos para usar: `ui.kit.switch`, `ui.kit.button`, `checkbox`,
+  `slider`, `tabs`, `dialog`, `toast`, etc. Cada control recibe el `View` mutable, una clave,
+  etiqueta y el mensaje que emite; el tema `.Dark` o `.Light` se indica al final.
+- `ui.Cmds<Msg>` permite programar acciones como `cmds.after(...)`, `cmds.quit()` o `cmds.send`.
+  Los `Msg` pueden llevar payload (por ejemplo un índice) y se manejan con `match`.
+- `draw` debe ser una función pura de descripción del estado: no mutes la lógica de negocio
+  ahí; los cambios van en `on`.
+
+## Compilar, ejecutar y probar
+
+```sh
+blood check
+blood build prefs.main -o prefs
+./prefs
+# o directamente:
+blood run prefs.main
+```
+
+`blood test` sigue funcionando para la lógica pura (por ejemplo funciones que transforman el
+estado); las pruebas de interfaz pueden usar las utilidades headless de `ui` (`ui.FakeShell`,
+`ui.Window.headless`) sin abrir una ventana real. Si `ui.app.run` no puede abrir la ventana
+(por ejemplo en una sesión sin servidor gráfico), devuelve `2` en lugar de entrar en pánico.
+
+## Requisitos de la UI nativa
+
+La interfaz nativa depende de la plataforma y del renderizador:
+
+| Plataforma | Necesitas |
+|------------|-----------|
+| Linux | Clang 19+, driver Vulkan, `wgpu-native` v29 y paquetes de desarrollo de Wayland, XCB, xkbcommon, FreeType, HarfBuzz y Fontconfig |
+| macOS | Xcode Command Line Tools 16.3 o superior |
+| Windows | Experimental: Win32, Direct3D 12 y DirectWrite; consulta la guía de Windows de Blood |
+
+En Linux, sin las librerías de desarrollo el paquete aún permite pruebas headless, pero
+`ui.app.run` devolverá `2` al intentar abrir una ventana. Si usas un `wgpu-native`
+desempaquetado fuera de las rutas del sistema, apunta `BLOOD_CC` a un wrapper de Clang con los
+`include` y `lib` de `wgpu-native` como describe la guía del paquete `ui`.
+
+## Práctica
+
+1. Añade un segundo control (por ejemplo `ui.kit.button` con un mensaje `Reset`) que ponga
+   `checked` en `false` desde `on`.
+2. Convierte `Prefs` en un struct con dos campos y muestra un texto que cambie según ambos
+   estados con `v.text("resumen", "...", ui.StyleId.none())`.
+3. Escribe una prueba para una función pura que derivar de los mensajes (por ejemplo
+   `fn aplicar(s: Prefs, m: Msg) -> Prefs`) y ejecútala con `blood test` sin abrir ventana.
+4. Ejecuta `blood build prefs.main -o prefs` y comprueba el código de salida (`0` al cerrar,
+   `2` si no hay entorno gráfico disponible).
+
+Última parada técnica: [ASM, FFI y WASM](/{{lang}}/asm).

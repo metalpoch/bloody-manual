@@ -1,0 +1,151 @@
+---
+slug: errors-effects
+level: 1
+order: 7
+minutes: 15
+title: Errores y efectos
+summary: Option y Result, ?, ??, try/catch, fails/needs, provide, defer y errdefer.
+---
+**Objetivo:** separar valores ausentes (`Option`) de errores (`Result` y `fails`), propagar
+con `?`, usar `??` y `try`/`catch`, y declarar servicios con `needs`/`provide` y limpieza con
+`defer`/`errdefer`.
+
+## Option, Result y el operador ?
+
+`Option<T>` modela un valor que puede faltar (`.Some(x)` o `.None`). `Result<T, E>` modela
+un resultado con error (`.Ok(x)` o `.Err(e)`). El operador `?` propaga el caso ausente o de
+error; `??` aporta un valor por defecto (para `Option` o cualquier fallo).
+
+```blood
+pub fn mitad(n: u64) -> Option<u64> {
+    if n % 2 == 0 { .Some(n / 2) } else { .None }
+}
+
+pub fn cuarto(n: u64) -> Option<u64> {
+    let m = mitad(n)?
+    mitad(m)
+}
+
+pub fn doblar_si_par(n: u64) -> u64 {
+    let .Some(m) = mitad(n) else { return 0 }
+    m
+}
+
+@derive(Copy, Eq, Show)
+pub enum ErrorDivision { PorCero }
+
+pub fn dividir(a: u64, b: u64) -> Result<u64, ErrorDivision> {
+    if b == 0 { .Err(.PorCero) } else { .Ok(a / b) }
+}
+
+pub fn dividir_encadenado(a: u64, b: u64, c: u64) -> Result<u64, ErrorDivision> {
+    let x = dividir(a, b)?
+    let y = dividir(x, c)?
+    .Ok(y)
+}
+```
+
+Dentro de una función que devuelve `Option`, `?` devuelve `.None` si el valor falta. Dentro
+de una que devuelve `Result`, propaga `.Err` si el error tiene el mismo tipo. En una función
+con `fails { E }`, `?` eleva el error `E` hasta el llamador. `?` nunca se usa sobre un tipo de
+error que no sea un struct o enum válido (por ejemplo, `str` no sirve como tipo de error).
+
+## Errores declarados con fails y capturados con try/catch
+
+Una función declara los errores que puede producir en `fails { ... }` y los lanza con
+`fail ValorError { ... }` o `fail .Variante`. El llamador puede propagar con `?` o capturar
+con `try { ... } catch { ... }`; `catch` debe cubrir todos los fallos o terminar con una
+rama `_ => ?` o `_ => valor`.
+
+```blood
+namespace ejemplo.errores
+
+@derive(Copy, Eq, Show)
+pub struct DemasiadoGrande { pub n: u64 }
+
+pub fn limitado(n: u64) -> u64 fails { DemasiadoGrande } {
+    if n > 100 { fail DemasiadoGrande { n } } else { n * 2 }
+}
+
+pub fn usar(n: u64) -> u64 {
+    let a = try { limitado(n)? } catch { DemasiadoGrande { .. } => 200 }
+    a + (limitado(n) ?? 0)
+}
+
+test "errores personalizados, ? y ??" {
+    assert usar(10) == 40
+    assert usar(120) == 200
+}
+```
+
+`try { expresion }` sin `catch` convierte el fallo en un `Result<T, E>`. En `main`, un fallo
+no capturado imprime un mensaje y termina con código 1; si `main` devuelve `u8`, puedes
+capturar y devolver `1` explícitamente. Los `test` pueden usar `?` directamente: si algo
+falla, la prueba falla con ese error.
+
+## Servicios: needs y provide
+
+Cualquier cosa fuera del programa (archivos, red, reloj, stdin/stdout) es un servicio que la
+función pide con `needs { Servicio }`. La raíz (`main` o un `test`) inyecta la implementación
+con `provide { Capa } { ... }`. En pruebas se usan capas en memoria como `std.sys.MemFs`,
+`std.sys.Env.Test`, `std.sys.Stdio.Capture` o `std.sys.Clock.Fixed`.
+
+```blood
+pub fn escribir_linea(ruta: str, linea: str) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(ruta, std.sys.OpenHow.Truncate)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd, linea)?
+}
+
+test "fs en memoria y defer" {
+    provide { std.sys.MemFs } {
+        escribir_linea("/nota.txt", "hola")?
+        assert std.sys.Fs.read_text("/nota.txt")? == "hola"
+    }
+}
+```
+
+## defer y errdefer
+
+`defer accion` se ejecuta en orden inverso (LIFO) al salir del bloque por cualquier salida
+estructurada: fin normal, `return`, `?`, `fail`, `break` o `continue`. `errdefer accion` se
+ejecuta solo cuando la salida es por fallo. Los traps de ejecución no ejecutan `defer`; por
+eso no sustituyen a la gestión correcta de errores.
+
+```blood
+pub fn archivado(mut log: Vec<u64>, fallar: bool) fails { std.NotFound } {
+    defer log.push(1)
+    defer log.push(2)
+    errdefer log.push(3)
+    if fallar { fail std.NotFound {} }
+}
+
+test "defer LIFO y errdefer solo al fallar" {
+    let ok: Vec<u64> = []
+    archivado(mut ok, false)?
+    assert ok.len() == 2 && ok[0] == 2 && ok[1] == 1
+
+    let mal: Vec<u64> = []
+    let fallo = try {
+        archivado(mut mal, true)?
+        false
+    } catch {
+        std.NotFound { .. } => true
+    }
+    assert fallo
+    assert mal.len() == 3 && mal[0] == 3 && mal[1] == 2 && mal[2] == 1
+}
+```
+
+## Práctica
+
+1. Escribe `fn parsear_edad(texto: str) -> u64 fails { std.Malformed, std.Overflow }` usando
+   `std.num.parse_u64` y `?`; pruébala con `"42"` y con `"abc"`.
+2. Crea una función con `needs { std.sys.Fs }` que escriba un archivo y ciérralo con `defer`;
+   pruébala bajo `provide { std.sys.MemFs }`.
+3. Diseña un enum de errores propio con dos variantes y captura una con `catch`, dejando que
+   la otra se propague con `_ => ?`.
+4. Comprueba que `errdefer` no se ejecuta en el camino feliz y que `defer` sí se ejecuta al
+   hacer `?`.
+
+Siguiente nivel: [ownership y memoria](/{{lang}}/ownership).
