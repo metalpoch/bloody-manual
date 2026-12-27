@@ -1,0 +1,116 @@
+---
+slug: overview
+level: 0
+order: 0
+minutes: 5
+title: Discover Blood
+summary: A guided tour of Blood, its design philosophy and how to learn it with this manual.
+---
+
+## Objective
+
+By the end of this lesson you will know what Blood is, which ideas shape the language, what
+the pre-alpha status means in practice, and how to follow the rest of the manual. You do not
+need to install anything yet.
+
+## What is Blood?
+
+Blood is a systems programming language with an explicit, ownership-based memory model and
+explicit effects. It compiles ahead of time to native binaries and to WebAssembly, and it
+ships with its own standard library and official packages. There is no garbage collector and
+no hidden reference counting in ordinary values.
+
+Blood is **pre-alpha**. The language, the standard library and the packages are still
+changing, and the documentation matches the pinned toolchain of this manual, **0.0.24**.
+Cryptography and TLS in Blood are unaudited and must not be used in production. The code in
+this tutorial is for learning, not for shipping a product.
+
+## The ideas behind Blood
+
+- **Ownership without lifetime syntax.** One value has one owner and many borrows. Function
+  parameters borrow by default; `mut` asks for exclusive access and `move` transfers
+  ownership. The compiler tracks where views come from instead of asking you to write
+  lifetimes. Values are freed after their last use, not by a tracing collector.
+- **Effects in signatures.** A function declares the services it needs with `needs { ... }`
+  and the failures it can raise with `fails { ... }`. At the top of the program, `provide`
+  wires real implementations. The compiler checks that callers pass along what they use and
+  handle what can fail.
+- **Explicit code generation by derive.** `@derive(Copy, Eq, Show, std.Json)` generates
+  implementations you would otherwise write by hand. Generic types, enums, pattern matching
+  and traits stay small and predictable.
+- **A compact syntax with few surprises.** Files use `namespace` instead of import lists,
+  there are no trailing semicolons, `let` bindings are mutable by default, and conversions are
+  named methods such as `to_u64()` instead of an `as` operator.
+- **Native and WebAssembly from the same source.** Ordinary projects build with Clang; small
+  libraries can target `wasm32-unknown-unknown` with zero host imports. The interactive
+  playground in this manual uses that path to run examples safely in your browser.
+- **Honest limits.** Blood has no inline assembly syntax, no garbage collector and no
+  dynamic trait objects. The advanced lessons explain what exists and how to reach C, assembly
+  and WebAssembly when you need it.
+
+## A first executable example
+
+Code blocks marked `bloodrun` run in the browser playground, inside a WebAssembly sandbox
+with no file system or network access. The same block is valid Blood: you can paste its body
+into a test file and run `blood test` locally.
+
+```bloodrun
+fn greet(name: str) -> str {
+    "Hello, $name!"
+}
+
+test "greets by name" {
+    assert greet("Blood") == "Hello, Blood!"
+    let shown = dbg(greet("manual"))
+    assert shown == "Hello, manual!"
+}
+```
+
+The `fn` declares a function. `$name` inside the string interpolates the value, and the last
+expression is the return value. `test` blocks are executed by `blood test`, and `dbg` prints
+a value while returning it. The playground shows the test summary and any `dbg` output. See
+[the playground lesson](/{{lang}}/playground) for the exact supported subset and limits.
+
+## How to use this manual
+
+The manual has **16 lessons** organized in four levels. Progress is stored only in your
+browser, so you can leave and return without an account.
+
+| Level | Focus | Lessons |
+|------:|-------|---------|
+| 0 | Foundations | [Discover Blood](/{{lang}}/overview), [Install and first run](/{{lang}}/install), [Your first program](/{{lang}}/first-program) |
+| 1 | Essentials | [Essential syntax](/{{lang}}/syntax), [Types, structs and enums](/{{lang}}/types), [Control flow](/{{lang}}/control-flow), [Functions, methods and closures](/{{lang}}/functions), [Errors and effects](/{{lang}}/errors-effects) |
+| 2 | Systems | [Ownership and memory](/{{lang}}/ownership), [Standard library](/{{lang}}/stdlib), [Practical exercises](/{{lang}}/exercises) |
+| 3 | Applications | [Real app: CLI](/{{lang}}/cli-app), [Real app: web server](/{{lang}}/web-server), [Real app: desktop](/{{lang}}/desktop-app), [Blood to the metal](/{{lang}}/asm), [Playground](/{{lang}}/playground) |
+
+The language selector in the header switches between Spanish and English versions of the
+same lessons. Code blocks are marked so you know where they run:
+
+| Marker | Meaning |
+|--------|---------|
+| `bloodrun` | Runnable in the playground and valid with `blood test` locally |
+| `blood` | Normal Blood source; compile or test it in a project |
+| `sh` | Shell commands |
+| `text` | Expected terminal output |
+| `c`, `asm`, `js` | Other languages used by the advanced lessons |
+
+## A suggested learning path
+
+1. [Install Blood and run a project](/{{lang}}/install) from a terminal so you can use the
+   real compiler and standard library.
+2. Follow [Your first program](/{{lang}}/first-program), then the five Essentials lessons.
+   They build the vocabulary used everywhere else.
+3. Read [Ownership and memory](/{{lang}}/ownership) and [Standard library](/{{lang}}/stdlib)
+   before attempting [Practical exercises](/{{lang}}/exercises).
+4. Build the real applications: a [CLI](/{{lang}}/cli-app), an [HTTP server](/{{lang}}/web-server),
+   a [desktop app](/{{lang}}/desktop-app), and low-level [ASM, FFI and WASM](/{{lang}}/asm).
+5. Use the [Playground](/{{lang}}/playground) for quick experiments and to understand the
+   sandbox that runs `bloodrun` blocks.
+
+## Practice
+
+Pick one thing to remember from this lesson: Blood is a systems language built around
+ownership and explicit effects, and this manual targets Blood 0.0.24. Try modifying the
+`greet` example in the [playground](/{{lang}}/playground) so it includes your own name, then
+confirm that the test still passes. When you are ready, continue to
+[Install and first run](/{{lang}}/install).

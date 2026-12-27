@@ -1,0 +1,274 @@
+---
+slug: errors-effects
+level: 1
+order: 7
+minutes: 15
+title: Errors and effects
+summary: Option and Result, ? and ??, try/catch, fails, needs, provide, defer and errdefer.
+---
+
+## Objective
+
+You will learn how Blood represents recoverable failures (`Option` and `Result`), how `?`
+and `??` propagate or replace them, how `try`/`catch` handles them, how functions declare
+`fails { ... }` and `needs { ... }`, how `provide` wires services, and how `defer` and
+`errdefer` manage cleanup.
+
+## `Option` and `Result`
+
+Blood does not have exceptions. Recoverable failures are ordinary values:
+
+```blood
+let present: Option<u64> = .Some(7)
+let missing: Option<u64> = .None
+
+let ok: Result<u64, str> = .Ok(42)
+let bad: Result<u64, str> = .Err("bad input")
+```
+
+- `Option<T>` is `.Some(value)` or `.None`.
+- `Result<T, E>` is `.Ok(value)` or `.Err(error)`.
+- Helpers include `.is_some()`, `.is_none()`, `.is_ok()`, `.is_err()`, `.ok()`, `.err()`,
+  `.unwrap_or(fallback)` and `.map(...)`.
+- `?` propagates a `None` from an `Option` in a function returning `Option`, or an `Err`
+  from a `Result` when the function returns a `Result` with the same error type.
+
+## `?` and `??`
+
+`?` on a failure stops the current function and returns that failure to the caller. In a
+function whose return type is a `Result`, `?` returns `.Err(error)`. In a function that
+declares `fails { E }`, `?` raises that error. Inside a test block, `?` fails the test with
+the error.
+
+`??` supplies a fallback value instead of propagating:
+
+```blood
+let port: u64 = std.num.parse_u64("8080") ?? 3000
+let name = std.sys.Env.var("USER") ?? "guest"
+```
+
+`??` is right-associative, so `a ?? b ?? c` tries `a`, then `b`, then `c`.
+
+## Declaring failures with `fails`
+
+An error type is a struct or enum that can be discarded. Declare it in the signature:
+
+```blood
+@derive(Copy, Eq, Show)
+pub struct TooBig {
+    pub n: u64
+}
+
+pub fn checked(n: u64) -> u64 fails { TooBig } {
+    if n > 100 {
+        fail TooBig { n }
+    }
+    n
+}
+```
+
+- `fails { TooBig }` says this function may raise `TooBig`.
+- `fail TooBig { n }` raises a struct error. For an enum error with a unique variant you
+  can write `fail .Variant` or `fail .Variant { field: value }`; the compiler infers the
+  error type from the `fails` row.
+- Uncaught failures in `main` print `blood failure:` and exit with status 1. Catch them if
+  you want a different message or exit code.
+- Error types can be combined with `fails { TooBig, std.NotFound }`.
+
+## `try` and `catch`
+
+`try { ... } catch { ... }` handles failures inside an expression. Named error types in
+catch patterns must use their full type or variant path (leading-dot shorthand is not
+accepted in catch arms):
+
+```blood
+pub fn fallback(n: u64) -> u64 {
+    try {
+        let x = checked(n)?
+        x * 2
+    } catch {
+        TooBig { .. } => n,
+    }
+}
+```
+
+For an enum error:
+
+```blood
+@derive(Copy, Eq, Show)
+pub enum ParseError {
+    Empty
+    Bad { at: u64 }
+}
+
+pub fn parse_small(n: u64) -> u64 fails { ParseError } {
+    if n == 0 {
+        fail .Empty
+    } else if n > 10 {
+        fail .Bad { at: n }
+    } else {
+        n
+    }
+}
+
+pub fn describe_error(n: u64) -> str {
+    try {
+        let v = parse_small(n)?
+        "ok ${v}"
+    } catch {
+        ParseError.Empty => "empty",
+        ParseError.Bad { at } => "bad at ${at}",
+    }
+}
+```
+
+Catch arms are checked for exhaustiveness. Use `_ => ?` to pass any remaining failure on,
+or `_ => value` to handle everything. Catch guards can only read values: no assignment,
+mutation, `move`, `defer`, `fail` or `needs` calls.
+
+`try f()` or `try { ... }` without a `catch` converts one error type into a `Result<T, E>`:
+
+```blood
+let result: Result<u64, TooBig> = try checked(200)
+```
+
+## Services with `needs` and `provide`
+
+Functions also declare the services they use. A service is a set of operations supplied by
+a layer at the root of the program or test:
+
+```blood
+pub fn say(msg: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${msg}\n")?
+}
+
+test "captures output" {
+    provide { std.sys.Stdio.Capture } {
+        say("hola")?
+        assert std.sys.Stdio.Capture.stdout_text()? == "hola\n"
+    }
+}
+```
+
+- `needs { std.sys.Stdio }` states that `say` requires the standard output service.
+  Without it, the compiler rejects the call with a `service_wiring` error.
+- `provide { ... }` installs layers at a root (`main` or a test). `main` often provides
+  the concrete host bundle and uses `std.sys.Host`, which includes `Stdio`, `Fs`, `Env`,
+  `Process`, `Clock` and `Random` services.
+- Tests replace host services with deterministic layers: `std.sys.Stdio.Capture`,
+  `std.sys.MemFs`, `std.sys.Env.Test`, and so on. This keeps tests fast and isolated.
+- A function can combine both rows: `needs { ... } fails { ... }`, in that order after the
+  return type.
+- Package manifests can restrict host access with `caps`; see the real app lessons for
+  manifests with dependencies and grants.
+
+For a complete program, the root often looks like this:
+
+```blood
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        say("Hello from main")?
+    }
+}
+```
+
+When an error escapes `main`, Blood prints it and exits 1. If you need a specific exit code
+or a friendlier message, use `try { ... } catch { ... }` in `main`.
+
+## `defer` and `errdefer`
+
+`defer action` runs when control leaves the current block by normal fallthrough, `return`,
+`?`, `fail`, `break` or `continue`. Deferred actions run in reverse order (LIFO).
+`errdefer action` runs only when the block leaves with a failure. Traps skip defers.
+
+```blood
+pub fn deferred_log(mut log: Vec<u64>, should_fail: bool) fails { std.NotFound } {
+    defer log.push(1)
+    defer log.push(2)
+    errdefer log.push(3)
+    if should_fail { fail std.NotFound {} }
+}
+```
+
+- On success, the markers are `2, 1`.
+- On failure, the order is `3, 2, 1` (the `errdefer` runs, then the defers in reverse).
+- A typical cleanup is `defer close(move handle)` or `defer log.push(1)`. The action must
+  be a direct call; jumps out of a deferred action (including a `?` early return) are
+  refused.
+- `errdefer` is for cleanup that should happen only on error, and its action cannot fail.
+
+## A complete errors and effects example
+
+```blood
+namespace errors_demo
+
+@derive(Copy, Eq, Show)
+pub struct TooBig {
+    pub n: u64
+}
+
+pub fn checked(n: u64) -> Result<u64, TooBig> {
+    if n > 100 { .Err(TooBig { n }) } else { .Ok(n) }
+}
+
+pub fn checked_fail(n: u64) -> u64 fails { TooBig } {
+    if n > 100 { fail TooBig { n } }
+    n
+}
+
+pub fn add_checked(a: u64, b: u64) -> u64 fails { TooBig } {
+    let x = checked_fail(a)?
+    let y = checked_fail(b)?
+    x + y
+}
+
+pub fn safe_add(a: u64, b: u64) -> u64 {
+    add_checked(a, b) ?? 0
+}
+
+pub fn fallback(n: u64) -> u64 {
+    try {
+        let x = checked_fail(n)?
+        x * 2
+    } catch {
+        TooBig { .. } => n,
+    }
+}
+
+pub fn run(n: u64) -> u64 {
+    try { add_checked(n, n)? } catch { TooBig { .. } => 0 }
+}
+
+pub fn say(msg: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${msg}\n")?
+}
+
+test "errors and effects" {
+    assert checked(10) == .Ok(10)
+    assert checked(200) == .Err(TooBig { n: 200 })
+    assert add_checked(2, 3)? == 5
+    assert safe_add(200, 1) == 0
+    assert safe_add(2, 3) == 5
+    assert fallback(5) == 10
+    assert fallback(500) == 500
+    assert run(5) == 10
+    assert run(500) == 0
+    provide { std.sys.Stdio.Capture } {
+        say("hola")?
+        assert std.sys.Stdio.Capture.stdout_text()? == "hola\n"
+    }
+}
+```
+
+## Practice
+
+1. Write `parse_positive(text: str) -> u64 fails { Invalid }` that rejects non-numbers and
+   zero, and use `?? 0` in a caller to ignore invalid entries.
+2. Change `say` to return a `u8` exit status on failure using `try`/`catch` in a local
+   function, then test it with `std.sys.Stdio.Capture`.
+3. Add a `defer` and an `errdefer` to a function that pushes markers into a `Vec<u64>` and
+   verify the order on success and failure.
+4. Register a fake service layer with `provide` and confirm that a function which forgets
+   `needs` fails to compile.
+
+Next, see how values move and borrow in [Ownership and memory](/{{lang}}/ownership).

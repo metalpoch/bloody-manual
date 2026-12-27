@@ -1,0 +1,248 @@
+---
+slug: web-server
+level: 3
+order: 12
+minutes: 25
+title: Real app: web server
+summary: Build and test an HTTP JSON service with pkg/http, a typed API service, a layer and loopback tests.
+---
+
+## Objective
+
+You will build a small JSON HTTP service with Blood's official `pkg/http` package: declare
+a typed API with `@derive(http.Api)`, implement it in a memory-backed layer, run the server
+with `http.serve`, test it without sockets using `http.Call.Loopback`, and verify it with
+`curl`.
+
+> **Pre-alpha warning.** Blood's cryptography and TLS are pre-alpha and unaudited. This
+> lesson runs a local plain-HTTP server on `127.0.0.1`; do not use the TLS or crypto
+> packages in production. `http.serve` listens on `127.0.0.1` only, which is exactly what a
+> local development tutorial needs.
+
+## Manifest with the `http` dependency
+
+Create a project named `notes` with this `package.blood`:
+
+```blood
+Package {
+    name: "notes"
+    version: "0.1.0"
+    entry: "notes.main"
+    deps: [
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
+        Grant { via: ["http", "tls"], caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+    ]
+}
+```
+
+`http` is a first-party Blood package. When you add dependencies in your own projects,
+`blood pkg add http` prints the exact `Dep` and `Grant` lines your manifest needs. In this
+workspace the manifest above is complete; run:
+
+```sh
+blood pkg lock
+```
+
+The `caps` list limits what the `http` package may use from the host. The `grants` entries
+pass along the capabilities its transitive dependencies (`schedule`, `tls`, `tls.io`) need.
+`blood pkg lock` verifies and pins the dependency graph.
+
+## The API service
+
+The service has three endpoints:
+
+| Method | Path | Response |
+|--------|------|----------|
+| GET | `/notes` | JSON array of all notes |
+| GET | `/notes/{id}` | One note, or 404 when missing |
+| POST | `/notes` | Creates a note from `{ "text": "..." }` with status 201 |
+
+## The application (`src/main.blood`)
+
+```blood
+namespace notes
+
+@derive(std.Json, Eq, Show)
+struct Note {
+    id: u64
+    text: str
+}
+
+@derive(std.Json)
+struct Note.Draft {
+    text: str
+}
+
+@derive(http.Api)
+service Notes {
+    @http.get(path: "/notes")
+    fn list() -> Vec<Note>
+
+    @http.get(path: "/notes/{id}")
+    fn get(id: u64) -> Note fails { std.NotFound }
+
+    @http.post(path: "/notes", status: 201)
+    @http.body(note)
+    fn add(note: Note.Draft) -> Note
+}
+
+layer Notes.Memory: Notes {
+    let notes: std.sync.Shared<std.sync.Mutex<Vec<Note>>> = std.sync.Shared.new_mutex<Vec<Note>>([])
+
+    fn list() -> Vec<Note> {
+        std.sync.Shared.with_mutex(notes, { ns => ns.clone() })
+    }
+
+    fn get(id: u64) -> Note fails { std.NotFound } {
+        let found = std.sync.Shared.with_mutex(notes, { ns => ns.find({ n => n.id == id }) })
+        found ?? fail std.NotFound {}
+    }
+
+    fn add(note: Note.Draft) -> Note {
+        std.sync.Shared.with_mutex(notes, { mut ns =>
+            let made = Note { id: ns.len() + 1, text: note.text.clone() }
+            ns.push(made.clone())
+            made
+        })
+    }
+}
+
+pub fn main() fails { std.sys.IoError, http.RouteConflict } {
+    provide { std.sys.Host, Notes.Memory, Notes.Http.App } {
+        std.sys.Stdio.eprintln("http://localhost:8080/notes")
+        http.serve(8080)?
+    }
+}
+
+test "a new note can be read back" {
+    provide { Notes.Memory, Notes.Http.App, http.Call.Loopback } {
+        let api = Notes.Http.Client { base: "http://local" }
+        let made = api.add(Note.Draft { text: "milk" })?
+        assert api.get(made.id)? == made
+        assert api.list()?.len() == 1
+    }
+}
+```
+
+How the pieces fit together:
+
+- `@derive(http.Api)` on `service Notes` generates a router, request handlers and a typed
+  client. The annotations describe HTTP routes:
+  - `@http.get(path: "/notes")` and similar methods declare the verb and path.
+  - `@http.post(path: "/notes", status: 201)` sets the success status code.
+  - `@http.body(note)` binds the JSON request body to a parameter.
+  - Path parameters such as `{id}` map to function parameters (`id: u64`).
+- `Note` and `Note.Draft` use `@derive(std.Json)` for JSON serialization.
+- The layer `Notes.Memory: Notes` implements every method of the service. It keeps notes in
+  a `std.sync.Shared<std.sync.Mutex<Vec<Note>>>`, so concurrent requests are safe. Notes
+  live in memory and are lost when the server stops.
+- `main` provides `std.sys.Host` (I/O and sockets), the service layer `Notes.Memory` and
+  the generated HTTP app `Notes.Http.App`, then calls `http.serve(8080)?`.
+- Failures declared on service methods map to HTTP status codes: `std.NotFound` becomes a
+  404 response; invalid request JSON is rejected before reaching the layer.
+
+## How to test without a socket
+
+`http.Call.Loopback` hands requests straight from the generated client to the app, with no
+network involved:
+
+```blood
+test "a new note can be read back" {
+    provide { Notes.Memory, Notes.Http.App, http.Call.Loopback } {
+        let api = Notes.Http.Client { base: "http://local" }
+        let made = api.add(Note.Draft { text: "milk" })?
+        assert api.get(made.id)? == made
+        assert api.list()?.len() == 1
+    }
+}
+```
+
+You can also send raw requests with `http.call(.Get, "/notes")` through the loopback. For
+outbound HTTP clients, `pkg/http` also provides `http.Client.Stub` and `ClientStubCtrl` for
+deterministic tests; see the `pkg/http` README in the Blood repository for that API.
+
+Run the tests and inspect failures:
+
+```sh
+blood test
+```
+
+## Build, run and check with curl
+
+```sh
+blood test
+blood build notes.main -o notes
+./notes
+```
+
+The server listens on `127.0.0.1:8080` and prints the URL on stderr. In another terminal:
+
+```sh
+curl -s http://127.0.0.1:8080/notes
+curl -s -X POST -H 'Content-Type: application/json' -d '{"text":"milk"}' http://127.0.0.1:8080/notes
+curl -s http://127.0.0.1:8080/notes/1
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/notes/99
+```
+
+Expected output:
+
+```text
+[]
+{"id":1,"text":"milk"}
+{"id":1,"text":"milk"}
+404
+```
+
+Stop the server with Ctrl-C when you are done. For graceful shutdown on signals, the HTTP
+package provides `http.serve_on_signals` with `std.sys.Signals`.
+
+## A manual `http.App` layer
+
+If you prefer explicit routing instead of `@derive(http.Api)`, implement an `http.App`
+layer yourself. This is the same API the generated app uses:
+
+```blood
+namespace hello_router
+
+layer Hello: http.App {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", 0)?
+        b.add(.Get, "/hello/{name}", 1)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(answer) { return answer }
+        match req.route_id {
+            1 => http.Response.text(200, "hello ${req.param(0) ?? "you"}\n")
+            _ => http.Response.text(200, "try /hello/ada\n")
+        }
+    }
+}
+
+pub fn main() fails { std.sys.IoError, http.RouteConflict } {
+    provide { std.sys.Host, Hello } {
+        http.serve(8081)?
+    }
+}
+```
+
+The layer registers routes with numeric ids in `routes`; `handle` reads `req.route_id`
+and path parameters from `req.param(index)`. `http.unmatched_response(req)` returns a 404
+response when no route matched. Use `http.serve_with` if you need a different listen
+address, and `http.serve_on_signals` for clean shutdown.
+
+## Practice
+
+1. Add a `DELETE /notes/{id}` endpoint to the service and a `delete(id: u64)` layer method
+   that removes the note or fails `std.NotFound`. Test it through the loopback client and
+   with `curl -X DELETE`.
+2. Add an `update(id, Note.Draft)` endpoint using `@http.put` and test the new title.
+3. Add a `GET /notes?limit=...` query using `@derive(http.Query)` on a query struct and
+   verify query validation returns 400 on invalid input.
+4. Assert that requesting a missing note returns `std.NotFound` in a loopback test.
+
+Next, build a native window in [Real app: desktop](/{{lang}}/desktop-app).
