@@ -1,0 +1,543 @@
+namespace bloody_manual
+
+/// One parsed `.lesson` file, including its Markdown body.
+pub struct Lesson {
+    pub slug: str,
+    pub level: u64,
+    pub order: u64,
+    pub minutes: u64,
+    pub title: str,
+    pub summary: str,
+    pub body: str,
+}
+
+/// Catalog metadata for one fixed lesson. Titles/summaries are fallbacks used when a
+/// content file is missing or cannot be read for navigation.
+pub struct CatalogEntry {
+    pub slug: str,
+    pub level: u64,
+    pub order: u64,
+    pub minutes: u64,
+    pub title_es: str,
+    pub title_en: str,
+    pub summary_es: str,
+    pub summary_en: str,
+}
+
+/// Reasons a `.lesson` file is invalid.
+@derive(Eq, Show, Copy)
+pub enum LessonError {
+    MissingHeader,
+    UnterminatedHeader,
+    InvalidHeaderLine,
+    UnknownKey,
+    DuplicateKey,
+    MissingField,
+    InvalidSlug,
+    InvalidLevel,
+    InvalidOrder,
+    InvalidMinutes,
+    EmptyTitle,
+    EmptySummary,
+}
+
+/// Reasons loading a lesson from disk failed.
+@derive(Eq, Show, Copy)
+pub enum LessonLoadError {
+    Missing,
+    Io,
+    Invalid,
+    SlugMismatch,
+}
+
+/// The fixed 16-lesson catalog in reading order (`docs/CONTENT.md` §2).
+pub fn catalog() -> Vec<CatalogEntry> {
+    let items: Vec<CatalogEntry> = []
+    items.push(CatalogEntry {
+        slug: "overview", level: 0u64, order: 0u64, minutes: 5u64,
+        title_es: "Descubre Blood", title_en: "Discover Blood",
+        summary_es: "Qué es Blood y por qué merece la pena aprenderlo.",
+        summary_en: "What Blood is and why it is worth learning.",
+    })
+    items.push(CatalogEntry {
+        slug: "install", level: 0u64, order: 1u64, minutes: 8u64,
+        title_es: "Instalación y primer arranque", title_en: "Install and first run",
+        summary_es: "Instala el toolchain y ejecuta tu primer programa.",
+        summary_en: "Install the toolchain and run your first program.",
+    })
+    items.push(CatalogEntry {
+        slug: "first-program", level: 0u64, order: 2u64, minutes: 10u64,
+        title_es: "Tu primer programa", title_en: "Your first program",
+        summary_es: "Compila y ejecuta un proyecto Blood mínimo.",
+        summary_en: "Build and run a minimal Blood project.",
+    })
+    items.push(CatalogEntry {
+        slug: "syntax", level: 1u64, order: 3u64, minutes: 15u64,
+        title_es: "Sintaxis esencial", title_en: "Essential syntax",
+        summary_es: "Variables, expresiones, bloques y estructuras básicas.",
+        summary_en: "Variables, expressions, blocks and basic structures.",
+    })
+    items.push(CatalogEntry {
+        slug: "types", level: 1u64, order: 4u64, minutes: 18u64,
+        title_es: "Tipos, structs y enums", title_en: "Types, structs and enums",
+        summary_es: "El sistema de tipos y tus propios datos compuestos.",
+        summary_en: "The type system and your own compound data.",
+    })
+    items.push(CatalogEntry {
+        slug: "control-flow", level: 1u64, order: 5u64, minutes: 12u64,
+        title_es: "Control de flujo", title_en: "Control flow",
+        summary_es: "Condicionales, bucles y pattern matching.",
+        summary_en: "Conditionals, loops and pattern matching.",
+    })
+    items.push(CatalogEntry {
+        slug: "functions", level: 1u64, order: 6u64, minutes: 15u64,
+        title_es: "Funciones, métodos y cierres", title_en: "Functions, methods and closures",
+        summary_es: "Organiza la lógica con funciones y cierres.",
+        summary_en: "Organize logic with functions and closures.",
+    })
+    items.push(CatalogEntry {
+        slug: "errors-effects", level: 1u64, order: 7u64, minutes: 15u64,
+        title_es: "Errores y efectos", title_en: "Errors and effects",
+        summary_es: "Fallos recuperables, propagación y efectos explícitos.",
+        summary_en: "Recoverable failures, propagation and explicit effects.",
+    })
+    items.push(CatalogEntry {
+        slug: "ownership", level: 2u64, order: 8u64, minutes: 18u64,
+        title_es: "Ownership y memoria", title_en: "Ownership and memory",
+        summary_es: "Cómo gestiona Blood la propiedad y la memoria.",
+        summary_en: "How Blood manages ownership and memory.",
+    })
+    items.push(CatalogEntry {
+        slug: "stdlib", level: 2u64, order: 9u64, minutes: 18u64,
+        title_es: "Librería estándar", title_en: "Standard library",
+        summary_es: "Colecciones, texto, ficheros y utilidades de std.",
+        summary_en: "Collections, text, files and std utilities.",
+    })
+    items.push(CatalogEntry {
+        slug: "exercises", level: 2u64, order: 10u64, minutes: 20u64,
+        title_es: "Ejercicios prácticos", title_en: "Practical exercises",
+        summary_es: "Seis ejercicios con resultado esperado y pistas.",
+        summary_en: "Six exercises with expected results and hints.",
+    })
+    items.push(CatalogEntry {
+        slug: "cli-app", level: 3u64, order: 11u64, minutes: 20u64,
+        title_es: "Aplicación real: CLI", title_en: "Real app: CLI",
+        summary_es: "Construye una herramienta de línea de comandos.",
+        summary_en: "Build a command-line tool.",
+    })
+    items.push(CatalogEntry {
+        slug: "web-server", level: 3u64, order: 12u64, minutes: 25u64,
+        title_es: "Aplicación real: servidor web", title_en: "Real app: web server",
+        summary_es: "Sirve HTTP con pkg/http y rutas en Blood.",
+        summary_en: "Serve HTTP with pkg/http and Blood routes.",
+    })
+    items.push(CatalogEntry {
+        slug: "desktop-app", level: 3u64, order: 13u64, minutes: 20u64,
+        title_es: "Aplicación real: escritorio", title_en: "Real app: desktop",
+        summary_es: "Una app nativa con la librería de interfaz.",
+        summary_en: "A native app with the UI library.",
+    })
+    items.push(CatalogEntry {
+        slug: "asm", level: 3u64, order: 14u64, minutes: 20u64,
+        title_es: "Blood hasta el metal: ASM, FFI y WASM", title_en: "Blood to the metal: ASM, FFI and WASM",
+        summary_es: "Inspecciona ASM/IR, enlaza FFI y compila a WebAssembly.",
+        summary_en: "Inspect ASM/IR, link FFI and compile to WebAssembly.",
+    })
+    items.push(CatalogEntry {
+        slug: "playground", level: 3u64, order: 15u64, minutes: 10u64,
+        title_es: "Playground: ejecuta Blood en el navegador", title_en: "Playground: run Blood in your browser",
+        summary_es: "Cómo funciona el sandbox WebAssembly del tutorial.",
+        summary_en: "How the tutorial's WebAssembly sandbox works.",
+    })
+    items
+}
+
+/// Index (equal to `order`) of `slug` in the catalog, or `None`.
+pub fn catalog_index(slug: str) -> Option<u64> {
+    let items: Vec<CatalogEntry> = catalog()
+    for i in 0..items.len() {
+        if items[i].slug == slug {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+/// Number of lessons in the catalog.
+priv fn catalog_len() -> u64 {
+    16u64
+}
+
+pub fn fallback_title(lang: Lang, entry: CatalogEntry) -> str {
+    match lang {
+        .Es => entry.title_es.clone(),
+        .En => entry.title_en.clone(),
+    }
+}
+
+pub fn fallback_summary(lang: Lang, entry: CatalogEntry) -> str {
+    match lang {
+        .Es => entry.summary_es.clone(),
+        .En => entry.summary_en.clone(),
+    }
+}
+
+priv fn slice_copy(s: str, start: u64, end: u64) -> str {
+    let out: str = std.text.with_capacity(end - start)
+    out.push(s[start..end])
+    out
+}
+
+priv fn line_end(b: [u8], from: u64) -> u64 {
+    std.bytes.find_byte(b, from, b.len, '\n')
+}
+
+priv fn strip_cr(s: str) -> str {
+    if s.len() > 0u64 && s.byte(s.len() - 1u64) == '\r' {
+        s[0..s.len() - 1u64].trim_end()
+    } else {
+        s.trim_end()
+    }
+}
+
+priv fn valid_slug(slug: str) -> bool {
+    if slug.len() == 0u64 {
+        return false
+    }
+    for i in 0..slug.len() {
+        let c: u8 = slug.byte(i)
+        let ok: bool = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'
+        if !ok {
+            return false
+        }
+    }
+    true
+}
+
+priv fn parse_header_u64(text: str, invalid: LessonError) -> u64 fails { LessonError } {
+    try {
+        std.num.parse_u64(text)?
+    } catch {
+        std.Malformed { .. } => fail invalid,
+        std.Overflow {} => fail invalid,
+    }
+}
+
+/// Parse one `.lesson` document: `---` delimited header with `slug`, `level`, `order`,
+/// `minutes`, `title`, `summary`, then a Markdown body. Never panics on malformed input.
+pub fn parse_lesson(src: str) -> Lesson fails { LessonError } {
+    let b: [u8] = src
+    let len: u64 = b.len
+    if len == 0u64 {
+        fail LessonError.MissingHeader
+    }
+    let first_end: u64 = line_end(b, 0u64)
+    let first: str = strip_cr(slice_copy(src, 0u64, first_end))
+    if first != "---" {
+        fail LessonError.MissingHeader
+    }
+    if first_end >= len {
+        fail LessonError.UnterminatedHeader
+    }
+
+    let slug_field: Option<str> = .None
+    let level_field: Option<str> = .None
+    let order_field: Option<str> = .None
+    let minutes_field: Option<str> = .None
+    let title_field: Option<str> = .None
+    let summary_field: Option<str> = .None
+
+    let pos: u64 = first_end + 1u64
+    let body_start: u64 = len
+    let closed: bool = false
+    while !closed {
+        if pos >= len {
+            fail LessonError.UnterminatedHeader
+        }
+        let end: u64 = line_end(b, pos)
+        let line: str = strip_cr(slice_copy(src, pos, end))
+        if line == "---" {
+            body_start = if end < len { end + 1u64 } else { len }
+            closed = true
+            break
+        }
+        let colon: u64 = std.bytes.find_byte(b, pos, end, ':')
+        if colon >= end {
+            fail LessonError.InvalidHeaderLine
+        }
+        let rel: u64 = colon - pos
+        let key: str = strip_cr(slice_copy(src, pos, colon)).trim()
+        let value: str = strip_cr(slice_copy(src, colon + 1u64, end)).trim()
+        if key.len() == 0u64 {
+            fail LessonError.InvalidHeaderLine
+        }
+        let _ = rel
+        if key == "slug" {
+            if slug_field.is_some() { fail LessonError.DuplicateKey }
+            slug_field = .Some(value)
+        } else if key == "level" {
+            if level_field.is_some() { fail LessonError.DuplicateKey }
+            level_field = .Some(value)
+        } else if key == "order" {
+            if order_field.is_some() { fail LessonError.DuplicateKey }
+            order_field = .Some(value)
+        } else if key == "minutes" {
+            if minutes_field.is_some() { fail LessonError.DuplicateKey }
+            minutes_field = .Some(value)
+        } else if key == "title" {
+            if title_field.is_some() { fail LessonError.DuplicateKey }
+            title_field = .Some(value)
+        } else if key == "summary" {
+            if summary_field.is_some() { fail LessonError.DuplicateKey }
+            summary_field = .Some(value)
+        } else {
+            fail LessonError.UnknownKey
+        }
+        pos = if end < len { end + 1u64 } else { len }
+    }
+
+    let slug: str = match slug_field {
+        .Some(v) => v,
+        .None => fail LessonError.MissingField,
+    }
+    let level_text: str = match level_field {
+        .Some(v) => v,
+        .None => fail LessonError.MissingField,
+    }
+    let order_text: str = match order_field {
+        .Some(v) => v,
+        .None => fail LessonError.MissingField,
+    }
+    let minutes_text: str = match minutes_field {
+        .Some(v) => v,
+        .None => fail LessonError.MissingField,
+    }
+    let title: str = match title_field {
+        .Some(v) => v,
+        .None => fail LessonError.MissingField,
+    }
+    let summary: str = match summary_field {
+        .Some(v) => v,
+        .None => fail LessonError.MissingField,
+    }
+
+    if !valid_slug(slug) {
+        fail LessonError.InvalidSlug
+    }
+    let level: u64 = parse_header_u64(level_text, LessonError.InvalidLevel)?
+    if level > 3u64 {
+        fail LessonError.InvalidLevel
+    }
+    let order: u64 = parse_header_u64(order_text, LessonError.InvalidOrder)?
+    if order > 15u64 {
+        fail LessonError.InvalidOrder
+    }
+    let minutes: u64 = parse_header_u64(minutes_text, LessonError.InvalidMinutes)?
+    if minutes == 0u64 {
+        fail LessonError.InvalidMinutes
+    }
+    if title.len() == 0u64 {
+        fail LessonError.EmptyTitle
+    }
+    if summary.len() == 0u64 {
+        fail LessonError.EmptySummary
+    }
+    let body: str = slice_copy(src, body_start, len)
+    Lesson { slug, level, order, minutes, title, summary, body }
+}
+
+/// Read and validate `content_dir/<lang>/<slug>.lesson` from `std.sys.Fs`.
+pub fn load_lesson(
+    content_dir: str,
+    lang: Lang,
+    slug: str,
+) -> Lesson needs { std.sys.Fs } fails { LessonLoadError } {
+    let lang_dir: str = std.path.join(content_dir, lang.code())
+    let path: str = std.path.join(lang_dir, "${slug}.lesson")
+    let src: str = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { kind, .. } => {
+            if kind is std.sys.IoKind.NotFound {
+                fail LessonLoadError.Missing
+            } else {
+                fail LessonLoadError.Io
+            }
+        },
+        std.Malformed { .. } => fail LessonLoadError.Invalid,
+    }
+    let lesson: Lesson = try {
+        parse_lesson(src)?
+    } catch {
+        _ => fail LessonLoadError.Invalid,
+    }
+    if lesson.slug != slug {
+        fail LessonLoadError.SlugMismatch
+    }
+    lesson
+}
+
+/// Load the 16-entry sidebar catalog for `lang`. Missing/broken files fall back to the static
+/// catalog metadata so navigation always renders; the requested lesson itself is loaded strictly.
+pub fn load_sidebar(content_dir: str, lang: Lang) -> Vec<Lesson> needs { std.sys.Fs } {
+    let out: Vec<Lesson> = []
+    let items: Vec<CatalogEntry> = catalog()
+    for i in 0..items.len() {
+        let slug: str = items[i].slug.clone()
+        let loaded: Lesson = try {
+            load_lesson(content_dir, lang, slug)?
+        } catch {
+            LessonLoadError.Missing
+            | LessonLoadError.Io
+            | LessonLoadError.Invalid
+            | LessonLoadError.SlugMismatch => Lesson {
+                slug: slug.clone(),
+                level: items[i].level,
+                order: items[i].order,
+                minutes: items[i].minutes,
+                title: fallback_title(lang, items[i]),
+                summary: fallback_summary(lang, items[i]),
+                body: "",
+            },
+        }
+        out.push(loaded)
+    }
+    out
+}
+
+/// Replace `{{lang}}` and render safe GitHub-flavored Markdown with heading IDs (no raw HTML).
+pub fn render_markdown(lang: Lang, body: str) -> str {
+    let replaced: str = body.replace("{{lang}}", lang.code())
+    let opts: md.Options = md.Options.gfm()
+    opts.heading_ids = true
+    md.to_html_with(replaced, opts)
+}
+
+priv fn lesson_error_of(src: str) -> Option<LessonError> {
+    try {
+        let _ = parse_lesson(src)?
+        Option<LessonError>.None
+    } catch {
+        e => .Some(e),
+    }
+}
+
+priv fn load_error_of(
+    content_dir: str,
+    lang: Lang,
+    slug: str,
+) -> Option<LessonLoadError> needs { std.sys.Fs } {
+    try {
+        let _ = load_lesson(content_dir, lang, slug)?
+        Option<LessonLoadError>.None
+    } catch {
+        e => .Some(e),
+    }
+}
+
+test "parse_lesson reads valid header and body" {
+    let src: str = "---\nslug: syntax\nlevel: 1\norder: 3\nminutes: 15\ntitle: Sintaxis esencial\nsummary: Lo básico.\n---\n# Hola\n\n```bloodrun\nfn main() {}\n```\n"
+    let l: Lesson = parse_lesson(src)?
+    assert l.slug == "syntax"
+    assert l.level == 1u64
+    assert l.order == 3u64
+    assert l.minutes == 15u64
+    assert l.title == "Sintaxis esencial"
+    assert l.summary == "Lo básico."
+    assert l.body.starts_with("# Hola\n")
+    assert l.body.contains("```bloodrun")
+}
+
+test "parse_lesson rejects invalid headers without panicking" {
+    assert lesson_error_of("") is .Some(_)
+    assert lesson_error_of("no header") is .Some(_)
+    assert lesson_error_of("---\nslug: x\n") is .Some(_)
+    assert lesson_error_of("---\nslug x\n---\n") is .Some(_)
+    assert lesson_error_of("---\nfoo: bar\n---\n") is .Some(_)
+    assert lesson_error_of("---\nslug: a\nslug: b\n---\n") is .Some(_)
+    assert lesson_error_of("---\nslug: a\nlevel: 1\norder: 1\nminutes: 1\ntitle: T\n---\n") is .Some(_)
+    let valid: str = "---\nslug: a\nlevel: 1\norder: 1\nminutes: 1\ntitle: T\nsummary: S\n---\n"
+    assert lesson_error_of(valid) is .None
+}
+
+test "parse_lesson validates field formats" {
+    let valid: str = "---\nslug: ok-slug\nlevel: 0\norder: 0\nminutes: 5\ntitle: T\nsummary: S\n---\nbody\n"
+    assert lesson_error_of(valid) is .None
+
+    assert lesson_error_of("---\nslug: Bad_Slug\nlevel: 0\norder: 0\nminutes: 5\ntitle: T\nsummary: S\n---\n")
+        == .Some(LessonError.InvalidSlug)
+    assert lesson_error_of("---\nslug: ok\nlevel: 4\norder: 0\nminutes: 5\ntitle: T\nsummary: S\n---\n")
+        == .Some(LessonError.InvalidLevel)
+    assert lesson_error_of("---\nslug: ok\nlevel: 0\norder: 16\nminutes: 5\ntitle: T\nsummary: S\n---\n")
+        == .Some(LessonError.InvalidOrder)
+    assert lesson_error_of("---\nslug: ok\nlevel: 0\norder: 0\nminutes: 0\ntitle: T\nsummary: S\n---\n")
+        == .Some(LessonError.InvalidMinutes)
+    assert lesson_error_of("---\nslug: ok\nlevel: 0\norder: 0\nminutes: 5\ntitle: \nsummary: S\n---\n")
+        == .Some(LessonError.EmptyTitle)
+    assert lesson_error_of("---\nslug: ok\nlevel: 0\norder: 0\nminutes: 5\ntitle: T\nsummary: \n---\n")
+        == .Some(LessonError.EmptySummary)
+    assert lesson_error_of("---\nslug: ok\nlevel: 0\norder: 0\nminutes: abc\ntitle: T\nsummary: S\n---\n")
+        == .Some(LessonError.InvalidMinutes)
+}
+
+test "parse_lesson tolerates CRLF header and empty body" {
+    let src: str = "---\r\nslug: overview\r\nlevel: 0\r\norder: 0\r\nminutes: 5\r\ntitle: T\r\nsummary: S\r\n---\r\n"
+    let l: Lesson = parse_lesson(src)?
+    assert l.slug == "overview"
+    assert l.title == "T"
+    assert l.body.len() == 0u64
+}
+
+test "catalog has 16 unique ordered lessons grouped by level" {
+    let items: Vec<CatalogEntry> = catalog()
+    assert items.len() == 16u64
+    assert catalog_len() == 16u64
+    let counts: [u64; 4] = [0u64; 4]
+    for i in 0..items.len() {
+        assert items[i].order == i
+        assert catalog_index(items[i].slug) == .Some(i)
+        assert items[i].level <= 3u64
+        assert items[i].minutes > 0u64
+        counts[items[i].level] = counts[items[i].level] + 1u64
+    }
+    assert counts[0] == 3u64
+    assert counts[1] == 5u64
+    assert counts[2] == 3u64
+    assert counts[3] == 5u64
+    assert catalog_index("nope") is .None
+    assert items[0].slug == "overview"
+    assert items[15].slug == "playground"
+}
+
+test "render_markdown replaces lang, keeps fences and escapes raw html" {
+    let body: str = "## Hola\n\n[Ir](/{{lang}}/install)\n\n```bloodrun\nfn f() {}\n```\n\n```blood\nfn g() {}\n```\n\n<script>alert(1)</script>\n\n| a | b |\n| - | - |\n| 1 | 2 |\n"
+    let html: str = render_markdown(Lang.Es, body)
+    assert html.contains("<a href=\"/es/install\">Ir</a>")
+    assert !html.contains("{{lang}}")
+    assert html.contains("<pre><code class=\"language-bloodrun\">")
+    assert html.contains("<pre><code class=\"language-blood\">")
+    assert html.contains("<h2 id=\"hola\">Hola</h2>")
+    assert !html.contains("<script>alert(1)</script>")
+    assert html.contains("&lt;script&gt;")
+    assert html.contains("<table>")
+
+    let en: str = render_markdown(Lang.En, "[Go](/{{lang}}/syntax)")
+    assert en.contains("href=\"/en/syntax\"")
+}
+
+test "load_lesson and load_sidebar use std.sys.Fs fixtures" {
+    provide { std.sys.MemFs() } {
+        std.sys.Fs.make_dir_all("/content/es")?
+        std.sys.write_text("/content/es/overview.lesson", "---\nslug: overview\nlevel: 0\norder: 0\nminutes: 5\ntitle: Descubre\nsummary: S\n---\n# Body\n")?
+        let l: Lesson = load_lesson("/content", Lang.Es, "overview")?
+        assert l.title == "Descubre"
+        assert l.body.contains("# Body")
+        let sidebar: Vec<Lesson> = load_sidebar("/content", Lang.Es)
+        assert sidebar.len() == 16u64
+        assert sidebar[0].title == "Descubre"
+        assert sidebar[1].title == "Instalación y primer arranque"
+        assert load_error_of("/content", Lang.Es, "missing") == .Some(LessonLoadError.Missing)
+        std.sys.write_text("/content/es/bad.lesson", "---\nslug: bad\n---\n")?
+        assert load_error_of("/content", Lang.Es, "bad") == .Some(LessonLoadError.Invalid)
+    }
+}

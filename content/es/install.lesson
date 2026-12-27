@@ -1,0 +1,123 @@
+---
+slug: install
+level: 0
+order: 1
+minutes: 8
+title: Instalación y primer arranque
+summary: Requisitos, instalación oficial de Blood 0.0.24, primer proyecto y solución de problemas.
+---
+**Objetivo:** dejar Blood `0.0.24` funcionando en tu máquina y verificar la toolchain creando,
+probando y ejecutando un proyecto real.
+
+## Requisitos
+
+Blood compila a código nativo y a WebAssembly. Antes de instalar el compilador comprueba tu
+plataforma y las herramientas de C:
+
+| Requisito | Detalle |
+|-----------|---------|
+| Linux x86-64 | x86-64-v3 (AVX2) y glibc 2.27+ |
+| Linux arm64 | glibc 2.27+ |
+| macOS | macOS 15+ en arm64; Intel solo para compilación cruzada |
+| Windows | Experimental en `0.x`: Windows 10/11 x86-64-v3 con Clang y SDK de C++ |
+| Clang | 16 o superior para compilar binarios nativos y a WebAssembly |
+| Enlace WebAssembly | `wasm-ld` (parte de LLVM) y `clang` para el target `wasm32` |
+
+La versión recomendada por este manual es Blood `0.0.24`. Los ejemplos se validaron con ella.
+Puedes consultar releases, notas y documentación en el
+[repositorio oficial de Blood](https://github.com/anomalyco/blood).
+
+## Instalar el compilador
+
+La instalación recomendada usa el script oficial `tools/install/install.sh` del repositorio de
+Blood. Descárgalo, revísalo y ejecútalo desde una terminal; no abras tuberías directas a un
+shell sin leer antes el contenido.
+
+```sh
+# Descarga tools/install/install.sh desde el repositorio de Blood y guárdalo en una carpeta.
+# Después, desde esa carpeta:
+sh install.sh
+```
+
+El script instala `blood` y su `std-store` precompilado en `~/.blood` (con verificación SHA-256
+y staging atómico). Añade el binario al `PATH` en tu shell:
+
+```sh
+export PATH="$HOME/.blood/bin:$PATH"
+```
+
+Para que el cambio sea permanente, añade esa línea a tu `~/.profile`, `~/.bashrc` o
+`~/.zshrc` según corresponda, y abre una terminal nueva.
+
+## Verificar y fijar la toolchain
+
+Comprueba la versión instalada y descarga la versión exacta del manual:
+
+```sh
+blood --version
+blood toolchain install 0.0.24
+blood toolchain default 0.0.24
+```
+
+La salida de `blood --version` debe empezar por `blood 0.0.24`. Para fijar la toolchain en un
+proyecto o workspace Blood, escribe en su manifiesto `toolchain: "0.0.24"` (sin prefijo `v`);
+Blood descargará esa versión si no está instalada y la usará al entrar en la carpeta.
+
+## Primer proyecto real
+
+Crea un paquete nuevo, ejecuta sus pruebas y lanza el programa:
+
+```sh
+blood new hola
+cd hola
+blood check
+blood test
+blood run
+```
+
+`blood new hola` genera `package.blood`, `main.blood` y archivos de proyecto básicos. El
+manifiesto declara el nombre del paquete y su `entry`:
+
+```blood
+Package {
+    name: "hola"
+    version: "0.1.0"
+    entry: "hola.main"
+}
+```
+
+El archivo `main.blood` contiene un `main` y un `test`; `blood test` debe terminar en verde y
+`blood run` debe imprimir el saludo. A partir de aquí puedes usar `blood build` para generar un
+binario:
+
+```sh
+blood build hola.main -o hola
+./hola
+```
+
+En la lección [tu primer programa](/{{lang}}/first-program) crearás un proyecto completo desde
+cero y entenderás el directorio `src`, el namespace y la función `main`.
+
+## Solución de problemas comunes
+
+- **`blood: command not found`**: el binario está en `~/.blood/bin`; añade esa ruta al `PATH`
+  y abre una terminal nueva o recarga tu perfil.
+- **No encuentra `clang` o falla el enlace**: instala Clang 16+ y las herramientas de enlace
+  de tu sistema. En Linux suele bastar con el paquete `clang` y `lld`; en macOS, Xcode Command
+  Line Tools actualizado.
+- **Error al instalar la toolchain**: puede que esa versión no tenga archivo para tu
+  plataforma. Comprueba los releases del repositorio de Blood y tu arquitectura; en macOS
+  Intel no hay binario nativo.
+- **`blood build` falla al generar WebAssembly**: falta `wasm-ld` o el soporte `wasm32` de
+  Clang. Instálalo o indica la ruta con `BLOOD_WASM_LD`.
+- **Versión incorrecta**: verifica `blood --version` y el `toolchain` del manifiesto; en un
+  workspace se escribe en `workspace.blood`.
+
+## Práctica
+
+1. Instala Blood y confirma con `blood --version` que es `0.0.24`.
+2. Crea un paquete con `blood new practica`, ejecuta `blood test` y después `blood run`.
+3. Cambia el texto que imprime el proyecto, vuelve a ejecutar y observa la diferencia.
+4. Construye un binario con `blood build practica.main -o practica` y ejecútalo.
+
+Cuando termines, continúa con [tu primer programa](/{{lang}}/first-program).

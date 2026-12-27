@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Bloody Manual">
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#100e13" stroke="#2a2631" stroke-width="2"/>
+  <path d="M32 9c0 0-15 17.8-15 29.2C17 46.8 23.7 54 32 54s15-7.2 15-15.8C47 26.8 32 9 32 9z" fill="#dc1f3a"/>
+  <path d="M25 37.5h14M25 43h9" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M32 9c4.8 5.6 8.4 11.2 10.7 16.1" stroke="#ff7085" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.55"/>
+</svg>

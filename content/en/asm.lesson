@@ -1,0 +1,377 @@
+---
+slug: asm
+level: 3
+order: 14
+minutes: 20
+title: Blood to the metal: ASM, FFI and WASM
+summary: Inspect generated assembly and LLVM IR, call C and assembly through extern service, and build WebAssembly.
+---
+
+## Objective
+
+You will see how Blood reaches the machine: inspect generated x86-64 assembly and LLVM IR
+with `blood profile` and `blood build --emit ir`, call C and hand-written assembly through
+`extern service` and the manifest `ffi` section, export Blood functions to C, and compile
+Blood to WebAssembly for WASI or a zero-import `wasm32-unknown-unknown` library.
+
+Blood has **no inline assembly syntax**. It is honest about this: low-level work is done
+through the compiler's LLVM backend, the C ABI via FFI, or WebAssembly targets. You should
+not expect an `asm!` macro.
+
+## Inspecting generated assembly
+
+`blood profile ENTRY --fn SUBSTR --asm` prints the generated assembly for functions whose
+names match `SUBSTR`, annotated with source locations:
+
+```sh
+blood profile app.main --fn add --asm
+```
+
+The output starts with the target and a list of matching functions, followed by
+disassembly for each match. With `--limit N` you can display more matches when the filter
+is broad (`--limit` defaults to a small top list). A very small or constant-folded helper
+may be inlined away and not appear; mark it `@inline(never)` or call it with runtime values
+when you want a stable body. An illustrative excerpt for an addition helper on x86-64
+looks like this:
+
+```asm
+; illustrative x86-64 excerpt; real output includes Blood runtime symbols and source lines
+add:
+    lea    (%rdi,%rsi), %rax
+    ret
+```
+
+Useful companions in the same tool:
+
+```sh
+blood profile app.main --lines          # time by source line
+blood profile app.main --alloc          # allocation sites
+blood profile app.main --static         # checks and splits
+```
+
+`blood profile` runs the program, so choose an entry point that terminates. Use it as a
+measurement tool, not as a loop; for a quick syntax/type check use `blood check`.
+
+## Emitting LLVM IR
+
+`--emit ir` writes LLVM IR plus a small script that can build it with Clang alone. The
+output is a directory of numbered `.ll` shards, a `MANIFEST.txt` and a `bootstrap.sh`:
+
+```sh
+blood build app.main --emit ir -o build-ir
+ls build-ir
+head -20 build-ir/0004-entry.ll
+```
+
+The exact shard names depend on the program and standard library, but the entry shard
+contains the LLVM IR for your package code. The IR is useful for checking whether a helper
+was inlined, inspecting generated runtime calls, or passing code to LLVM tools. It is an
+intermediate representation produced by the compiler, not a stable API.
+
+## Calling C and assembly with `extern service`
+
+FFI is declared in two places:
+
+1. The package manifest gets an `ffi` section listing the C symbol patterns the program may
+   call, plus optional link inputs.
+2. Blood source declares an `extern service` with each function's Blood signature and its C
+   symbol name.
+
+### A C library example
+
+Project layout:
+
+```text
+stats-demo/
+├── package.blood
+├── stats.c
+└── src/
+    └── main.blood
+```
+
+`package.blood`:
+
+```blood
+Package {
+    name: "stats_demo"
+    version: "0.1.0"
+    entry: "stats_demo.main"
+    ffi: Ffi {
+        symbols: ["stats_*"]
+        common: Link { c_sources: ["stats.c"] }
+    }
+}
+```
+
+`stats.c`:
+
+```c
+/* A tiny C library: one plain function, and one that calls back for every number. */
+#include <stddef.h>
+
+double stats_mean(const double *xs, size_t n) {
+    double total = 0;
+    for (size_t i = 0; i < n; i++) total += xs[i];
+    return n > 0 ? total / (double)n : 0;
+}
+
+void stats_each(const double *xs, size_t n, void (*visit)(double x, void *ctx), void *ctx) {
+    for (size_t i = 0; i < n; i++) visit(xs[i], ctx);
+}
+```
+
+`src/main.blood`:
+
+```blood
+namespace stats_demo
+
+/// The C functions. A `[f64]` passes the pointer and the length, in that order.
+extern service Stats {
+    fn mean(xs: [f64]) -> f64 = "stats_mean"
+    fn each(xs: [f64], visit: fn(f64, mut Above), mut ctx: Above) = "stats_each"
+}
+
+/// The callback's context. C gets a pointer to it, so `@repr(C)` keeps its layout fixed.
+@repr(C) @derive(Copy)
+struct Above {
+    limit: f64
+    count: u64
+}
+
+/// C calls this for every number. `a` is the `void *ctx` passed to `each`.
+fn count_above(x: f64, mut a: Above) {
+    if x > a.limit {
+        a.count += 1
+    }
+}
+
+fn above_mean(xs: [f64]) -> u64 needs { Stats } {
+    let a = Above { limit: Stats.mean(xs), count: 0 }
+    Stats.each(xs, count_above, mut a)
+    a.count
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    provide { Stats } {
+        let xs: Vec<f64> = [2.0, 8.0, 5.0]
+        std.sys.Stdio.write_out("mean ${Stats.mean(xs)}, with ${above_mean(xs)} of ${xs.len()} above it\n")?
+    }
+}
+
+test "C reads the slice and calls back for each number" {
+    provide { Stats } {
+        assert Stats.mean([1.0, 3.0]) == 2.0
+        assert above_mean([8.0, 7.0, 0.0]) == 2
+        assert above_mean([]) == 0
+    }
+}
+```
+
+Run it with:
+
+```sh
+blood test
+blood run
+```
+
+Expected output:
+
+```text
+mean 5.0, with 1 of 3 above it
+```
+
+Key FFI rules:
+
+- A slice `[f64]` or `[u8]` maps to a C pointer plus `size_t` length, in that order.
+  `mut [T]` is a writable pointer and length.
+- A callback parameter uses `fn(...)` and is passed as a function pointer; pass a context
+  pointer separately. Mark structs shared with C `@repr(C)` so layout matches C.
+- If a C function signals errors by returning a negative value and setting `errno`,
+  declare `fails { std.os.Errno }` on the `extern service` function; a negative result then
+  becomes that failure.
+- For a system library instead of a local C source, use `libs: ["z"]` and optionally
+  `lib_dirs` and `ld_flags` in the `Link` block; compile with `c_sources` for files that are
+  compiled into the binary.
+- `symbols` is an allowlist for FFI: every cited C symbol must match a pattern in the
+  manifest, or loading refuses the package. A trailing `*` matches many symbols.
+
+### Hand-written assembly through the same FFI
+
+Because `c_sources` accepts source files compiled by Clang, you can add an assembly file
+and call it through `extern service`. This x86-64 Linux System V example adds two `u64`
+arguments:
+
+```asm
+.text
+.globl asm_add
+.type asm_add, @function
+asm_add:
+    lea (%rdi,%rsi), %rax
+    ret
+.size asm_add, .-asm_add
+```
+
+Add it to the manifest and declare the symbol:
+
+```blood
+Package {
+    name: "stats_demo"
+    version: "0.1.0"
+    entry: "stats_demo.main"
+    ffi: Ffi {
+        symbols: ["stats_*", "asm_add"]
+        common: Link { c_sources: ["stats.c", "add.S"] }
+    }
+}
+```
+
+```blood
+extern service AsmOps {
+    fn asm_add(a: u64, b: u64) -> u64 = "asm_add"
+}
+
+test "assembly function through extern service" {
+    provide { AsmOps } {
+        assert AsmOps.asm_add(40, 2) == 42
+    }
+}
+```
+
+Caveats: this assembly is architecture- and ABI-specific (here x86-64 System V). On macOS,
+C symbols need a leading underscore and the directives differ (Mach-O assembly), and arm64
+has different registers; keep assembly in a target-specific `Link` section if your project
+builds on several platforms. The Blood side (`extern service` and `Ffi`) is portable.
+
+## Exporting Blood to C and other hosts
+
+The reverse direction uses `@export` (or `@c_fn` for callbacks from C) and an `ffi` symbols
+list. A Blood function can receive C slices as pointer and length, fill caller-provided
+buffers, and check traps on the C side:
+
+```blood
+namespace words
+
+@export("words_count")
+pub fn count(text: [u8]) -> u64 {
+    let words: u64 = 1
+    for b in text {
+        if b == ' ' { words += 1 }
+    }
+    words
+}
+```
+
+Manifest:
+
+```blood
+Package {
+    name: "words"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["words_*"] }
+}
+```
+
+Build a static library and a C header (on supported native targets):
+
+```sh
+blood build words --release --emit staticlib --emit-header words.h -o libwords.a
+cc host.c libwords.a -pthread -ldl -o host
+./host
+```
+
+Export rules from Blood 0.0.24: an exported function cannot be generic, cannot declare
+`fails`, and may only need non-indirect `extern` services. A slice `[u8]` becomes
+`(const uint8_t *, size_t)` in the header; a `mut [u8]` output buffer uses `uint8_t *`.
+Check `blood_last_trap_code()` immediately after a call when a trap must be detected.
+The `examples/c-host` and `examples/c-library` folders in the Blood repository contain
+complete working projects.
+
+## Compiling to WebAssembly
+
+Blood targets WebAssembly in two useful shapes.
+
+### WASI (`wasm32-wasip1`)
+
+```sh
+blood build app.main --target wasm32-wasip1 -o app.wasm
+```
+
+WASI gives you `std.sys.Stdio` for standard input and output, a single thread (task pools
+execute inline), and SIMD128 enabled by default. It is a good fit for command-line tools or
+sandboxed services that already speak WASI. Imported host functions come from the WASI
+runtime, not from arbitrary JavaScript.
+
+### A zero-import library (`wasm32-unknown-unknown`)
+
+For a library with no host imports, export functions and build a `cdylib`:
+
+```blood
+namespace wasm_check
+
+@export("add")
+pub fn add(a: u64, b: u64) -> u64 {
+    a + b
+}
+
+pub fn main() -> u8 {
+    0
+}
+```
+
+```blood
+Package {
+    name: "wasm_check"
+    version: "0.1.0"
+    entry: "wasm_check.main"
+    ffi: Ffi { symbols: ["add"] }
+}
+```
+
+```sh
+blood build wasm_check.main --target wasm32-unknown-unknown --emit cdylib -o add.wasm
+```
+
+Because no service requiring a host is used, the module has **zero imports**. Load it in
+Node or a browser and call the export:
+
+```js
+import fs from "node:fs/promises";
+
+const bytes = await fs.readFile("add.wasm");
+const module = new WebAssembly.Module(bytes);
+console.log(WebAssembly.Module.imports(module)); // []
+const { exports } = new WebAssembly.Instance(module, {});
+console.log(exports.add(2n, 3n)); // 5n
+```
+
+`u64` values cross the JS boundary as `BigInt`; `i32`, `f32` and `f64` map to numbers, and
+`u32` values arrive as signed 32-bit numbers (apply `>>> 0` to read them as unsigned). If
+the module exports `memory` (for example with `--export-memory`), read it from
+`exports.memory`. Buffers are passed as pointers and lengths, just like native FFI; the
+playground engine uses this exact architecture to run Blood inside a Web Worker with no
+imports. See [Playground](/{{lang}}/playground) for how that sandbox uses `blood_alloc`,
+`blood_free` and `blood_run`.
+
+## Practical notes
+
+- Keep FFI declarations in a dedicated file or module and keep `symbols` narrow (`stats_*`
+  rather than `*`).
+- Never pass pointers into Blood-owned buffers to C unless the buffer stays alive until C
+  is done; use a `defer keep(value)` guard for the duration of the C call when needed.
+- Traps in native exported functions usually end the call, not the whole process; check
+  `blood_last_trap_code()` on the same thread. Traps skip defers, so verify cleanup rules.
+- WebAssembly is the safest way to run untrusted tutorial code because a zero-import
+  module has no file system, network or host access at all.
+
+## Practice
+
+1. Add a C function `stats_min(const double *xs, size_t n)` to `stats.c` and expose it
+   through `Stats`; write a test and compare with `std.num.min`.
+2. Change the assembly helper to multiply two integers (`imul`) and test two cases.
+3. Build the `add.wasm` example, load it with Node, and inspect
+   `WebAssembly.Module.exports(module)` and `WebAssembly.Module.imports(module)`.
+4. Try `blood build` with `--emit ir -o build-ir`, then open the entry shard to find your
+   function and check whether it was inlined.
+
+Finish with the [Playground](/{{lang}}/playground) lesson to understand how the browser
+runs Blood safely.

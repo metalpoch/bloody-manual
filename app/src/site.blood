@@ -1,0 +1,179 @@
+namespace bloody_manual
+
+priv const CSP: str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+priv const ROUTE_ROOT: u32 = 0u32
+priv const ROUTE_ES_REDIRECT: u32 = 1u32
+priv const ROUTE_EN_REDIRECT: u32 = 2u32
+priv const ROUTE_ES_HOME: u32 = 3u32
+priv const ROUTE_EN_HOME: u32 = 4u32
+priv const ROUTE_ES_LESSON: u32 = 5u32
+priv const ROUTE_EN_LESSON: u32 = 6u32
+priv const ROUTE_ASSETS: u32 = 7u32
+priv const ROUTE_HEALTHZ: u32 = 8u32
+priv const ROUTE_FAVICON: u32 = 9u32
+
+priv fn add_security_headers(move res: http.Response, cache: str) -> http.Response {
+    let r0: http.Response = http.Response.with_header(
+        move res, "Content-Security-Policy", CSP
+    )
+    let r1: http.Response = http.Response.with_header(
+        move r0, "X-Content-Type-Options", "nosniff"
+    )
+    let r2: http.Response = http.Response.with_header(
+        move r1, "Referrer-Policy", "no-referrer"
+    )
+    let r3: http.Response = http.Response.with_header(
+        move r2, "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+    )
+    http.Response.with_header(move r3, "Cache-Control", cache)
+}
+
+priv fn html_response(status: u16, move body: str) -> http.Response {
+    let res: http.Response = http.Response.text(status, move body)
+    let typed: http.Response = http.Response.with_content_type(
+        move res, "text/html; charset=utf-8"
+    )
+    add_security_headers(move typed, "no-store")
+}
+
+priv fn redirect_response(location: str) -> http.Response {
+    let res: http.Response = http.Response.empty(302u16)
+    let with_loc: http.Response = http.Response.with_header(
+        move res, "Location", location
+    )
+    add_security_headers(move with_loc, "no-store")
+}
+
+priv fn not_found_page(content_dir: str, lang: Lang) -> http.Response needs { std.sys.Fs } {
+    let items: Vec<Lesson> = load_sidebar(content_dir, lang)
+    let body: str = render_not_found(lang, items)
+    html_response(404u16, move body)
+}
+
+priv fn error_page(content_dir: str, lang: Lang) -> http.Response needs { std.sys.Fs } {
+    let items: Vec<Lesson> = load_sidebar(content_dir, lang)
+    let body: str = render_error(lang, items)
+    html_response(500u16, move body)
+}
+
+priv fn home_response(content_dir: str, lang: Lang) -> http.Response needs { std.sys.Fs } {
+    let overview: Lesson = try {
+        load_lesson(content_dir, lang, "overview")?
+    } catch {
+        LessonLoadError.Missing
+        | LessonLoadError.Io
+        | LessonLoadError.Invalid
+        | LessonLoadError.SlugMismatch => return error_page(content_dir, lang),
+    }
+    let items: Vec<Lesson> = load_sidebar(content_dir, lang)
+    let body: str = render_home(lang, overview, items)
+    html_response(200u16, move body)
+}
+
+priv fn lesson_response(content_dir: str, lang: Lang, slug: str) -> http.Response needs { std.sys.Fs } {
+    if catalog_index(slug) is .None {
+        return not_found_page(content_dir, lang)
+    }
+    let lesson: Lesson = try {
+        load_lesson(content_dir, lang, slug)?
+    } catch {
+        LessonLoadError.Missing => return not_found_page(content_dir, lang),
+        LessonLoadError.Io => return error_page(content_dir, lang),
+        LessonLoadError.Invalid => return error_page(content_dir, lang),
+        LessonLoadError.SlugMismatch => return error_page(content_dir, lang),
+    }
+    let items: Vec<Lesson> = load_sidebar(content_dir, lang)
+    let body: str = render_lesson(lang, lesson, items)
+    html_response(200u16, move body)
+}
+
+priv fn asset_response(
+    content_dir: str,
+    web_dir: str,
+    req: http.Request,
+) -> http.Response needs { std.sys.Fs } {
+    let lang: Lang = .Es
+    let name: str = match req.param(0u64) {
+        .Some(v) => v,
+        .None => return not_found_page(content_dir, lang),
+    }
+    if name.len() == 0u64 || name.contains("/") || name.contains("\\") {
+        return not_found_page(content_dir, lang)
+    }
+    let root: str = std.path.join(web_dir, "assets")
+    let raw_path: str = "/${name}"
+    let opts: http.FileOptions = http.FileOptions {
+        cache_control: .Some("no-cache"),
+        nosniff: true,
+        sniff_content_type: true,
+    }
+    let res: http.Response = http.serve_file(
+        std.path.OsPath.from_str(root), raw_path, req, opts
+    )
+    if res.status == 404u16 {
+        return not_found_page(content_dir, lang)
+    }
+    add_security_headers(move res, "no-cache")
+}
+
+/// Blood HTTP application layer serving the bilingual tutorial.
+pub layer Site(move content_dir: str, move web_dir: str): http.App needs { std.sys.Fs } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(http.Method.Get, "/", ROUTE_ROOT)?
+        b.add(http.Method.Get, "/es", ROUTE_ES_REDIRECT)?
+        b.add(http.Method.Get, "/en", ROUTE_EN_REDIRECT)?
+        b.add(http.Method.Get, "/es/", ROUTE_ES_HOME)?
+        b.add(http.Method.Get, "/en/", ROUTE_EN_HOME)?
+        b.add(http.Method.Get, "/es/{slug}", ROUTE_ES_LESSON)?
+        b.add(http.Method.Get, "/en/{slug}", ROUTE_EN_LESSON)?
+        b.add(http.Method.Get, "/assets/*path", ROUTE_ASSETS)?
+        b.add(http.Method.Get, "/healthz", ROUTE_HEALTHZ)?
+        b.add(http.Method.Get, "/favicon.ico", ROUTE_FAVICON)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(res) {
+            if res.status == 405u16 {
+                return add_security_headers(move res, "no-store")
+            }
+            return not_found_page(content_dir, .Es)
+        }
+        let id: u32 = req.route_id()
+        if id == ROUTE_ROOT {
+            redirect_response("/es/")
+        } else if id == ROUTE_ES_REDIRECT {
+            redirect_response("/es/")
+        } else if id == ROUTE_EN_REDIRECT {
+            redirect_response("/en/")
+        } else if id == ROUTE_ES_HOME {
+            home_response(content_dir, .Es)
+        } else if id == ROUTE_EN_HOME {
+            home_response(content_dir, .En)
+        } else if id == ROUTE_ES_LESSON {
+            let slug: str = match req.param(0u64) {
+                .Some(v) => v,
+                .None => return not_found_page(content_dir, .Es),
+            }
+            lesson_response(content_dir, .Es, slug)
+        } else if id == ROUTE_EN_LESSON {
+            let slug: str = match req.param(0u64) {
+                .Some(v) => v,
+                .None => return not_found_page(content_dir, .En),
+            }
+            lesson_response(content_dir, .En, slug)
+        } else if id == ROUTE_ASSETS {
+            asset_response(content_dir, web_dir, req)
+        } else if id == ROUTE_HEALTHZ {
+            let res: http.Response = http.Response.text(200u16, "ok\n")
+            let typed: http.Response = http.Response.with_content_type(
+                move res, "text/plain; charset=utf-8"
+            )
+            add_security_headers(move typed, "no-store")
+        } else if id == ROUTE_FAVICON {
+            redirect_response("/assets/favicon.svg")
+        } else {
+            not_found_page(content_dir, .Es)
+        }
+    }
+}

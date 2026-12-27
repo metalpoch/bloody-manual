@@ -1,0 +1,977 @@
+namespace bloody_engine
+
+pub struct Param {
+    pub name: str
+    pub ty: str
+}
+
+pub struct Func {
+    pub name: str
+    pub params: Vec<Param>
+    pub ret_ty: str
+    pub body: Vec<Stmt>
+    pub line: u64
+}
+
+pub struct TestBlock {
+    pub name: str
+    pub body: Vec<Stmt>
+    pub line: u64
+}
+
+pub struct Program {
+    pub funcs: Vec<Func>
+    pub tests: Vec<TestBlock>
+}
+
+pub enum StrPiece {
+    Text(str)
+    Interp(Expr)
+}
+
+pub enum Expr {
+    IntLit(i64)
+    FloatLit(f64)
+    BoolLit(bool)
+    UnitLit
+    StrLit(Vec<StrPiece>)
+    Var(str)
+    Unary(u64, Expr)
+    Binary(u64, Expr, Expr)
+    Call(str, Vec<Expr>)
+    MethodLen(Expr)
+    If(Expr, Vec<Stmt>, Vec<Stmt>)
+}
+
+pub enum Stmt {
+    Let(str, Expr)
+    Assign(str, u64, Expr)
+    ExprStmt(Expr)
+    For(str, Expr, Expr, bool, Vec<Stmt>)
+    Break
+    Continue
+    Return(Option<Expr>)
+    Assert(Expr, str)
+}
+
+pub struct ParseOut {
+    pub program: Program
+    pub ok: bool
+    pub err: str
+    pub line: u64
+    pub col: u64
+}
+
+pub const OP_NEG: u64 = 1
+pub const OP_NOT: u64 = 2
+
+pub struct ExprOut {
+    pub expr: Expr
+    pub ok: bool
+    pub err: str
+}
+
+priv struct Parser {
+    src: [u8]
+    tokens: Vec<Token>
+    pos: u64
+    ok: bool
+    err: str
+    err_line: u64
+    err_col: u64
+    depth: u64
+}
+
+priv fn Parser.set_err(mut p: Parser, msg: str, line: u64, col: u64) {
+    if p.ok {
+        p.ok = false
+        p.err = msg.clone()
+        p.err_line = line
+        p.err_col = col
+    }
+}
+
+priv fn Parser.err_here(mut p: Parser, msg: str) {
+    let line = p.cur_line()
+    let col = p.cur_col()
+    p.set_err(msg, line, col)
+}
+
+priv fn Parser.cur(mut p: Parser) -> Token {
+    if p.pos < p.tokens.len() {
+        p.tokens[p.pos].clone()
+    } else {
+        Token { kind: TK_EOF, text: "", line: 1u64, col: 1u64, start: 0u64, end: 0u64 }
+    }
+}
+
+priv fn Parser.cur_kind(p: Parser) -> u64 {
+    if p.pos < p.tokens.len() { p.tokens[p.pos].kind } else { TK_EOF }
+}
+
+priv fn Parser.cur_line(p: Parser) -> u64 {
+    if p.pos < p.tokens.len() { p.tokens[p.pos].line } else { 1u64 }
+}
+
+priv fn Parser.cur_col(p: Parser) -> u64 {
+    if p.pos < p.tokens.len() { p.tokens[p.pos].col } else { 1u64 }
+}
+
+priv fn Parser.cur_start(p: Parser) -> u64 {
+    if p.pos < p.tokens.len() { p.tokens[p.pos].start } else { 0u64 }
+}
+
+priv fn Parser.cur_end(p: Parser) -> u64 {
+    if p.pos < p.tokens.len() { p.tokens[p.pos].end } else { 0u64 }
+}
+
+priv fn Parser.prev_end(p: Parser) -> u64 {
+    if p.pos > 0 && p.pos - 1 < p.tokens.len() { p.tokens[p.pos - 1].end } else { 0u64 }
+}
+
+priv fn Parser.peek_kind(p: Parser, off: u64) -> u64 {
+    let i = p.pos + off
+    if i < p.tokens.len() { p.tokens[i].kind } else { TK_EOF }
+}
+
+priv fn Parser.advance(mut p: Parser) {
+    if p.pos + 1 < p.tokens.len() {
+        p.pos += 1
+    }
+}
+
+priv fn Parser.at(p: Parser, kind: u64) -> bool {
+    p.cur_kind() == kind
+}
+
+priv fn Parser.at_word(p: Parser, word: str) -> bool {
+    if p.cur_kind() != TK_IDENT { return false }
+    p.pos < p.tokens.len() && p.tokens[p.pos].text == word
+}
+
+priv fn Parser.expect(mut p: Parser, kind: u64, msg: str) -> bool {
+    if p.at(kind) {
+        p.advance()
+        true
+    } else {
+        p.err_here(msg)
+        false
+    }
+}
+
+priv fn Parser.expect_word(mut p: Parser, word: str, msg: str) -> bool {
+    if p.at_word(word) {
+        p.advance()
+        true
+    } else {
+        p.err_here(msg)
+        false
+    }
+}
+
+priv fn Parser.take_ident(mut p: Parser, msg: str) -> str {
+    if p.cur_kind() == TK_IDENT {
+        let name = p.tokens[p.pos].text.clone()
+        p.advance()
+        name
+    } else {
+        p.err_here(msg)
+        ""
+    }
+}
+
+priv fn Parser.take_text(mut p: Parser) -> str {
+    if p.pos < p.tokens.len() {
+        p.tokens[p.pos].text.clone()
+    } else {
+        ""
+    }
+}
+
+priv fn parse_int_digits(raw: str) -> Option<i64> {
+    let n = raw.len()
+    let i = 0u64
+    while i < n {
+        let c = raw.byte(i)
+        if (c >= 48u8 && c <= 57u8) || c == 95u8 {
+            i += 1
+        } else {
+            break
+        }
+    }
+    let suffix = raw[i..n]
+    let suffix_ok = suffix.len() == 0u64 || suffix == "u8" || suffix == "u16" || suffix == "u32" || suffix == "u64" || suffix == "i8" || suffix == "i16" || suffix == "i32" || suffix == "i64"
+    if !suffix_ok {
+        return .None
+    }
+    let acc = 0i64
+    let k = 0u64
+    let any = false
+    while k < i {
+        let c = raw.byte(k)
+        if c != 95u8 {
+            let d: i64 = (c - 48u8).to_i64()
+            if acc > (std.i64.MAX - d) / 10 {
+                return .None
+            }
+            acc = acc * 10 + d
+            any = true
+        }
+        k += 1
+    }
+    if !any {
+        return .None
+    }
+    .Some(acc)
+}
+
+priv fn parse_float_digits(raw: str) -> Option<f64> {
+    let n = raw.len()
+    let i = 0u64
+    let val = 0.0f64
+    let any = false
+    // integer part
+    while i < n {
+        let c = raw.byte(i)
+        if c >= 48u8 && c <= 57u8 {
+            val = val * 10.0 + (c - 48u8).to_f64()
+            any = true
+            i += 1
+        } else if c == 95u8 {
+            i += 1
+        } else {
+            break
+        }
+    }
+    if i < n && raw.byte(i) == 46u8 {
+        i += 1
+        let frac = 0.0f64
+        let scale = 1.0f64
+        let frac_any = false
+        while i < n {
+            let c = raw.byte(i)
+            if c >= 48u8 && c <= 57u8 {
+                frac = frac * 10.0 + (c - 48u8).to_f64()
+                scale = scale * 10.0
+                frac_any = true
+                i += 1
+            } else if c == 95u8 {
+                i += 1
+            } else {
+                break
+            }
+        }
+        if !frac_any {
+            return .None
+        }
+        val += frac / scale
+    }
+    if !any {
+        return .None
+    }
+    if i < n && (raw.byte(i) == 101u8 || raw.byte(i) == 69u8) {
+        i += 1
+        let neg = false
+        if i < n && (raw.byte(i) == 43u8 || raw.byte(i) == 45u8) {
+            neg = raw.byte(i) == 45u8
+            i += 1
+        }
+        let exp = 0u64
+        let exp_any = false
+        while i < n {
+            let c = raw.byte(i)
+            if c >= 48u8 && c <= 57u8 {
+                if exp < 1000u64 {
+                    exp = exp * 10 + (c - 48u8).to_u64()
+                }
+                exp_any = true
+                i += 1
+            } else if c == 95u8 {
+                i += 1
+            } else {
+                break
+            }
+        }
+        if !exp_any {
+            return .None
+        }
+        let mult = 1.0f64
+        let e = 0u64
+        while e < exp {
+            mult = mult * 10.0
+            e += 1
+        }
+        if neg {
+            val = val / mult
+        } else {
+            val = val * mult
+        }
+    }
+    let rest = raw[i..n]
+    if rest.len() != 0u64 && rest != "f32" && rest != "f64" {
+        return .None
+    }
+    .Some(val)
+}
+
+priv fn skip_string_in_text(s: str, at: u64, depth: u64) -> u64 {
+    if depth > 64u64 {
+        return s.len()
+    }
+    let i = at + 1
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == 92u8 {
+            if i + 1 < s.len() {
+                i += 2
+            } else {
+                return s.len()
+            }
+        } else if c == 34u8 {
+            return i + 1
+        } else if c == 36u8 && i + 1 < s.len() && s.byte(i + 1) == 123u8 {
+            i = find_close_brace_text(s, i + 2, depth + 1)
+        } else {
+            i += 1
+        }
+    }
+    s.len()
+}
+
+priv fn find_close_brace_text(s: str, at: u64, depth: u64) -> u64 {
+    if depth > 64u64 {
+        return s.len()
+    }
+    let i = at
+    let need = 1u64
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == 34u8 {
+            i = skip_string_in_text(s, i, depth + 1)
+        } else if c == 123u8 {
+            need += 1
+            i += 1
+        } else if c == 125u8 {
+            need -= 1
+            i += 1
+            if need == 0u64 {
+                return i
+            }
+        } else if c == 92u8 {
+            i += 2
+        } else {
+            i += 1
+        }
+    }
+    s.len()
+}
+
+priv fn decode_simple_string(raw: str) -> Option<str> {
+    let buf = std.bytes.Bytes.new()
+    let i = 0u64
+    while i < raw.len() {
+        let c = raw.byte(i)
+        if c == 92u8 {
+            if i + 1 >= raw.len() {
+                return .None
+            }
+            let e = raw.byte(i + 1)
+            if e == 110u8 {
+                buf.push_byte(10u8)
+            } else if e == 116u8 {
+                buf.push_byte(9u8)
+            } else if e == 114u8 {
+                buf.push_byte(13u8)
+            } else if e == 34u8 {
+                buf.push_byte(34u8)
+            } else if e == 92u8 {
+                buf.push_byte(92u8)
+            } else if e == 48u8 {
+                buf.push_byte(0u8)
+            } else {
+                return .None
+            }
+            i += 2
+        } else {
+            buf.push_byte(c)
+            i += 1
+        }
+    }
+    .Some(buf.to_str() ?? "")
+}
+
+priv fn parse_embedded_into(bytes: [u8], mut out_parts: Vec<StrPiece>, mut outer: Parser, line: u64, col: u64) {
+    let lx = lex(bytes)
+    if !lx.ok {
+        outer.set_err("invalid interpolation", line, col)
+    } else {
+        let d = outer.depth
+        let sub = Parser { src: bytes, tokens: lx.tokens, pos: 0u64, ok: true, err: "", err_line: 1u64, err_col: 1u64, depth: d }
+        let e = sub.parse_expr()
+        if !sub.ok {
+            outer.set_err("invalid interpolation expression", line, col)
+        } else if !sub.at(TK_EOF) {
+            outer.set_err("unexpected token in interpolation", line, col)
+        } else {
+            out_parts.push(StrPiece.Interp(move e))
+        }
+    }
+}
+
+priv fn Parser.parse_string_parts(mut p: Parser, raw: str, line: u64, col: u64) -> Vec<StrPiece> {
+    let parts: Vec<StrPiece> = []
+    let buf = std.bytes.Bytes.new()
+    let i = 0u64
+    while i < raw.len() && p.ok {
+        let c = raw.byte(i)
+        if c == 92u8 {
+            if i + 1 >= raw.len() {
+                p.set_err("unterminated escape in string", line, col)
+                break
+            }
+            let e = raw.byte(i + 1)
+            if e == 110u8 {
+                buf.push_byte(10u8)
+            } else if e == 116u8 {
+                buf.push_byte(9u8)
+            } else if e == 114u8 {
+                buf.push_byte(13u8)
+            } else if e == 48u8 {
+                buf.push_byte(0u8)
+            } else if e == 34u8 {
+                buf.push_byte(34u8)
+            } else if e == 92u8 {
+                buf.push_byte(92u8)
+            } else {
+                p.set_err("unknown escape in string", line, col)
+                break
+            }
+            i += 2
+        } else if c == 36u8 {
+            if i + 1 < raw.len() && raw.byte(i + 1) == 36u8 {
+                buf.push_byte(36u8)
+                i += 2
+            } else if i + 1 < raw.len() && raw.byte(i + 1) == 123u8 {
+                if buf.len() > 0u64 {
+                    parts.push(StrPiece.Text(buf.to_str() ?? ""))
+                    buf.clear()
+                }
+                let close = find_close_brace_text(raw, i + 2, 0u64)
+                if close > raw.len() || close == 0u64 || raw.byte(close - 1) != 125u8 {
+                    p.set_err("unterminated interpolation", line, col)
+                    break
+                }
+                let sub = raw[i + 2..close - 1]
+                let bytes = std.bytes.of_str(sub)
+                parse_embedded_into(bytes, mut parts, mut p, line, col)
+                if !p.ok {
+                    break
+                }
+                i = close
+            } else if i + 1 < raw.len() && (is_alpha(raw.byte(i + 1))) {
+                if buf.len() > 0u64 {
+                    parts.push(StrPiece.Text(buf.to_str() ?? ""))
+                    buf.clear()
+                }
+                let start_name = i + 1
+                let j = start_name
+                while j < raw.len() && is_alnum(raw.byte(j)) {
+                    j += 1
+                }
+                let name = raw[start_name..j].clone()
+                parts.push(StrPiece.Interp(Expr.Var(name)))
+                i = j
+            } else {
+                buf.push_byte(36u8)
+                i += 1
+            }
+        } else {
+            buf.push_byte(c)
+            i += 1
+        }
+    }
+    if p.ok && buf.len() > 0u64 {
+        parts.push(StrPiece.Text(buf.to_str() ?? ""))
+    }
+    parts
+}
+
+priv fn Parser.parse_type(mut p: Parser) -> str {
+    if p.at(TK_LPAREN) && p.peek_kind(1u64) == TK_RPAREN {
+        p.advance()
+        p.advance()
+        return "()"
+    }
+    if p.cur_kind() == TK_IDENT {
+        let t = p.take_text()
+        p.advance()
+        return t
+    }
+    p.err_here("expected type")
+    ""
+}
+
+priv fn Parser.parse_params(mut p: Parser) -> Vec<Param> {
+    let params: Vec<Param> = []
+    if !p.expect(TK_LPAREN, "expected '('") {
+        return params
+    }
+    if p.at(TK_RPAREN) {
+        p.advance()
+        return params
+    }
+    let going = true
+    while going && p.ok {
+        let name = p.take_ident("expected parameter name")
+        if !p.expect(TK_COLON, "expected ':' after parameter name") { break }
+        let ty = p.parse_type()
+        params.push(Param { name: name, ty: ty })
+        if p.at(TK_COMMA) {
+            p.advance()
+            if p.at(TK_RPAREN) {
+                going = false
+            }
+        } else {
+            going = false
+        }
+    }
+    if p.ok {
+        let _ = p.expect(TK_RPAREN, "expected ')' after parameters")
+    }
+    params
+}
+
+priv fn Parser.parse_args(mut p: Parser) -> Vec<Expr> {
+    let args: Vec<Expr> = []
+    if !p.expect(TK_LPAREN, "expected '('") {
+        return args
+    }
+    if p.at(TK_RPAREN) {
+        p.advance()
+        return args
+    }
+    let going = true
+    while going && p.ok && !p.at(TK_RPAREN) && !p.at(TK_EOF) {
+        let e = p.parse_expr()
+        args.push(move e)
+        if p.at(TK_COMMA) {
+            p.advance()
+        } else {
+            going = false
+        }
+    }
+    if p.ok {
+        let _ = p.expect(TK_RPAREN, "expected ')' after arguments")
+    }
+    args
+}
+
+priv fn Parser.parse_if_expr(mut p: Parser) -> Expr {
+    // current token is `if`
+    p.advance()
+    let cond = p.parse_expr()
+    let then_block = p.parse_block()
+    let else_block: Vec<Stmt> = []
+    if p.ok && p.at_word("else") {
+        p.advance()
+        if p.at_word("if") {
+            let inner = p.parse_if_expr()
+            else_block.push(Stmt.ExprStmt(inner))
+        } else {
+            else_block = p.parse_block()
+        }
+    }
+    Expr.If(cond, then_block, else_block)
+}
+
+priv fn Parser.parse_primary(mut p: Parser) -> Expr {
+    if !p.ok {
+        return Expr.UnitLit
+    }
+    let kind = p.cur_kind()
+    if kind == TK_INT {
+        let raw = p.take_text()
+        let line = p.cur_line()
+        let col = p.cur_col()
+        p.advance()
+        match parse_int_digits(raw) {
+            .Some(v) => return Expr.IntLit(v)
+            .None => {
+                p.set_err("invalid integer literal", line, col)
+                return Expr.UnitLit
+            }
+        }
+    }
+    if kind == TK_FLOAT {
+        let raw = p.take_text()
+        let line = p.cur_line()
+        let col = p.cur_col()
+        p.advance()
+        match parse_float_digits(raw) {
+            .Some(v) => return Expr.FloatLit(v)
+            .None => {
+                p.set_err("invalid float literal", line, col)
+                return Expr.UnitLit
+            }
+        }
+    }
+    if kind == TK_STR {
+        let raw = p.take_text()
+        let line = p.cur_line()
+        let col = p.cur_col()
+        p.advance()
+        let parts = p.parse_string_parts(raw, line, col)
+        return Expr.StrLit(parts)
+    }
+    if kind == TK_LPAREN {
+        p.advance()
+        if p.at(TK_RPAREN) {
+            p.advance()
+            return Expr.UnitLit
+        }
+        let e = p.parse_expr()
+        let _ = p.expect(TK_RPAREN, "expected ')'")
+        return e
+    }
+    if kind == TK_IDENT {
+        if p.at_word("true") {
+            p.advance()
+            return Expr.BoolLit(true)
+        }
+        if p.at_word("false") {
+            p.advance()
+            return Expr.BoolLit(false)
+        }
+        if p.at_word("if") {
+            return p.parse_if_expr()
+        }
+        if p.at_word("std") {
+            let path = std.bytes.Bytes.new()
+            path.push_str("std")
+            p.advance()
+            while p.ok && p.at(TK_DOT) {
+                p.advance()
+                let seg = p.take_ident("expected path segment after '.'")
+                if !p.ok { break }
+                path.push_byte(46u8)
+                path.push_str(seg)
+            }
+            let name = path.to_str() ?? ""
+            let args = p.parse_args()
+            return Expr.Call(name, args)
+        }
+        let name = p.take_text()
+        p.advance()
+        if p.at(TK_LPAREN) {
+            let args = p.parse_args()
+            return Expr.Call(name, args)
+        }
+        return Expr.Var(name)
+    }
+    p.err_here("expected expression")
+    Expr.UnitLit
+}
+
+priv fn Parser.parse_postfix(mut p: Parser) -> Expr {
+    let e = p.parse_primary()
+    if p.ok && p.at(TK_DOT) {
+        p.advance()
+        let line = p.cur_line()
+        let col = p.cur_col()
+        let name = p.take_ident("expected method name after '.'")
+        if p.ok {
+            if name != "len" {
+                p.set_err("unsupported method", line, col)
+            } else if p.expect(TK_LPAREN, "expected '(' after method name") {
+                if p.expect(TK_RPAREN, "expected ')' after method arguments") {
+                    return Expr.MethodLen(move e)
+                }
+            }
+        }
+    }
+    e
+}
+
+priv fn Parser.parse_unary(mut p: Parser) -> Expr {
+    if p.depth >= 200u64 {
+        p.err_here("expression too deeply nested")
+        return Expr.UnitLit
+    }
+    p.depth += 1
+    let out = if p.at(TK_MINUS) {
+        p.advance()
+        let e = p.parse_unary()
+        Expr.Unary(OP_NEG, e)
+    } else if p.at(TK_BANG) {
+        p.advance()
+        let e = p.parse_unary()
+        Expr.Unary(OP_NOT, e)
+    } else {
+        p.parse_postfix()
+    }
+    p.depth -= 1
+    out
+}
+
+priv fn Parser.parse_mul(mut p: Parser) -> Expr {
+    let e = p.parse_unary()
+    while p.ok && (p.at(TK_STAR) || p.at(TK_SLASH) || p.at(TK_PERCENT)) {
+        let op = p.cur_kind()
+        p.advance()
+        let r = p.parse_unary()
+        e = Expr.Binary(op, move e, move r)
+    }
+    e
+}
+
+priv fn Parser.parse_add(mut p: Parser) -> Expr {
+    let e = p.parse_mul()
+    while p.ok && (p.at(TK_PLUS) || p.at(TK_MINUS)) {
+        let op = p.cur_kind()
+        p.advance()
+        let r = p.parse_mul()
+        e = Expr.Binary(op, move e, move r)
+    }
+    e
+}
+
+priv fn Parser.parse_cmp(mut p: Parser) -> Expr {
+    let e = p.parse_add()
+    while p.ok && (p.at(TK_LT) || p.at(TK_LE) || p.at(TK_GT) || p.at(TK_GE)) {
+        let op = p.cur_kind()
+        p.advance()
+        let r = p.parse_add()
+        e = Expr.Binary(op, move e, move r)
+    }
+    e
+}
+
+priv fn Parser.parse_eq(mut p: Parser) -> Expr {
+    let e = p.parse_cmp()
+    while p.ok && (p.at(TK_EQEQ) || p.at(TK_NE)) {
+        let op = p.cur_kind()
+        p.advance()
+        let r = p.parse_cmp()
+        e = Expr.Binary(op, move e, move r)
+    }
+    e
+}
+
+priv fn Parser.parse_and(mut p: Parser) -> Expr {
+    let e = p.parse_eq()
+    while p.ok && p.at(TK_ANDAND) {
+        let op = p.cur_kind()
+        p.advance()
+        let r = p.parse_eq()
+        e = Expr.Binary(op, move e, move r)
+    }
+    e
+}
+
+priv fn Parser.parse_or(mut p: Parser) -> Expr {
+    let e = p.parse_and()
+    while p.ok && p.at(TK_OROR) {
+        let op = p.cur_kind()
+        p.advance()
+        let r = p.parse_and()
+        e = Expr.Binary(op, move e, move r)
+    }
+    e
+}
+
+priv fn Parser.parse_expr(mut p: Parser) -> Expr {
+    if p.depth >= 200u64 {
+        p.err_here("expression too deeply nested")
+        return Expr.UnitLit
+    }
+    p.depth += 1
+    let out = p.parse_or()
+    p.depth -= 1
+    out
+}
+
+priv fn Parser.assign_op_kind(kind: u64) -> bool {
+    kind == TK_EQ || kind == TK_PLUSEQ || kind == TK_MINUSEQ || kind == TK_STAREQ || kind == TK_SLASHEQ || kind == TK_PERCENTEQ
+}
+
+priv fn Parser.parse_stmt(mut p: Parser) -> Stmt {
+    if !p.ok { return Stmt.ExprStmt(Expr.UnitLit) }
+    if p.at_word("let") {
+        p.advance()
+        let name = p.take_ident("expected variable name after 'let'")
+        if p.at(TK_COLON) {
+            p.advance()
+            let _ty = p.parse_type()
+        }
+        let _ = p.expect(TK_EQ, "expected '=' in let binding")
+        let e = p.parse_expr()
+        return Stmt.Let(name, e)
+    }
+    if p.at_word("assert") {
+        p.advance()
+        let start = p.cur_start()
+        let e = p.parse_expr()
+        let end = p.prev_end()
+        let text = ""
+        if end > start && start < p.src.len() {
+            let hi = std.num.min(end, p.src.len())
+            let raw = std.text.from_utf8_lossy(p.src[start..hi])
+            text = std.text.trim(raw)
+        }
+        return Stmt.Assert(e, text)
+    }
+    if p.at_word("for") {
+        p.advance()
+        let binder = p.take_ident("expected loop variable after 'for'")
+        let _ = p.expect_word("in", "expected 'in' in for loop")
+        let a = p.parse_expr()
+        let incl = false
+        if p.at(TK_RANGE) {
+            p.advance()
+        } else if p.at(TK_RANGE_INCL) {
+            incl = true
+            p.advance()
+        } else {
+            p.err_here("expected '..' or '..=' in for range")
+            return Stmt.ExprStmt(Expr.UnitLit)
+        }
+        let b = p.parse_expr()
+        let body = p.parse_block()
+        return Stmt.For(binder, a, b, incl, body)
+    }
+    if p.at_word("break") {
+        p.advance()
+        return Stmt.Break
+    }
+    if p.at_word("continue") {
+        p.advance()
+        return Stmt.Continue
+    }
+    if p.at_word("return") {
+        let line = p.cur_line()
+        p.advance()
+        if p.at(TK_RBRACE) || p.at(TK_EOF) || p.cur_line() > line {
+            return Stmt.Return(.None)
+        }
+        let e = p.parse_expr()
+        return Stmt.Return(.Some(e))
+    }
+    if p.cur_kind() == TK_IDENT && Parser.assign_op_kind(p.peek_kind(1u64)) {
+        let name = p.take_text()
+        p.advance()
+        let op = p.cur_kind()
+        p.advance()
+        let e = p.parse_expr()
+        return Stmt.Assign(name, op, e)
+    }
+    let e = p.parse_expr()
+    Stmt.ExprStmt(e)
+}
+
+priv fn Parser.parse_block(mut p: Parser) -> Vec<Stmt> {
+    let stmts: Vec<Stmt> = []
+    if !p.expect(TK_LBRACE, "expected '{'") {
+        return stmts
+    }
+    if p.depth >= 200u64 {
+        p.err_here("block too deeply nested")
+        return stmts
+    }
+    p.depth += 1
+    while p.ok && !p.at(TK_RBRACE) && !p.at(TK_EOF) {
+        let before = p.pos
+        let st = p.parse_stmt()
+        stmts.push(move st)
+        if p.pos == before && p.ok {
+            p.err_here("unexpected token")
+            break
+        }
+    }
+    if p.ok {
+        let _ = p.expect(TK_RBRACE, "expected '}'")
+    }
+    p.depth -= 1
+    stmts
+}
+
+priv fn Parser.parse_func(mut p: Parser) -> Func {
+    // current token is `fn`
+    let line = p.cur_line()
+    p.advance()
+    let name = p.take_ident("expected function name after 'fn'")
+    let params = p.parse_params()
+    let ret_ty = "()"
+    if p.ok && p.at(TK_ARROW) {
+        p.advance()
+        ret_ty = p.parse_type()
+        ret_ty = ret_ty
+    }
+    let body = p.parse_block()
+    Func { name: name, params: params, ret_ty: ret_ty, body: body, line: line }
+}
+
+priv fn Parser.parse_test(mut p: Parser) -> TestBlock {
+    let line = p.cur_line()
+    p.advance()
+    let name: str = ""
+    if p.cur_kind() == TK_STR {
+        let raw = p.take_text()
+        let nline = p.cur_line()
+        let ncol = p.cur_col()
+        p.advance()
+        match decode_simple_string(raw) {
+            .Some(v) => name = v
+            .None => p.set_err("invalid test name string", nline, ncol)
+        }
+    } else {
+        p.err_here("expected test name string")
+    }
+    let body = p.parse_block()
+    TestBlock { name: name, body: body, line: line }
+}
+
+priv fn Parser.parse_namespace(mut p: Parser) {
+    p.advance()
+    let _ = p.take_ident("expected namespace name")
+    while p.ok && p.at(TK_DOT) {
+        p.advance()
+        let _ = p.take_ident("expected namespace segment")
+    }
+}
+
+pub fn parse_program(src: [u8], move tokens: Vec<Token>) -> ParseOut {
+    let p = Parser { src: src, tokens: tokens, pos: 0u64, ok: true, err: "", err_line: 1u64, err_col: 1u64, depth: 0u64 }
+    let program = Program { funcs: [], tests: [] }
+    while p.ok && !p.at(TK_EOF) {
+        let before = p.pos
+        if p.at_word("namespace") {
+            p.parse_namespace()
+        } else if p.at_word("pub") {
+            p.advance()
+            if p.at_word("fn") {
+                let f = p.parse_func()
+                program.funcs.push(move f)
+            } else {
+                p.err_here("expected 'fn' after 'pub'")
+            }
+        } else if p.at_word("fn") {
+            let f = p.parse_func()
+            program.funcs.push(move f)
+        } else if p.at_word("test") {
+            let t = p.parse_test()
+            program.tests.push(move t)
+        } else {
+            p.err_here("expected declaration")
+        }
+        if p.pos == before && p.ok {
+            p.err_here("expected declaration")
+        }
+    }
+    ParseOut {
+        program: program,
+        ok: p.ok,
+        err: p.err,
+        line: p.err_line,
+        col: p.err_col,
+    }
+}

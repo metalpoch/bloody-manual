@@ -1,0 +1,227 @@
+---
+slug: stdlib
+level: 2
+order: 9
+minutes: 18
+title: Librería estándar
+summary: std.text, std.bytes, Vec, Map/Set/SecureMap, std.num, std.json, std.sys y std.test.
+---
+**Objetivo:** conocer las piezas más usadas de la librería estándar de Blood 0.0.24 con
+ejemplos reales: texto, bytes, colecciones, números, JSON, sistema (Fs/Stdio/Process/Env) y
+pruebas con `std.test`.
+
+## Texto y bytes: std.text y std.bytes
+
+`str` es texto UTF-8 con métodos de `std.text` disponibles con notación de punto: `.trim()`,
+`.contains()`, `.starts_with()`, `.ends_with()`, `.split(sep)`, `.lines()`, `.replace(a, b)`
+y `.len()`, entre otros. Para construir texto en un bucle usa un `str` mutable con `.push()`
+o un `std.bytes.Bytes` con `.push_str()` y `.push_byte()`.
+
+`std.bytes.Bytes` es el buffer de bytes eficiente para entrada/salida y protocolos:
+`Bytes.new()`, `bytes.push_byte(b)`, `bytes.push_bytes(d[a..b])`, `bytes.push_str(s)`,
+`bytes.to_str()?` (valida UTF-8) y `bytes.into_vec()` (transfiere el almacenamiento). El
+slice `[u8]` tiene operaciones como `std.bytes.find_byte`, `std.bytes.to_str`,
+`std.bytes.is_valid_utf8` y `std.bytes.validate_utf8`.
+
+## Números: std.num
+
+`std.num` reúne `min`, `max`, `clamp`, conversiones `parse_u64`/`parse_i64`/`parse_f64`
+(fallan con `std.Malformed`/`std.Overflow`) y utilidades numéricas. `min`, `max` y `clamp`
+son genéricos y exigen el mismo tipo en todos sus argumentos; normalmente el tipo se infiere
+de las variables.
+
+```bloodrun
+test "utilidades numéricas y texto" {
+    let a: u64 = 7
+    let b: u64 = 3
+    assert std.num.min(a, b) == 3
+    assert std.num.max(a, b) == 7
+    let alto: u64 = 15
+    let bajo: u64 = 0
+    let tope: u64 = 10
+    assert std.num.clamp(alto, bajo, tope) == 10
+    assert std.num.clamp(bajo, bajo, tope) == 0
+    let n: u64 = 42
+    assert std.text.show(n) == "42"
+    assert std.text.show(true) == "true"
+}
+```
+
+Salida esperada:
+
+```text
+ok   utilidades numéricas y texto
+summary: 1 passed, 0 failed
+```
+
+## Colecciones: Vec, Map, Set y SecureMap
+
+`Vec<T>` es el vector dinámico (`Vec.new()`, `[]`, `.push(x)`, `.sort()`, `.iterar` con
+`for`, `.get_cloned(i)`, `.get_view(i)`). `Map<K, V>` guarda clave-valor con `Map.new()`,
+`.insert(k, v)`, `.lookup(k)`, `.get_cloned(k)`, `.contains(k)`, `.for_each(...)` y
+`.entries()`. `Set<T>` es un conjunto con `.insert(x)`, `.contains(x)`, `.items_view()`. Estas
+colecciones usan un hash determinista no sembrado: para claves que vienen de fuera (entrada
+de usuario, red, archivos hostiles) usa `std.SecureMap<K, V>` para evitar ataques de
+colisiones (HashDoS). `std.SecureMap.new()` necesita `std.sys.Random` y puede fallar con
+`std.sys.IoError`.
+
+```blood
+namespace ejemplo.std
+
+test "text, bytes y colecciones" {
+    let texto = "  Hola, Blood  "
+    assert texto.trim() == "Hola, Blood"
+    assert texto.contains("Blood")
+    assert "a,b,c".split(",").len() == 3
+    assert std.text.join("a,b,c".split(","), "-") == "a-b-c"
+
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_str("hola")
+    bytes.push_byte('!')
+    assert bytes.to_str()? == "hola!"
+    assert std.bytes.is_valid_utf8(b"hola")
+
+    let nums: Vec<u64> = [3, 1, 2]
+    nums.sort()
+    assert nums[0] == 1 && nums.len() == 3
+
+    let edades: Map<str, u64> = Map.new()
+    edades.insert_str_view("ana", 30)
+    assert edades.lookup_str("ana") == .Some(30)
+    assert edades.contains_str("ana")
+
+    let vistas: Set<u64> = Set.new()
+    vistas.insert(2)
+    vistas.insert(2)
+    assert vistas.len() == 1 && vistas.contains(2)
+}
+
+test "SecureMap para claves no confiables" {
+    provide { std.sys.Random.Fixed } {
+        let visitas: std.SecureMap<str, u64> = std.SecureMap.new()?
+        visitas.insert("ana", 1)
+        assert visitas.get_cloned_str("ana") == .Some(1)
+        assert visitas.contains_str("ana")
+    }
+}
+```
+
+## JSON con @derive(std.Json)
+
+Para serializar y deserializar un struct o enum, deriva `std.Json`. `std.json.encode(x)`
+devuelve el texto JSON y `std.json.decode<T>(texto)` falla con `std.json.Bad` si la entrada no
+es válida. Para leer JSON de forma incremental sin construir un árbol completo existe
+`std.json.Cursor`.
+
+```blood
+@derive(std.Json, Eq, Show)
+pub struct Usuario {
+    pub id: u64,
+    pub nombre: str,
+}
+
+test "JSON con @derive(std.Json)" {
+    let u = Usuario { id: 7, nombre: "Ada" }
+    let texto = std.json.encode(u)
+    assert texto == "{\"id\":7,\"nombre\":\"Ada\"}"
+    let vuelta = std.json.decode<Usuario>(texto)?
+    assert vuelta == u
+    let malo = try {
+        let _ = std.json.decode<Usuario>("{")?
+        false
+    } catch {
+        std.json.Bad { .. } => true
+    }
+    assert malo
+}
+```
+
+## Sistema: std.sys.Fs, Stdio, Process y Env
+
+- `std.sys.Fs` lee y escribe archivos: `read_text(ruta)?`, `read(ruta)?`, `write(ruta, bytes)?`,
+  `write_atomic(ruta, bytes)?`, `exists(ruta)`, `list(dir)?`, `make_dir_all(ruta)?`.
+  Falla con `std.sys.IoError` (y `std.Malformed` si el texto no es UTF-8).
+- `std.sys.Stdio` escribe y lee las corrientes estándar: `write_out(bytes)?`,
+  `eprintln(texto)`, `read_in(mut bytes)?`. En tests usa `std.sys.Stdio.Capture` para
+  capturar la salida.
+- `std.sys.Env` consulta el entorno y los argumentos: `var(nombre) -> Option<str>`,
+  `arg(i) -> Option<str>`, `vars()`. En tests `std.sys.Env.Test` permite fijar variables sin
+  tocar el proceso real.
+- `std.sys.Process` ejecuta comandos con `std.sys.Process.run(cmd)?` (falla con
+  `std.sys.IoError` y `std.sys.Nonzero` si el código de salida no es cero). Construye el
+  comando con `std.sys.command(programa)` y `std.sys.arg(mut cmd, arg)`; el resultado tiene
+  `status`, `stdout`, `stderr` y `timed_out`. `std.sys.Process.Test` existe para pruebas.
+
+```blood
+namespace ejemplo.std
+
+fn leer_y_escribir() -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.write("/nota.txt", b"hola")?
+    std.sys.Fs.read_text("/nota.txt")?
+}
+
+pub fn comando_echo() -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let cmd = std.sys.command("echo")
+    std.sys.arg(mut cmd, "hola desde un proceso")
+    let out = std.sys.Process.run(cmd)?
+    out.stdout
+}
+
+test "archivos, entorno y stdio en memoria" {
+    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Stdio.Capture } {
+        assert leer_y_escribir()? == "hola"
+        std.sys.Env.Test.set("SALUDO", "hola")
+        assert std.sys.Env.var("SALUDO") == .Some("hola")
+        std.sys.Stdio.write_out("texto")?
+        assert std.sys.Stdio.Capture.stdout_text()? == "texto"
+    }
+}
+```
+
+## Pruebas: std.test
+
+Cada bloque `test "nombre" { ... }` se ejecuta con `blood test` y puede usar `assert`,
+`provide` y `?`. `assert` acepta una expresión booleana y, en pruebas, `std.test.assert_eq`
+muestra los valores esperados y obtenidos. `std.test.TempDir` crea un directorio temporal
+lineal que debes cerrar con `defer std.test.TempDir.close_quiet(move dir)`; bajo `blood test`
+el runner limpia además los temporales al terminar. `std.sys.MemFs`, `std.sys.Env.Test`,
+`std.sys.Stdio.Capture` y `std.sys.Clock.Fixed` permiten pruebas deterministas sin tocar el
+sistema real.
+
+```blood
+test "archivo temporal aislado" {
+    provide { std.sys.Host } {
+        let dir = std.test.TempDir.with_prefix("manual")?
+        defer std.test.TempDir.close_quiet(move dir)
+        let ruta = dir.join("datos.txt")?
+        std.sys.Fs.write(ruta, b"contenido")?
+        assert std.sys.Fs.read_text(ruta)? == "contenido"
+    }
+}
+```
+
+## Resumen de módulos
+
+| Módulo | Para qué |
+|--------|----------|
+| `std.text` | Operaciones sobre `str`, `show`, `join`, caracteres y formato |
+| `std.bytes` | `Bytes`, slices `[u8]`, búsqueda, número en bytes, UTF-8 |
+| `Vec`, `Map`, `Set` | Colecciones habituales con hash determinista |
+| `std.SecureMap` | Mapa resistente a HashDoS para claves no confiables |
+| `std.num` | `min`, `max`, `clamp`, parseo numérico y utilidades |
+| `std.json` | Codificación/decodificación y `Cursor` con `@derive(std.Json)` |
+| `std.sys.*` | Fs, Stdio, Process, Env, Clock, Random, Net y capas de prueba |
+| `std.test` | Aserciones y `TempDir` para pruebas reales |
+
+## Práctica
+
+1. Lee un archivo de texto con `std.sys.Fs.read_text`, sepáralo por líneas y muestra las que
+   empiezan por `#`.
+2. Construye un `Map<str, u64>` con etiquetas y frecuencias, ordénalas y genera un resumen con
+   un `str` mutable; repite con `std.SecureMap` para claves externas.
+3. Serializa un struct con `@derive(std.Json)`, deserialízalo y maneja con `try`/`catch` un
+   JSON inválido.
+4. Escribe una prueba con `std.sys.MemFs` que cree un archivo, lo lea y verifique el
+   contenido, y otra con `TempDir` que limpie un archivo temporal.
+
+Termina el nivel 2 con los [ejercicios prácticos](/{{lang}}/exercises).

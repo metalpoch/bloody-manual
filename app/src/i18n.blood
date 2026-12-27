@@ -1,0 +1,285 @@
+namespace bloody_manual
+
+/// Supported interface/content languages.
+@derive(Copy, Eq, Show)
+pub enum Lang {
+    Es,
+    En,
+}
+
+pub fn Lang.code(lang: Lang) -> str {
+    match lang {
+        .Es => "es",
+        .En => "en",
+    }
+}
+
+pub fn Lang.other(lang: Lang) -> Lang {
+    match lang {
+        .Es => .En,
+        .En => .Es,
+    }
+}
+
+priv fn parse_lang(value: str) -> Option<Lang> {
+    if value == "es" {
+        .Some(.Es)
+    } else if value == "en" {
+        .Some(.En)
+    } else {
+        .None
+    }
+}
+
+pub const DEFAULT_PORT: u16 = 8080u16
+pub const APP_VERSION: str = "1.0.0"
+
+/// All localized UI strings for one language.
+pub struct UiStrings {
+    pub skip_link: str,
+    pub brand_aria: str,
+    pub lang_nav: str,
+    pub menu: str,
+    pub close: str,
+    pub sidebar_aria: str,
+    pub progress: str,
+    pub toc_title: str,
+    pub toc_aria: str,
+    pub prev: str,
+    pub next: str,
+    pub pager_aria: str,
+    pub hero_eyebrow: str,
+    pub hero_title: str,
+    pub hero_lead: str,
+    pub hero_cta_primary: str,
+    pub hero_cta_secondary: str,
+    pub curriculum_title: str,
+    pub home_doc_title: str,
+    pub notfound_title: str,
+    pub notfound_message: str,
+    pub notfound_back: str,
+    pub error_title: str,
+    pub error_message: str,
+    pub error_back: str,
+    pub footer_links_aria: str,
+    pub footer_repo: str,
+    pub label_run: str,
+    pub label_running: str,
+    pub label_reset: str,
+    pub label_copy: str,
+    pub label_copied: str,
+    pub label_complete: str,
+    pub label_completed: str,
+    pub label_progress: str,
+    pub label_timeout: str,
+    pub label_loading: str,
+    pub label_error: str,
+    pub label_placeholder: str,
+    pub label_menu: str,
+    pub label_close: str,
+}
+
+/// UI strings for `lang`.
+pub fn ui_strings(lang: Lang) -> UiStrings {
+    match lang {
+        .Es => UiStrings {
+            skip_link: "Saltar al contenido",
+            brand_aria: "Bloody Manual — inicio",
+            lang_nav: "Idioma / Language",
+            menu: "Menú",
+            close: "Cerrar",
+            sidebar_aria: "Navegación del curso",
+            progress: "Progreso",
+            toc_title: "En esta página",
+            toc_aria: "En esta página",
+            prev: "← Anterior",
+            next: "Siguiente →",
+            pager_aria: "Lecciones",
+            hero_eyebrow: "Tutorial interactivo",
+            hero_title: "Aprende Blood desde cero",
+            hero_lead: "Recorre el lenguaje Blood de forma progresiva: instalación, sintaxis, librería estándar y aplicaciones reales con ejemplos ejecutables en el navegador.",
+            hero_cta_primary: "Empezar por instalación",
+            hero_cta_secondary: "Probar el playground",
+            curriculum_title: "Ruta de aprendizaje",
+            home_doc_title: "Aprende Blood",
+            notfound_title: "Página no encontrada",
+            notfound_message: "No existe la página o lección que buscas. Revisa la ruta o vuelve al inicio del curso.",
+            notfound_back: "Volver al inicio",
+            error_title: "Algo ha fallado",
+            error_message: "No se pudo cargar esta página. Inténtalo de nuevo más tarde.",
+            error_back: "Volver al inicio",
+            footer_links_aria: "Enlaces",
+            footer_repo: "Repositorio",
+            label_run: "Ejecutar",
+            label_running: "Ejecutando…",
+            label_reset: "Restablecer",
+            label_copy: "Copiar",
+            label_copied: "Copiado",
+            label_complete: "Marcar como completada",
+            label_completed: "Completada",
+            label_progress: "Progreso",
+            label_timeout: "Tiempo de ejecución agotado",
+            label_loading: "Cargando playground…",
+            label_error: "No se pudo cargar el playground",
+            label_placeholder: "Pulsa «Ejecutar» para lanzar el código en el sandbox WebAssembly.",
+            label_menu: "Menú",
+            label_close: "Cerrar",
+        },
+        .En => UiStrings {
+            skip_link: "Skip to content",
+            brand_aria: "Bloody Manual — home",
+            lang_nav: "Idioma / Language",
+            menu: "Menu",
+            close: "Close",
+            sidebar_aria: "Course navigation",
+            progress: "Progress",
+            toc_title: "On this page",
+            toc_aria: "On this page",
+            prev: "← Previous",
+            next: "Next →",
+            pager_aria: "Lessons",
+            hero_eyebrow: "Interactive tutorial",
+            hero_title: "Learn Blood from scratch",
+            hero_lead: "Walk through the Blood language step by step: installation, syntax, standard library and real applications with examples that run in the browser.",
+            hero_cta_primary: "Start with installation",
+            hero_cta_secondary: "Try the playground",
+            curriculum_title: "Learning path",
+            home_doc_title: "Learn Blood",
+            notfound_title: "Page not found",
+            notfound_message: "The page or lesson you are looking for does not exist. Check the route or go back to the course home.",
+            notfound_back: "Back to home",
+            error_title: "Something went wrong",
+            error_message: "Could not load this page. Please try again later.",
+            error_back: "Back to home",
+            footer_links_aria: "Links",
+            footer_repo: "Repository",
+            label_run: "Run",
+            label_running: "Running…",
+            label_reset: "Reset",
+            label_copy: "Copy",
+            label_copied: "Copied",
+            label_complete: "Mark as completed",
+            label_completed: "Completed",
+            label_progress: "Progress",
+            label_timeout: "Execution timed out",
+            label_loading: "Loading playground…",
+            label_error: "Could not load the playground",
+            label_placeholder: "Press “Run” to execute the code in the WebAssembly sandbox.",
+            label_menu: "Menu",
+            label_close: "Close",
+        },
+    }
+}
+
+/// Visible name for level 0..3 in `lang`.
+pub fn level_name(lang: Lang, level: u64) -> str {
+    match lang {
+        .Es => match level {
+            0u64 => "Fundamentos",
+            1u64 => "Esenciales",
+            2u64 => "Sistemas",
+            _ => "Aplicaciones",
+        },
+        .En => match level {
+            0u64 => "Foundations",
+            1u64 => "Essentials",
+            2u64 => "Systems",
+            _ => "Applications",
+        },
+    }
+}
+
+/// "Nivel N · Nombre" / "Level N · Name".
+pub fn level_heading(lang: Lang, level: u64) -> str {
+    let out: str = ""
+    match lang {
+        .Es => out.push("Nivel $level · ${level_name(lang, level)}"),
+        .En => out.push("Level $level · ${level_name(lang, level)}"),
+    }
+    out
+}
+
+/// "Nivel N · Nombre · X min" / "Level N · Name · X min".
+pub fn lesson_eyebrow(lang: Lang, level: u64, minutes: u64) -> str {
+    let out: str = ""
+    match lang {
+        .Es => out.push("Nivel $level · ${level_name(lang, level)} · $minutes min"),
+        .En => out.push("Level $level · ${level_name(lang, level)} · $minutes min"),
+    }
+    out
+}
+
+/// "Nivel N · Nombre · X min" used on curriculum cards.
+pub fn lesson_card_meta(lang: Lang, level: u64, minutes: u64) -> str {
+    lesson_eyebrow(lang, level, minutes)
+}
+
+test "lang code, parse and other" {
+    assert Lang.Es.code() == "es"
+    assert Lang.En.code() == "en"
+    assert Lang.Es.other() == Lang.En
+    assert Lang.En.other() == Lang.Es
+    assert parse_lang("es") == .Some(Lang.Es)
+    assert parse_lang("en") == .Some(Lang.En)
+    assert parse_lang("fr") is .None
+}
+
+test "ui strings are localized and complete" {
+    let es = ui_strings(Lang.Es)
+    let en = ui_strings(Lang.En)
+    assert es.label_run == "Ejecutar"
+    assert en.label_run == "Run"
+    assert es.label_complete == "Marcar como completada"
+    assert en.label_complete == "Mark as completed"
+    assert es.label_completed == "Completada"
+    assert en.label_completed == "Completed"
+    assert es.label_placeholder == "Pulsa «Ejecutar» para lanzar el código en el sandbox WebAssembly."
+    assert en.label_placeholder == "Press “Run” to execute the code in the WebAssembly sandbox."
+    assert es.skip_link == "Saltar al contenido"
+    assert en.skip_link == "Skip to content"
+    assert es.notfound_title == "Página no encontrada"
+    assert en.notfound_title == "Page not found"
+    assert es.curriculum_title == "Ruta de aprendizaje"
+    assert en.curriculum_title == "Learning path"
+    assert es.label_loading != en.label_loading
+    assert es.label_timeout != en.label_timeout
+    assert es.label_error != en.label_error
+    assert es.label_running != en.label_running
+    assert es.label_reset != en.label_reset
+    assert es.label_copy != en.label_copy
+    assert es.label_copied != en.label_copied
+    assert es.label_progress != en.label_progress
+    assert es.label_menu != en.label_menu
+    assert es.label_close != en.label_close
+    assert es.menu != en.menu
+    assert es.close != en.close
+    assert es.brand_aria != en.brand_aria
+    assert es.sidebar_aria != en.sidebar_aria
+    assert es.toc_title != en.toc_title
+    assert es.prev != en.prev
+    assert es.next != en.next
+    assert es.hero_title != en.hero_title
+    assert es.hero_lead != en.hero_lead
+    assert es.hero_cta_primary != en.hero_cta_primary
+    assert es.hero_cta_secondary != en.hero_cta_secondary
+    assert es.notfound_message != en.notfound_message
+    assert es.error_title != en.error_title
+    assert es.error_message != en.error_message
+    assert es.footer_repo != en.footer_repo
+}
+
+test "level names and labels" {
+    assert level_name(Lang.Es, 0u64) == "Fundamentos"
+    assert level_name(Lang.Es, 1u64) == "Esenciales"
+    assert level_name(Lang.Es, 2u64) == "Sistemas"
+    assert level_name(Lang.Es, 3u64) == "Aplicaciones"
+    assert level_name(Lang.En, 0u64) == "Foundations"
+    assert level_name(Lang.En, 1u64) == "Essentials"
+    assert level_name(Lang.En, 2u64) == "Systems"
+    assert level_name(Lang.En, 3u64) == "Applications"
+    assert level_heading(Lang.Es, 1u64) == "Nivel 1 · Esenciales"
+    assert level_heading(Lang.En, 1u64) == "Level 1 · Essentials"
+    assert lesson_eyebrow(Lang.Es, 1u64, 15u64) == "Nivel 1 · Esenciales · 15 min"
+    assert lesson_eyebrow(Lang.En, 1u64, 15u64) == "Level 1 · Essentials · 15 min"
+    assert lesson_card_meta(Lang.Es, 0u64, 5u64) == "Nivel 0 · Fundamentos · 5 min"
+}

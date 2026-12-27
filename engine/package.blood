@@ -1,6 +1,6 @@
 Package {
     name: "bloody_engine"
-    version: "0.1.0"
+    version: "1.0.0"
     caps: []
-    ffi: Ffi { symbols: ["blood_run", "blood_result_ptr", "blood_result_len"] }
+    ffi: Ffi { symbols: ["blood_run"] }
 }

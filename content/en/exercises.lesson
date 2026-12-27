@@ -1,0 +1,392 @@
+---
+slug: exercises
+level: 2
+order: 10
+minutes: 20
+title: Practical exercises
+summary: Six progressive exercises covering functions, control flow, strings, errors, ownership and a challenge.
+---
+
+## Objective
+
+These six exercises combine what you learned in the previous lessons. Work through them in
+order. Exercises 1, 2, 3 and 6 include executable `bloodrun` reference solutions and tests
+that run in the playground; exercises 4 and 5 use `Result`, `fails`, structs and ownership,
+which are validated with the real toolchain using `blood test`.
+
+For each exercise: read the objective and prompt, write your own solution in a temporary
+package (`blood new exercises && cd exercises`), run `blood test`, and compare with the
+reference solution. You can also paste the `bloodrun` blocks into the
+[playground](/{{lang}}/playground).
+
+## Exercise 1 — Sum from 0 to n
+
+**Objective:** Practise functions, `let` bindings, inclusive ranges and `for` loops.
+
+**Prompt:** Write `fn sum_to(n: u64) -> u64` that returns `0 + 1 + ... + n`.
+
+**Starter code:**
+
+```blood
+fn sum_to(n: u64) -> u64 {
+    0
+}
+```
+
+**Expected result:** `sum_to(0) == 0`, `sum_to(5) == 15`, `sum_to(100) == 5050`.
+
+**Hint:** Use `for i in 0..=n` and accumulate into a local `let total: u64 = 0`.
+
+**Reference solution and tests:**
+
+```bloodrun
+fn sum_to(n: u64) -> u64 {
+    let total: u64 = 0
+    for i in 0..=n {
+        total += i
+    }
+    total
+}
+
+test "sum_to adds from zero to n" {
+    assert sum_to(0) == 0
+    assert sum_to(5) == 15
+    assert sum_to(100) == 5050
+}
+```
+
+## Exercise 2 — FizzBuzz labels and even sums
+
+**Objective:** Practise `if`/`else if`/`else` expressions, `for`, `continue` and modulus.
+
+**Prompt:** Write `fn classify(n: u64) -> str` returning `"FizzBuzz"` when `n` is divisible
+by 15, `"Fizz"` when divisible by 3, `"Buzz"` when divisible by 5, and `"number"` otherwise.
+Also write `fn sum_even_below(limit: u64) -> u64` that sums the even integers below `limit`
+(using `0..limit`).
+
+**Starter code:**
+
+```blood
+fn classify(n: u64) -> str {
+    "number"
+}
+
+fn sum_even_below(limit: u64) -> u64 {
+    0
+}
+```
+
+**Expected result:** `classify(15) == "FizzBuzz"`, `classify(9) == "Fizz"`,
+`classify(10) == "Buzz"`, `classify(7) == "number"`, `sum_even_below(10) == 20`,
+`sum_even_below(1) == 0`.
+
+**Hint:** Check divisibility by 15 before 3 and 5. In the loop, skip odd numbers with
+`if i % 2 != 0 { continue }`.
+
+**Reference solution and tests:**
+
+```bloodrun
+fn classify(n: u64) -> str {
+    if n % 15 == 0 {
+        "FizzBuzz"
+    } else if n % 3 == 0 {
+        "Fizz"
+    } else if n % 5 == 0 {
+        "Buzz"
+    } else {
+        "number"
+    }
+}
+
+fn sum_even_below(limit: u64) -> u64 {
+    let total: u64 = 0
+    for i in 0..limit {
+        if i % 2 != 0 { continue }
+        total += i
+    }
+    total
+}
+
+test "classifies multiples and sums evens" {
+    assert classify(15) == "FizzBuzz"
+    assert classify(9) == "Fizz"
+    assert classify(10) == "Buzz"
+    assert classify(7) == "number"
+    assert sum_even_below(10) == 20
+    assert sum_even_below(1) == 0
+}
+```
+
+## Exercise 3 — Repeat and frame text
+
+**Objective:** Practise recursion, string interpolation, `str.len()` and escaping newlines.
+
+**Prompt:** Write `fn repeat(text: str, times: u64) -> str` that returns `text` repeated
+`times` times using recursion. Then write `fn frame(text: str) -> str` that wraps `text` in
+a border of asterisks: a top line of `text.len() + 4` stars, a line `"* " + text + " *"`,
+and the same bottom border, separated by `\n`.
+
+**Starter code:**
+
+```blood
+fn repeat(text: str, times: u64) -> str {
+    ""
+}
+
+fn frame(text: str) -> str {
+    ""
+}
+```
+
+**Expected result:** `repeat("ab", 3) == "ababab"`, `repeat("x", 0) == ""`,
+`frame("hi") == "******\n* hi *\n******"`.
+
+**Hint:** In `repeat`, handle `times == 0` with `""`; otherwise return
+`"$text${repeat(text, times - 1)}"`. In `frame`, build the border once with `let bar = ...`.
+
+**Reference solution and tests:**
+
+```bloodrun
+fn repeat(text: str, times: u64) -> str {
+    if times == 0 { "" } else { "$text${repeat(text, times - 1)}" }
+}
+
+fn frame(text: str) -> str {
+    let bar = repeat("*", text.len() + 4)
+    "$bar\n* $text *\n$bar"
+}
+
+test "repeats and frames text" {
+    assert repeat("ab", 3) == "ababab"
+    assert repeat("x", 0) == ""
+    assert frame("hi") == "******\n* hi *\n******"
+}
+```
+
+## Exercise 4 — Validated positive integers (errors)
+
+**Objective:** Practise `Result`, `fails`, `fail`, `try`/`catch`, `?` and `??`.
+
+**Prompt:** Define an error type `Invalid { input: str }` (not `Copy`, because it owns a
+`str`). Write `fn parse_positive(text: str) -> u64 fails { Invalid }` that parses unsigned
+integers with `std.num.parse_u64`, converts parse failures and zero into `Invalid` carrying
+a cloned `input`, and returns the number otherwise. Then write
+`fn total_positive(texts: Vec<str>) -> u64` that sums valid values and ignores invalid ones
+with `?? 0`.
+
+**Starter code:**
+
+```blood
+@derive(Eq, Show)
+pub struct Invalid {
+    pub input: str
+}
+
+pub fn parse_positive(text: str) -> u64 fails { Invalid } {
+    0
+}
+
+pub fn total_positive(texts: Vec<str>) -> u64 {
+    0
+}
+```
+
+**Expected result:** `parse_positive("42")? == 42`; `"0"` and `"abc"` fail with `Invalid`;
+`total_positive(["3", "0", "4", "-2", "5"]) == 12`.
+
+**Hint:** Catch both `std.Malformed { .. }` and `std.Overflow { .. }` from `std.num.parse_u64`
+and raise `Invalid { input: text.clone() }`. Check `n == 0` after parsing.
+
+**Reference solution and tests (validate with `blood test`):**
+
+```blood
+namespace exercise_errors
+
+@derive(Eq, Show)
+pub struct Invalid {
+    pub input: str
+}
+
+pub fn parse_positive(text: str) -> u64 fails { Invalid } {
+    let n = try { std.num.parse_u64(text)? } catch {
+        std.Malformed { .. } => { fail Invalid { input: text.clone() } },
+        std.Overflow { .. } => { fail Invalid { input: text.clone() } },
+    }
+    if n == 0 {
+        fail Invalid { input: text.clone() }
+    }
+    n
+}
+
+pub fn total_positive(texts: Vec<str>) -> u64 {
+    let sum = 0u64
+    for text in texts {
+        sum += parse_positive(text) ?? 0
+    }
+    sum
+}
+
+test "parse_positive accepts valid numbers and rejects bad ones" {
+    assert parse_positive("42")? == 42
+    let zero_failed = try { parse_positive("0")?; false } catch { Invalid { .. } => true }
+    assert zero_failed
+    let text_failed = try { parse_positive("abc")?; false } catch { Invalid { .. } => true }
+    assert text_failed
+    let texts: Vec<str> = ["3", "0", "4", "-2", "5"]
+    assert total_positive(texts) == 12
+}
+```
+
+## Exercise 5 — Borrow, move and clone (ownership)
+
+**Objective:** Practise borrow-by-default, `mut` and `move` parameters, views, cloning and
+struct updates.
+
+**Prompt:** Define `Entry { title: str, views: u64 = 0 }`. Write
+`fn record_view(mut entries: Vec<Entry>, index: u64)` that increments `views` for an
+existing index only. Write `fn take_title(move entry: Entry) -> str` that consumes an entry
+and returns its title. Write `fn first_word(text: str) -> str` that returns an owned clone of
+the first space-separated word (or the whole text when there is no space).
+
+**Starter code:**
+
+```blood
+@derive(Show)
+pub struct Entry {
+    pub title: str,
+    pub views: u64 = 0,
+}
+
+pub fn record_view(mut entries: Vec<Entry>, index: u64) {
+}
+
+pub fn take_title(move entry: Entry) -> str {
+    ""
+}
+
+pub fn first_word(text: str) -> str {
+    ""
+}
+```
+
+**Expected result:** After two `record_view(mut entries, 0)` calls, `entries[0].views == 2`
+and `entries[1].views == 0`. `take_title(move owned) == "Owned"`. For
+`"blood manual"`, `first_word` returns `"blood"` and the original text still has length 12.
+
+**Hint:** Increment with `entries[index].views += 1` only inside
+`if index < entries.len()`. Destructure the moved entry with
+`let Entry { title, .. } = move entry`. For `first_word`, find the space, slice
+`text[0..end]`, and `.clone()` the view to return an owned `str`.
+
+**Reference solution and tests (validate with `blood test`):**
+
+```blood
+namespace exercise_ownership
+
+@derive(Show)
+pub struct Entry {
+    pub title: str,
+    pub views: u64 = 0,
+}
+
+pub fn record_view(mut entries: Vec<Entry>, index: u64) {
+    if index < entries.len() {
+        entries[index].views += 1
+    }
+}
+
+pub fn take_title(move entry: Entry) -> str {
+    let Entry { title, .. } = move entry
+    title
+}
+
+pub fn first_word(text: str) -> str {
+    let end = text.find(" ") ?? text.len()
+    text[0..end].clone()
+}
+
+test "borrow to mutate, move to consume and clone a view" {
+    let entries: Vec<Entry> = [Entry { title: "Borrowing" }, Entry { title: "Moving" }]
+    record_view(mut entries, 0)
+    record_view(mut entries, 0)
+    record_view(mut entries, 9)
+    assert entries[0].views == 2
+    assert entries[1].views == 0
+
+    let owned = Entry { title: "Owned", views: 1 }
+    let title = take_title(move owned)
+    assert title == "Owned"
+
+    let phrase = "blood manual"
+    let word = first_word(phrase)
+    assert word == "blood"
+    assert phrase.len() == 12
+}
+```
+
+## Exercise 6 — Challenge: prime counting
+
+**Objective:** Combine functions, `if`/`else`, `for`, `break`, early `return`, booleans and
+modulus.
+
+**Prompt:** Write `fn is_prime(n: u64) -> bool` and `fn count_primes(limit: u64) -> u64`.
+Handle `n < 2`, `n == 2` and even numbers early. Trial-divide odd candidates `d` from 3
+upwards; stop when `d * d > n` with `break`, and return `false` as soon as
+`n % d == 0`. Test small numbers and count primes up to 20 (the answer is 8).
+
+**Starter code:**
+
+```blood
+fn is_prime(n: u64) -> bool {
+    false
+}
+
+fn count_primes(limit: u64) -> u64 {
+    0
+}
+```
+
+**Expected result:** `is_prime(2) == true`, `is_prime(17) == true`, `is_prime(1) == false`,
+`is_prime(15) == false`, `count_primes(20) == 8`, `count_primes(2) == 1`.
+
+**Hint:** Use `if d * d > n { break }` inside `for d in 3..n`. Return early from `is_prime`
+with `return false` when a divisor is found; the final expression is `true`.
+
+**Reference solution and tests:**
+
+```bloodrun
+fn is_prime(n: u64) -> bool {
+    if n < 2 { return false }
+    if n == 2 { return true }
+    if n % 2 == 0 { return false }
+    for d in 3..n {
+        if d * d > n { break }
+        if n % d == 0 { return false }
+    }
+    true
+}
+
+fn count_primes(limit: u64) -> u64 {
+    let count: u64 = 0
+    for n in 2..=limit {
+        if is_prime(n) { count += 1 }
+    }
+    count
+}
+
+test "finds primes and counts them" {
+    assert is_prime(2)
+    assert is_prime(17)
+    assert !is_prime(1)
+    assert !is_prime(15)
+    assert count_primes(20) == 8
+    assert count_primes(2) == 1
+}
+```
+
+## Self-check
+
+- All six solutions should pass when you copy them into a project and run `blood test`.
+- The playground accepts exercises 1, 2, 3 and 6 as written.
+- After completing the exercises, move on to real applications in
+  [Real app: CLI](/{{lang}}/cli-app).

@@ -1,0 +1,289 @@
+---
+slug: syntax
+level: 1
+order: 3
+minutes: 15
+title: Essential syntax
+summary: Comments, namespaces, let bindings, interpolation, operators, derives and pattern matching basics.
+---
+
+## Objective
+
+You will learn the core syntax of Blood: comments, namespaces and visibility, mutable
+`let` bindings, literals and string interpolation, operators, structs and enums with
+`@derive`, and the basics of pattern matching. Along the way you will see which habits from
+other languages do **not** apply to Blood.
+
+## Comments, statements and blocks
+
+- Line comments start with `//`. Doc comments start with `///`.
+- Block comments `/* ... */` are not supported; use `//` on each line.
+- There are **no trailing semicolons**. Write one statement per line inside a block.
+- A block `{ ... }` is an expression: its value is the last expression it evaluates.
+- Items are usually written in any order; functions can call functions defined below them.
+
+```blood
+// A plain line comment.
+/// Documents the item that follows.
+fn add(a: u64, b: u64) -> u64 {
+    a + b
+}
+```
+
+## Namespaces and visibility
+
+Every `.blood` file belongs to a package and starts one or more namespace blocks:
+
+```blood
+namespace shop.cart
+
+pub struct Line {
+    pub sku: str
+    pub qty: u64 = 1
+}
+
+pub fn Line.total(line: Line) -> u64 {
+    line.qty * 3
+}
+```
+
+- `namespace shop.cart` applies until the next `namespace` statement or the end of the file.
+- There is no `import` syntax. Use a full path such as `std.text.join` or `shop.cart.Line`,
+  or a bare `@prelude` name such as `Vec`, `Option`, `Result`, `Map`, `Eq`, `Show`.
+- `pub` exports an item or a field. `priv` hides an item from other packages (and fields
+  from other namespaces). Items with neither modifier are currently public, but writing
+  `pub` and `priv` explicitly is the style used in this manual.
+- A method is a function whose name is written `Type.method` and whose first parameter has
+  type `Type`. Blood has no `self` keyword; name the receiver yourself:
+
+```blood
+pub fn Line.total(line: Line) -> u64 {
+    line.qty * 3
+}
+
+// Called either as line.total() or Line.total(line).
+```
+
+## `let` bindings and mutation
+
+`let` creates a binding that is mutable by default. There is **no** `let mut`:
+
+```blood
+let count = 0u64
+count += 1
+let name = "Blood"
+name = "Blood manual"
+```
+
+Annotate bindings when the type is not obvious from the value or the context:
+
+```blood
+let port: u64 = 8080
+let ratio: f64 = 0.75
+let ok: bool = true
+```
+
+`let mut` is rejected with an `old_syntax` error. Existing code that uses `mut` in
+parameters refers to exclusive borrows, not to variable declarations.
+
+## Literals and string interpolation
+
+- Integers have optional suffixes: `u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32`, `i64`.
+  Underscores are allowed: `1_000_000`. Without a suffix the literal gets its type from
+  context; annotate when the context does not decide.
+- Floats use `f32` or `f64`: `0.75`, `3.14`, `1e9`.
+- Booleans are `true` and `false`.
+- Strings are UTF-8 `str` values. Escapes include `\n`, `\t`, `\"`, `\\`, `\r` and `\0`.
+  Raw strings use `r"..."` or `r#"..."#`.
+
+Strings support interpolation directly:
+
+```blood
+let name = "Blood"
+let count: u64 = 3
+let message = "Hello, $name! There are ${count * 2} slots."
+```
+
+- `$name` inserts a simple identifier.
+- `${expression}` inserts any expression.
+- `$$` writes a literal dollar sign.
+- Interpolation requires the interpolated type to implement `Show`.
+- There is no `+` operator for strings. Build text with interpolation, `.push(...)` on a
+  mutable `str`, or standard-library helpers.
+
+## Operators
+
+Blood has the usual arithmetic and comparison operators:
+
+```text
++  -  *  /  %        arithmetic
+== != < <= > >=      comparison
+&& || !              logical operators
+- x                  unary minus
+```
+
+Precedence follows standard rules; use parentheses when in doubt. Integer arithmetic is
+checked by default: overflow traps instead of silently wrapping. Wrapping behavior is opt-in
+with `@overflow(wrap)` on a function. Division or remainder by zero traps.
+
+Comparisons require the relevant traits. `==` and `!=` use `std.Eq`; `<`, `<=`, `>`, `>=`
+use `std.Ord`. Numeric types have these built in; for structs and enums, derive them:
+
+```blood
+@derive(Copy, Eq, Show)
+pub struct Point {
+    pub x: i64
+    pub y: i64 = 0
+}
+```
+
+- `@derive(Copy)` makes the type copyable.
+- `@derive(Eq)` enables `==` and `!=`.
+- `@derive(Show)` enables interpolation and `std.text.show`.
+- `@derive(...)` is generated at compile time; there is no `impl` needed for these built-in
+  structural traits.
+
+## Structs, enums and update syntax
+
+Structs have named fields and optional defaults:
+
+```blood
+@derive(Copy, Eq, Show)
+pub struct Point {
+    pub x: i64
+    pub y: i64 = 0
+}
+
+let p = Point { x: 1, y: 2 }
+let q = Point { x: 5, ..p } // x: 5, y: 2
+```
+
+The `..base` update takes every remaining field from `base`. Fields that are not `Copy`
+are moved from `base`; clone them first if you still need the old value. A field shorthand
+such as `Point { x, y: 0 }` uses the local variable `x` for the field `x`.
+
+Enums can have unit variants, positional payloads and named fields:
+
+```blood
+@derive(Copy, Eq, Show)
+pub enum Shape {
+    Empty
+    Circle(f64)
+    Rect { w: f64, h: f64 }
+}
+
+let a = Shape.Circle(2.0)
+let b: Shape = .Rect { w: 3.0, h: 4.0 }
+```
+
+When the expected type is known, the leading-dot form `.Circle(...)` is enough. For a bare
+unit variant, `.Empty` also works in a typed position. A sole named field sits at position 0
+for enum payloads; multi-field payloads use braces or positional arguments, not a mix.
+
+## Pattern matching basics
+
+Binding a condition can inspect a value directly:
+
+```blood
+let maybe: Option<u64> = .Some(7)
+if maybe is .Some(v) {
+    let shown = dbg(v)
+    assert shown == 7
+}
+
+let count = match maybe {
+    .Some(v) => v,
+    .None => 0,
+}
+assert count == 7
+```
+
+- `if x is .Some(v) { ... }` binds `v` when the variant matches; an `else` branch is
+  optional.
+- `match` must be exhaustive. Separate arms with commas; a trailing comma is allowed.
+- Guards are written after the pattern: `.Some(v) if v > 0 => ...`.
+- A single-case destructuring can use `let .Some(v) = maybe else { return }`; the `else`
+  block must exit the current scope somehow.
+
+The full pattern language, control flow and loops are covered in
+[Control flow](/{{lang}}/control-flow).
+
+## A complete syntax example
+
+```blood
+namespace syntax_demo
+
+@derive(Copy, Eq, Show)
+pub struct Point {
+    pub x: i64
+    pub y: i64 = 0
+}
+
+@derive(Copy, Eq, Show)
+pub enum Shape {
+    Empty
+    Circle(f64)
+    Rect { w: f64, h: f64 }
+}
+
+pub fn Point.shift(p: Point, dx: i64, dy: i64) -> Point {
+    Point { x: p.x + dx, y: p.y + dy }
+}
+
+pub fn label(s: Shape) -> str {
+    match s {
+        .Empty => "empty",
+        .Circle(r) if r > 10.0 => "big circle",
+        .Circle(_) => "circle",
+        .Rect { w, h } => "rect ${w}x${h}",
+    }
+}
+
+test "syntax works as described" {
+    let n: u64 = 3
+    n += 1
+    let name = "Blood"
+    assert "Hello, $name! ${n * 2}" == "Hello, Blood! 8"
+    let p = Point { x: 1, y: 2 }
+    let q = Point { x: 5, ..p }
+    assert q == Point { x: 5, y: 2 }
+    assert p.shift(1, 1) == Point { x: 2, y: 3 }
+    assert label(.Circle(12.0)) == "big circle"
+    assert label(.Rect { w: 2.0, h: 3.0 }) == "rect 2.0x3.0"
+}
+```
+
+## Executable syntax warm-up
+
+```bloodrun
+test "literals, interpolation and operators" {
+    let count: u64 = 3
+    count += 2
+    let label = "count=$count twice=${count * 2}"
+    assert label == "count=5 twice=10"
+    assert label.len() == 16
+    let ok = count > 3 && count < 10
+    assert ok
+    let parity = if count % 2 == 0 { "even" } else { "odd" }
+    assert parity == "odd"
+}
+```
+
+## Common mistakes
+
+- Writing `let mut x = 1`: write `let x = 1`; `let` is already mutable.
+- Putting `;` at the end of lines: remove it.
+- Using `/* ... */`: use `//` comments.
+- Adding strings with `+`: use interpolation like `"$a$b"` or `std.text.join`.
+- Calling a method with `self`: name the receiver parameter (`fn Point.shift(p: Point, ...)`).
+- Using `as` for casts: call a conversion method such as `x.to_u64()`.
+- Deriving `Eq` and comparing structs with `==` accidentally: derive it, or the compiler
+  will refuse the comparison.
+
+## Practice
+
+Write a small file with a struct `Book` (title, pages with a default), an enum `Shelf`
+with `Empty`, `One(Book)` and `Many { count: u64 }`, and a function that returns a string
+using interpolation. Add a test that constructs values, uses `..old` update once, and matches
+on the enum. Run `blood test` in a temporary package or paste a reduced version into the
+playground. Check that your code has no semicolons, no `let mut` and no `self`.

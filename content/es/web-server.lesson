@@ -1,0 +1,172 @@
+---
+slug: web-server
+level: 3
+order: 12
+minutes: 25
+title: Aplicación real: servidor web
+summary: API HTTP en Blood con @derive(http.Api), capa en memoria, tests con Loopback y prueba con curl.
+---
+**Objetivo:** construir un servidor HTTP/1.1 real en Blood con el paquete oficial `http`:
+definir una API tipada con `@derive(http.Api)`, implementarla en una `layer`, probarla sin
+abrir sockets con `http.Call.Loopback`, arrancarla con `http.serve` y verificarla con `curl`.
+
+## Manifiesto y capacidades
+
+`pkg/http` declara capacidades de red, archivos, reloj y scheduler; el manifiesto debe
+declarar el `Dep` y los `Grant` de sus dependencias transitivas. `blood pkg add http` puede
+añadir el `Dep` y los grants por ti; si lo escribes a mano, usa esta forma y ejecuta
+`blood pkg lock`:
+
+```blood
+Package {
+    name: "notas"
+    version: "0.1.0"
+    entry: "notas.main"
+    deps: [
+        Dep {
+            name: "http"
+            source: .Blood
+            caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+        }
+    ]
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
+        Grant { via: ["http", "tls"], caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+    ]
+}
+```
+
+```sh
+blood pkg lock
+blood check
+```
+
+## API y capa en memoria
+
+`@derive(http.Api)` sobre un `service` genera el router, el servidor `Notas.Http.App` y un
+cliente tipado `Notas.Http.Client`. Cada operación se anota con `@http.get`, `@http.post`,
+etc.; `@http.post(path: "/notas", status: 201)` indica el código de éxito y
+`@http.body(borrador)` enlaza el receptor del cuerpo JSON. Los fallos declarados con `fails`
+se traducen a respuestas HTTP (`std.NotFound` → 404, `std.Malformed` → 400,
+`std.sys.IoError` → 500).
+
+```blood
+namespace notas
+
+@derive(std.Json, Eq, Show)
+struct Nota { id: u64, texto: str }
+
+@derive(std.Json)
+struct Nota.Borrador { texto: str }
+
+@derive(http.Api)
+service Notas {
+    @http.get(path: "/notas")
+    fn listar() -> Vec<Nota>
+
+    @http.get(path: "/notas/{id}")
+    fn obtener(id: u64) -> Nota fails { std.NotFound }
+
+    @http.post(path: "/notas", status: 201)
+    @http.body(borrador)
+    fn agregar(borrador: Nota.Borrador) -> Nota
+}
+
+layer Notas.Memoria: Notas {
+    let notas: std.sync.Shared<std.sync.Mutex<Vec<Nota>>> = std.sync.Shared.new_mutex<Vec<Nota>>([])
+
+    fn listar() -> Vec<Nota> {
+        std.sync.Shared.with_mutex(notas, { ns => ns.clone() })
+    }
+
+    fn obtener(id: u64) -> Nota fails { std.NotFound } {
+        let hallada = std.sync.Shared.with_mutex(notas, { ns => ns.find({ n => n.id == id }) })
+        hallada ?? fail std.NotFound {}
+    }
+
+    fn agregar(borrador: Nota.Borrador) -> Nota {
+        std.sync.Shared.with_mutex(notas, { mut ns =>
+            let nueva = Nota { id: ns.len() + 1, texto: borrador.texto.clone() }
+            ns.push(nueva.clone())
+            nueva
+        })
+    }
+}
+
+pub fn main() fails { std.sys.IoError, http.RouteConflict } {
+    provide { std.sys.Host, Notas.Memoria, Notas.Http.App } {
+        std.sys.Stdio.eprintln("http://127.0.0.1:8080/notas")
+        http.serve(8080)?
+    }
+}
+
+test "crear y leer una nota" {
+    provide { Notas.Memoria, Notas.Http.App, http.Call.Loopback } {
+        let api = Notas.Http.Client { base: "http://local" }
+        let creada = api.agregar(Nota.Borrador { texto: "leche" })?
+        assert api.obtener(creada.id)? == creada
+        assert api.listar()?.len() == 1
+    }
+}
+```
+
+Detalles importantes:
+
+- `provide { std.sys.Host, Notas.Memoria, Notas.Http.App }` conecta el host real del sistema
+  (red, reloj, etc.), la capa de datos en memoria y el router derivado. `http.serve(8080)`
+  escucha **solo en `127.0.0.1`** (no expone el puerto a la red local por defecto).
+- La prueba usa `http.Call.Loopback`: las peticiones del cliente derivado se entregan
+  directamente a la aplicación sin abrir sockets, así que es rápida y determinista.
+- El estado vive en un `std.sync.Shared<std.sync.Mutex<Vec<Nota>>>`; en un servicio real
+  usarías una base de datos o archivos, pero para el ejemplo es suficiente y seguro.
+- `http.Call.Loopback` y `Notas.Http.Client` viven en la misma API derivada; puedes usar
+  también `http.call(.Get, "/notas")` para probar una petición cruda.
+- Recuerda que Blood `0.0.24` es pre-alpha y su TLS/criptografía no están auditados: este
+  ejemplo sirve HTTP local en desarrollo, no un despliegue de producción.
+
+## Probar, ejecutar y verificar con curl
+
+```sh
+blood test
+blood build notas.main -o notas-server
+./notas-server
+```
+
+El servidor imprime una línea de ayuda en stderr y queda escuchando en `127.0.0.1:8080`.
+En otra terminal:
+
+```sh
+curl -i http://127.0.0.1:8080/notas
+curl -i -X POST http://127.0.0.1:8080/notas \
+  -H 'Content-Type: application/json' \
+  -d '{"texto":"leche"}'
+curl -i http://127.0.0.1:8080/notas/1
+curl -i http://127.0.0.1:8080/notas/99
+```
+
+Respuestas esperadas (las cabeceras exactas pueden variar, lo importante son el estado y el
+cuerpo):
+
+```text
+GET /notas       -> 200  []
+POST /notas      -> 201  {"id":1,"texto":"leche"}
+GET /notas/1     -> 200  {"id":1,"texto":"leche"}
+GET /notas/99    -> 404  (error controlado; std.NotFound)
+```
+
+El servidor atiende peticiones HTTP/1.1 y HTTP/2 en las APIs de `http`; para TLS usa
+`pkg/tls`, que no es producción en `0.0.24`. Para detenerlo limpiamente con Ctrl-C, la guía
+del paquete muestra cómo abrir el listener y observar señales con `std.sys.Signals`.
+
+## Práctica
+
+1. Añade un endpoint `DELETE /notas/{id}` o `PUT /notas/{id}` con su método en la `layer` y
+   una prueba de `Loopback` que cubra éxito y `std.NotFound`.
+2. Añade validación al cuerpo (por ejemplo, rechazar un texto vacío con `std.Malformed`) y
+   comprueba que el cliente recibe 400.
+3. Prueba con `curl` un JSON inválido (`-d '{"texto":'`) y observa el código 422/400 que
+   devuelve el router derivado.
+4. Ejecuta el binario y comprueba con `curl -i` que el servidor solo escucha en `127.0.0.1`.
+
+Siguiente aplicación: [app de escritorio](/{{lang}}/desktop-app).

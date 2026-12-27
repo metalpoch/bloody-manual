@@ -1,0 +1,162 @@
+---
+slug: cli-app
+level: 3
+order: 11
+minutes: 20
+title: Aplicación real: CLI
+summary: Construye una aplicación de línea de comandos con @derive(cli.Command), tests reales y build.
+---
+**Objetivo:** construir una utilidad CLI completa en Blood con el paquete oficial `cli`:
+argumentos posicionales, banderas, ayuda, versión, pruebas con salida capturada y binario
+nativo.
+
+## Manifiesto del proyecto
+
+Crea un paquete nuevo y deja el manifiesto así. `entry` apunta al `main` del namespace
+`saludo`; el código vivirá en `src/main.blood`.
+
+```sh
+blood new saludo
+cd saludo
+```
+
+```blood
+Package {
+    name: "saludo"
+    version: "0.1.0"
+    entry: "saludo.main"
+}
+```
+
+## Código completo
+
+El módulo `cli` de la librería estándar incluye el deriver `@derive(cli.Command)`: describes
+los argumentos como campos de un struct o variantes de un enum y el deriver genera el parser,
+la ayuda y los mensajes de error. `cli.parse<Args>(std.os.args())` lee los argumentos del
+proceso (sin el nombre del programa, por eso se pasa `std.os.args()` tal cual) y devuelve
+`fails { cli.Usage }`.
+
+```blood
+namespace saludo
+
+@derive(cli.Command)
+@cli.Command(name: "saludo", about: "Saluda a los nombres indicados", version: "0.1.0")
+pub struct Args {
+    @cli.Command(short: "n", help: "Cuántas veces saludar", default: "1")
+    veces: u64,
+    @cli.Command(positional: true, value_name: "NOMBRE", help: "Nombre a saludar")
+    nombres: Vec<str>,
+}
+
+pub fn ejecutar(args: Args) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    for nombre in args.nombres {
+        for _ in 0..args.veces {
+            std.sys.Stdio.write_out("Hola, $nombre\n")?
+        }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    try {
+        let args = cli.parse<Args>(std.os.args())?
+        ejecutar(args)?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+        u => cli.report(u),
+    }
+}
+
+test "parsea banderas y nombres" {
+    let args = cli.parse<Args>(["-n", "2", "ana", "bob"])?
+    assert args.veces == 2
+    assert args.nombres.len() == 2
+    assert args.nombres[0] == "ana"
+}
+
+test "saluda cada nombre" {
+    provide { std.sys.Stdio.Capture } {
+        ejecutar(Args { veces: 2, nombres: ["ana"] })?
+        assert std.sys.Stdio.Capture.stdout_text()? == "Hola, ana\nHola, ana\n"
+    }
+}
+```
+
+Puntos clave:
+
+- `@cli.Command` a nivel de tipo fija `name` (nombre del programa en la ayuda), `about` y
+  `version`; en cada campo, `short`, `help`, `default`, `value_name` y `positional` describen
+  la opción. Un `Vec<str>` posicional recibe todos los argumentos restantes.
+- `main` declara `needs { std.sys.Env, std.sys.Stdio }`: `Env` aporta `std.os.args()` y
+  `Stdio` la escritura de salida. El bloque `provide { std.sys.Stdio.Capture }` de la prueba
+  captura la salida sin tocar la terminal.
+- `cli.parse` devuelve un `cli.Usage` para `--help`, `--version` o un error de uso;
+  `cli.report(u)` imprime el mensaje y devuelve el código de salida adecuado.
+- `std.sys.IoError` se captura aparte para devolver `1` sin ensuciar la ayuda.
+
+## Probar, ejecutar y construir
+
+```sh
+blood test
+blood run saludo.main -- -n 2 Ada
+blood run saludo.main -- --help
+blood run saludo.main -- --version
+blood build saludo.main -o saludo
+./saludo -n 1 Ada
+```
+
+Salida esperada de `blood test` (dos pruebas en verde):
+
+```text
+ok ... passed=2 failed=0
+```
+
+Salida esperada de `blood run saludo.main -- -n 2 Ada` y de `./saludo -n 1 Ada`:
+
+```text
+Hola, Ada
+Hola, Ada
+```
+
+Ayuda esperada (resumida; `cli` la genera a partir de los atributos):
+
+```text
+Saluda a los nombres indicados
+
+Usage: saludo [OPTIONS] [NOMBRE]...
+
+Arguments:
+  [NOMBRE]...  Nombre a saludar
+
+Options:
+  -n, --veces <VECES>  Cuántas veces saludar [default: 1]
+  -h, --help           Print help
+  -V, --version        Print version
+```
+
+`blood run` pasa los argumentos del programa después de `--`; en un binario compilado con
+`blood build` se pasan directamente (`./saludo -n 1 Ada`). El código de salida es `0` si todo
+va bien, `1` ante un error de E/S y el que decida `cli.report` para ayuda, versión o uso
+incorrecto.
+
+## Alternativa sin deriver
+
+Si prefieres no usar `@derive(cli.Command)`, puedes leer los argumentos con
+`std.os.args()` (necesita `std.sys.Env`) y recorrer el `Vec<str>` a mano, o usar
+`std.sys.Env.arg(i)`; para banderas repetibles y valores con espacios el deriver evita gran
+parte del trabajo. En cualquiera de los dos casos, declara los servicios en `needs` y prueba
+la lógica de parseo con `cli.parse` o con funciones puras.
+
+## Práctica
+
+1. Añade una bandera booleana `--mayusculas` (campo `mayusculas: bool` con
+   `@cli.Command(long: "mayusculas", help: "...")`) y convierte el saludo con
+   `std.text.ascii_upper_str`.
+2. Añade un subcomando o un valor por defecto distinto y comprueba la ayuda generada con
+   `blood run saludo.main -- --help`.
+3. Escribe una prueba que verifique el código de salida y el mensaje cuando falta el nombre
+   (sin argumentos posicionales).
+4. Construye el binario con `blood build saludo.main -o saludo` y pruébalo desde otra carpeta
+   del sistema.
+
+Siguiente aplicación: [servidor web](/{{lang}}/web-server).

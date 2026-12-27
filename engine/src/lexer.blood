@@ -1,0 +1,407 @@
+namespace bloody_engine
+
+pub const TK_EOF: u64 = 0
+pub const TK_IDENT: u64 = 1
+pub const TK_INT: u64 = 2
+pub const TK_FLOAT: u64 = 3
+pub const TK_STR: u64 = 4
+
+pub const TK_LPAREN: u64 = 10
+pub const TK_RPAREN: u64 = 11
+pub const TK_LBRACE: u64 = 12
+pub const TK_RBRACE: u64 = 13
+pub const TK_COMMA: u64 = 14
+pub const TK_COLON: u64 = 15
+pub const TK_DOT: u64 = 16
+pub const TK_PLUS: u64 = 17
+pub const TK_MINUS: u64 = 18
+pub const TK_STAR: u64 = 19
+pub const TK_SLASH: u64 = 20
+pub const TK_PERCENT: u64 = 21
+pub const TK_EQ: u64 = 22
+pub const TK_LT: u64 = 23
+pub const TK_GT: u64 = 24
+pub const TK_BANG: u64 = 25
+
+pub const TK_EQEQ: u64 = 30
+pub const TK_NE: u64 = 31
+pub const TK_LE: u64 = 32
+pub const TK_GE: u64 = 33
+pub const TK_ANDAND: u64 = 34
+pub const TK_OROR: u64 = 35
+pub const TK_ARROW: u64 = 36
+pub const TK_RANGE: u64 = 37
+pub const TK_RANGE_INCL: u64 = 38
+pub const TK_PLUSEQ: u64 = 39
+pub const TK_MINUSEQ: u64 = 40
+pub const TK_STAREQ: u64 = 41
+pub const TK_SLASHEQ: u64 = 42
+pub const TK_PERCENTEQ: u64 = 43
+
+pub struct Token {
+    pub kind: u64
+    pub text: str
+    pub line: u64
+    pub col: u64
+    pub start: u64
+    pub end: u64
+}
+
+pub struct LexOut {
+    pub tokens: Vec<Token>
+    pub ok: bool
+    pub err: str
+    pub line: u64
+    pub col: u64
+}
+
+priv struct Lexer {
+    src: [u8]
+    pos: u64
+    line: u64
+    col: u64
+    tokens: Vec<Token>
+    ok: bool
+    err: str
+    err_line: u64
+    err_col: u64
+}
+
+priv fn Lexer.fail(mut lx: Lexer, msg: str, line: u64, col: u64) {
+    if lx.ok {
+        lx.ok = false
+        lx.err = msg.clone()
+        lx.err_line = line
+        lx.err_col = col
+    }
+}
+
+priv fn Lexer.advance(mut lx: Lexer) {
+    if lx.pos < lx.src.len() {
+        let c = lx.src[lx.pos]
+        lx.pos += 1
+        if c == '\n' {
+            lx.line += 1
+            lx.col = 1
+        } else {
+            lx.col += 1
+        }
+    }
+}
+
+priv fn Lexer.advance_to(mut lx: Lexer, target: u64) {
+    while lx.pos < target && lx.pos < lx.src.len() {
+        lx.advance()
+    }
+}
+
+priv fn Lexer.skip_ws(mut lx: Lexer) {
+    let going = true
+    while going && lx.pos < lx.src.len() {
+        let c = lx.src[lx.pos]
+        if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+            lx.advance()
+        } else if c == '/' && lx.pos + 1 < lx.src.len() && lx.src[lx.pos + 1] == '/' {
+            lx.advance()
+            lx.advance()
+            while lx.pos < lx.src.len() && lx.src[lx.pos] != '\n' {
+                lx.advance()
+            }
+        } else {
+            going = false
+        }
+    }
+}
+
+priv fn is_digit(c: u8) -> bool {
+    c >= 48u8 && c <= 57u8
+}
+
+priv fn is_alpha(c: u8) -> bool {
+    (c >= 65u8 && c <= 90u8) || (c >= 97u8 && c <= 122u8) || c == 95u8
+}
+
+priv fn is_alnum(c: u8) -> bool {
+    is_alpha(c) || is_digit(c)
+}
+
+priv fn Lexer.push_tok(mut lx: Lexer, kind: u64, text: str, line: u64, col: u64, start: u64, end: u64) {
+    lx.tokens.push(Token { kind: kind, text: text.clone(), line: line, col: col, start: start, end: end })
+}
+
+priv fn slice_str(src: [u8], a: u64, b: u64) -> str {
+    if b <= a || a >= src.len() {
+        return ""
+    }
+    let hi = std.num.min(b, src.len())
+    std.text.from_utf8_lossy(src[a..hi])
+}
+
+priv fn scan_string_end(src: [u8], start: u64, depth: u64) -> u64 {
+    if depth > 64u64 {
+        return src.len()
+    }
+    let i = start + 1
+    while i < src.len() {
+        let c = src[i]
+        if c == '\\' {
+            if i + 1 < src.len() {
+                i += 2
+            } else {
+                return src.len()
+            }
+        } else if c == '"' {
+            return i + 1
+        } else if c == '$' && i + 1 < src.len() && src[i + 1] == '{' {
+            i = scan_brace_end(src, i + 2, depth + 1)
+        } else {
+            i += 1
+        }
+    }
+    src.len()
+}
+
+priv fn scan_brace_end(src: [u8], start: u64, depth: u64) -> u64 {
+    if depth > 64u64 {
+        return src.len()
+    }
+    let i = start
+    let need = 1u64
+    while i < src.len() {
+        let c = src[i]
+        if c == '"' {
+            i = scan_string_end(src, i, depth + 1)
+        } else if c == '{' {
+            need += 1
+            i += 1
+        } else if c == '}' {
+            need -= 1
+            i += 1
+            if need == 0u64 {
+                return i
+            }
+        } else if c == '\\' {
+            i += 2
+        } else {
+            i += 1
+        }
+    }
+    src.len()
+}
+
+priv fn Lexer.lex_number(mut lx: Lexer) {
+    let start = lx.pos
+    let line = lx.line
+    let col = lx.col
+    while lx.pos < lx.src.len() {
+        let c = lx.src[lx.pos]
+        if is_digit(c) || c == '_' {
+            lx.advance()
+        } else {
+            break
+        }
+    }
+    let was_float = false
+    if lx.pos + 1 < lx.src.len() && lx.src[lx.pos] == '.' && is_digit(lx.src[lx.pos + 1]) {
+        was_float = true
+        lx.advance()
+        while lx.pos < lx.src.len() {
+            let c = lx.src[lx.pos]
+            if is_digit(c) || c == '_' {
+                lx.advance()
+            } else {
+                break
+            }
+        }
+    }
+    // Optional exponent for floats.
+    if was_float && lx.pos < lx.src.len() && (lx.src[lx.pos] == 'e' || lx.src[lx.pos] == 'E') {
+        lx.advance()
+        if lx.pos < lx.src.len() && (lx.src[lx.pos] == '+' || lx.src[lx.pos] == '-') {
+            lx.advance()
+        }
+        let digits = 0u64
+        while lx.pos < lx.src.len() {
+            let c = lx.src[lx.pos]
+            if is_digit(c) || c == '_' {
+                if is_digit(c) {
+                    digits += 1
+                }
+                lx.advance()
+            } else {
+                break
+            }
+        }
+        if digits == 0u64 {
+            lx.fail("malformed float exponent", line, col)
+            return
+        }
+    }
+    while lx.pos < lx.src.len() && is_alnum(lx.src[lx.pos]) {
+        lx.advance()
+    }
+    let text = slice_str(lx.src, start, lx.pos)
+    if was_float {
+        lx.push_tok(TK_FLOAT, text, line, col, start, lx.pos)
+    } else {
+        lx.push_tok(TK_INT, text, line, col, start, lx.pos)
+    }
+}
+
+priv fn Lexer.lex_ident(mut lx: Lexer) {
+    let start = lx.pos
+    let line = lx.line
+    let col = lx.col
+    while lx.pos < lx.src.len() && is_alnum(lx.src[lx.pos]) {
+        lx.advance()
+    }
+    let text = slice_str(lx.src, start, lx.pos)
+    lx.push_tok(TK_IDENT, text, line, col, start, lx.pos)
+}
+
+priv fn Lexer.lex_string(mut lx: Lexer) {
+    let start = lx.pos
+    let line = lx.line
+    let col = lx.col
+    let end = scan_string_end(lx.src, start, 0u64)
+    if end == lx.src.len() {
+        // Could still be a valid closing quote at EOF; check last byte.
+        if lx.src.len() > start + 1 && lx.src[lx.src.len() - 1] == '"' {
+            // fall through with end == len
+        } else {
+            lx.fail("unterminated string literal", line, col)
+            lx.advance_to(end)
+            return
+        }
+    }
+    if end <= start + 1 || lx.src[end - 1] != '"' {
+        lx.fail("unterminated string literal", line, col)
+        lx.advance_to(end)
+        return
+    }
+    let raw = slice_str(lx.src, start + 1, end - 1)
+    lx.advance_to(end)
+    lx.push_tok(TK_STR, raw, line, col, start, end)
+}
+
+priv fn Lexer.lex_symbol(mut lx: Lexer) {
+    let start = lx.pos
+    let line = lx.line
+    let col = lx.col
+    let c = lx.src[lx.pos]
+    let n = lx.src.len()
+    let n1: u8 = if lx.pos + 1 < n { lx.src[lx.pos + 1] } else { 0u8 }
+    let n2: u8 = if lx.pos + 2 < n { lx.src[lx.pos + 2] } else { 0u8 }
+    if c == '-' && n1 == '>' {
+        lx.advance(); lx.advance()
+        lx.push_tok(TK_ARROW, "->", line, col, start, lx.pos)
+    } else if c == '.' && n1 == '.' {
+        if n2 == '=' {
+            lx.advance(); lx.advance(); lx.advance()
+            lx.push_tok(TK_RANGE_INCL, "..=", line, col, start, lx.pos)
+        } else {
+            lx.advance(); lx.advance()
+            lx.push_tok(TK_RANGE, "..", line, col, start, lx.pos)
+        }
+    } else if c == '=' && n1 == '=' {
+        lx.advance(); lx.advance()
+        lx.push_tok(TK_EQEQ, "==", line, col, start, lx.pos)
+    } else if c == '!' && n1 == '=' {
+        lx.advance(); lx.advance()
+        lx.push_tok(TK_NE, "!=", line, col, start, lx.pos)
+    } else if c == '<' && n1 == '=' {
+        lx.advance(); lx.advance()
+        lx.push_tok(TK_LE, "<=", line, col, start, lx.pos)
+    } else if c == '>' && n1 == '=' {
+        lx.advance(); lx.advance()
+        lx.push_tok(TK_GE, ">=", line, col, start, lx.pos)
+    } else if c == '&' && n1 == '&' {
+        lx.advance(); lx.advance()
+        lx.push_tok(TK_ANDAND, "&&", line, col, start, lx.pos)
+    } else if c == '|' && n1 == '|' {
+        lx.advance(); lx.advance()
+        lx.push_tok(TK_OROR, "||", line, col, start, lx.pos)
+    } else if c == '+' && n1 == '=' {
+        lx.advance(); lx.advance()
+        lx.push_tok(TK_PLUSEQ, "+=", line, col, start, lx.pos)
+    } else if c == '-' && n1 == '=' {
+        lx.advance(); lx.advance()
+        lx.push_tok(TK_MINUSEQ, "-=", line, col, start, lx.pos)
+    } else if c == '*' && n1 == '=' {
+        lx.advance(); lx.advance()
+        lx.push_tok(TK_STAREQ, "*=", line, col, start, lx.pos)
+    } else if c == '/' && n1 == '=' {
+        lx.advance(); lx.advance()
+        lx.push_tok(TK_SLASHEQ, "/=", line, col, start, lx.pos)
+    } else if c == '%' && n1 == '=' {
+        lx.advance(); lx.advance()
+        lx.push_tok(TK_PERCENTEQ, "%=", line, col, start, lx.pos)
+    } else {
+        let kind: u64 = match c {
+            '(' => TK_LPAREN
+            ')' => TK_RPAREN
+            '{' => TK_LBRACE
+            '}' => TK_RBRACE
+            ',' => TK_COMMA
+            ':' => TK_COLON
+            '.' => TK_DOT
+            '+' => TK_PLUS
+            '-' => TK_MINUS
+            '*' => TK_STAR
+            '/' => TK_SLASH
+            '%' => TK_PERCENT
+            '=' => TK_EQ
+            '<' => TK_LT
+            '>' => TK_GT
+            '!' => TK_BANG
+            _ => 999u64
+        }
+        if kind == 999u64 {
+            lx.fail("unexpected character", line, col)
+            lx.advance()
+            return
+        }
+        lx.advance()
+        lx.push_tok(kind, "", line, col, start, lx.pos)
+    }
+}
+
+pub fn lex(src: [u8]) -> LexOut {
+    let lx = Lexer {
+        src: src,
+        pos: 0u64,
+        line: 1u64,
+        col: 1u64,
+        tokens: [],
+        ok: true,
+        err: "",
+        err_line: 1u64,
+        err_col: 1u64,
+    }
+    while lx.ok && lx.pos < lx.src.len() {
+        lx.skip_ws()
+        if !lx.ok || lx.pos >= lx.src.len() {
+            break
+        }
+        let c = lx.src[lx.pos]
+        if is_alpha(c) {
+            lx.lex_ident()
+        } else if is_digit(c) {
+            lx.lex_number()
+        } else if c == '"' {
+            lx.lex_string()
+        } else {
+            lx.lex_symbol()
+        }
+    }
+    if lx.ok {
+        lx.push_tok(TK_EOF, "", lx.line, lx.col, lx.pos, lx.pos)
+    }
+    LexOut {
+        tokens: lx.tokens,
+        ok: lx.ok,
+        err: lx.err,
+        line: lx.err_line,
+        col: lx.err_col,
+    }
+}

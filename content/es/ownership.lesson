@@ -1,0 +1,185 @@
+---
+slug: ownership
+level: 2
+order: 8
+minutes: 18
+title: Ownership y memoria
+summary: Préstamos por defecto, mut/move, tipos linear, vistas, clone, buffers de 24 bytes, Vec y Box.
+---
+**Objetivo:** entender el modelo de propiedad de Blood sin lifetimes explícitos: cuándo un valor
+se presta, cuándo se mueve, cómo funcionan `mut`, `move`, los tipos `linear`, las vistas y
+cuándo hace falta `.clone()`.
+
+## Un dueño y préstamos por defecto
+
+Cada valor tiene un único dueño. Al pasar un argumento a una función, el parámetro se presta
+por lectura salvo que declares `mut` o `move`; por eso `fn mover(p: Punto)` no consume `p`, y
+para modificarlo escribes `mut` en la signatura y en la llamada. El receptor de un método
+(`x.metodo()`) pasa solo el `mut` que necesita.
+
+```blood
+namespace ejemplo.ownership
+
+@derive(Copy, Eq, Show)
+pub struct Punto { pub x: i64, pub y: i64 }
+
+pub fn mover(p: Punto, dx: i64) -> Punto {
+    Punto { x: p.x + dx, ..p }
+}
+
+pub fn incrementar(mut total: u64, n: u64) {
+    total += n
+}
+
+pub fn acumular(mut xs: Vec<u64>, x: u64) {
+    xs.push(x)
+}
+```
+
+`@derive(Copy)` indica que el tipo se copia bit a bit (solo puede contener campos copiables).
+Los tipos sin `Copy` son afines: al pasarlos a un parámetro `move` o al almacenarlos en un
+`Vec` con `push`, se transfieren y dejan de ser utilizables en el origen. Si necesitas dos
+dueños independientes, duplica explícitamente con `.clone()`.
+
+## Vistas y clones
+
+Una vista (`view T`, un slice `[T]` o un `str` prestado) no es dueña de la memoria; solo es
+válida mientras viva el valor que la presta. Un slice de un `str` puede devolverse como
+`view str` si el llamador mantiene vivo el texto original. Para guardar una copia propia,
+usa `.to_owned()`, `.to_vec()` o `.clone()` según corresponda.
+
+```blood
+pub fn inicial(s: str) -> view str {
+    s[0..1]
+}
+
+pub fn suma_primero(xs: Vec<u64>) -> u64 {
+    let vista: [u64] = xs.view_of()
+    vista[0] + vista[1]
+}
+```
+
+La escalera de copia recomendada es: (1) prestar con una vista o `get_view`; (2) mover con
+`move` a un único consumidor; (3) `.to_owned()`/`.to_vec()` si necesitas ser dueño de lo que
+ves; (4) `.clone()` solo cuando de verdad necesitas dos dueños. Evita clonar dentro de bucles
+calientes si puedes reutilizar un buffer con `.clear()`.
+
+## Tipos linear
+
+Un tipo `linear` debe consumirse exactamente una vez: el compilador rechaza que se descarte o
+que se use dos veces (`linear_not_consumed`). Se usa para recursos como descriptores de
+archivo, bloqueos o conexiones. Para consumirlo, muévelo a una función que lo libere o
+desestructúralo con `move`.
+
+```blood
+pub linear struct Token { pub id: u64 }
+
+pub fn consumir(move t: Token) -> u64 {
+    let Token { id } = move t
+    id
+}
+```
+
+## Box y buffers de 24 bytes
+
+En 64 bits, un buffer `buf<T>` (y por tanto `Vec<T>`) ocupa 24 bytes: puntero, longitud y
+capacidad. Un `Box<T>` es un único valor en el heap y ocupa 8 bytes; se crea con `Box.new(x)`,
+se lee con `.get()` o `.view()`, se actualiza con `.set(x)` y se consume con `.take()`.
+
+```blood
+pub fn caja_suma(n: u64) -> u64 {
+    let caja: Box<u64> = Box.new(n)
+    caja.get() + 1
+}
+```
+
+Los `str` también ocupan 24 bytes y guardan hasta 23 bytes en línea; los textos más largos
+usan el heap. No hay contadores de referencias ocultos ni copia en escritura: cuando ves un
+`.clone()` en tu código, es una copia real y visible.
+
+## Ejemplo completo verificado
+
+Guarda este archivo y ejecuta `blood test`; sirve para comprobar préstamos, `mut`, `move`,
+vistas, `Box`, `linear` y `.clone()`.
+
+```blood
+namespace ejemplo.ownership
+
+@derive(Copy, Eq, Show)
+pub struct Punto { pub x: i64, pub y: i64 }
+
+pub fn mover(p: Punto, dx: i64) -> Punto {
+    Punto { x: p.x + dx, ..p }
+}
+
+pub fn incrementar(mut total: u64, n: u64) {
+    total += n
+}
+
+pub fn acumular(mut xs: Vec<u64>, x: u64) {
+    xs.push(x)
+}
+
+pub fn inicial(s: str) -> view str {
+    s[0..1]
+}
+
+pub fn suma_primero(xs: Vec<u64>) -> u64 {
+    let vista: [u64] = xs.view_of()
+    vista[0] + vista[1]
+}
+
+pub fn caja_suma(n: u64) -> u64 {
+    let caja: Box<u64> = Box.new(n)
+    caja.get() + 1
+}
+
+pub linear struct Token { pub id: u64 }
+
+pub fn consumir(move t: Token) -> u64 {
+    let Token { id } = move t
+    id
+}
+
+test "ownership: Copia, mut, move y views" {
+    let p = mover(Punto { x: 1, y: 2 }, 5)
+    assert p.x == 6 && p.y == 2
+    let total: u64 = 0
+    incrementar(mut total, 4)
+    assert total == 4
+    let xs: Vec<u64> = [1, 2]
+    acumular(mut xs, 3)
+    assert xs.len() == 3 && suma_primero(xs) == 3
+    let texto = "hola"
+    assert inicial(texto) == "h"
+    assert caja_suma(6) == 7
+    let copia = xs.clone()
+    assert copia.len() == xs.len()
+    let token = Token { id: 9 }
+    assert consumir(move token) == 9
+}
+```
+
+## Errores y advertencias prácticos
+
+- **`use_after_move`**: tras `consumir(move x)`, `x` ya no existe; no lo uses ni lo muevas
+  otra vez.
+- **`moved_read_param`**: un parámetro de lectura no puede devolverse como dueño; usa `move`
+  o `.clone()`/`.to_owned()`.
+- **`live_view`**: una vista viva impide escribir en el lugar prestado; termina de usar la
+  vista o trabaja sobre campos hermanos.
+- **`linear_not_consumed`**: consume el valor linear en todos los caminos de salida.
+- **`mut_place_empty` / `empty_read`**: mantén inicializado un lugar mutable entre
+  sentencias; no leas memoria sin escribir.
+
+## Práctica
+
+1. Escribe un struct `Caja` sin `Copy`, pásalo a una función `move` y comprueba que reutilizar
+   la variable original produce un error del compilador.
+2. Añade un `Box<Vec<u64>>`, modifica el vector a través de `view_of_mut` y observa el efecto.
+3. Escribe un tipo `linear` con un método `cerrar(move self...)` que devuelva un `u64`; úsalo
+   en un `test` y comprueba que el compilador exige consumirlo.
+4. Cambia un `.clone()` innecesario por un préstamo o `view` y verifica que `blood check`
+   sigue en verde.
+
+Continúa con la [librería estándar](/{{lang}}/stdlib).

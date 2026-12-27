@@ -1,0 +1,536 @@
+namespace bloody_manual
+
+priv const TEST_CSP: str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+priv fn count_occ(s: str, needle: str) -> u64 {
+    s.split(needle).len() - 1u64
+}
+
+priv fn header_val(res: http.TestRes, name: str) -> str {
+    match res.header(name) {
+        .Some(v) => {
+            let out: str = ""
+            out.push(v)
+            out
+        },
+        .None => "",
+    }
+}
+
+priv fn assert_security_headers(res: http.TestRes, cache: str) {
+    assert res.status != 0u16
+    assert header_val(res, "Content-Security-Policy") == TEST_CSP
+    assert header_val(res, "X-Content-Type-Options") == "nosniff"
+    assert header_val(res, "Referrer-Policy") == "no-referrer"
+    assert header_val(res, "Permissions-Policy") == "camera=(), microphone=(), geolocation=()"
+    assert header_val(res, "Cache-Control") == cache
+}
+
+priv fn assert_clean_html(body: str) {
+    assert !body.contains("style=")
+    assert !body.contains("onclick=")
+    assert !body.contains("javascript:")
+    assert !body.contains("<script>")
+    assert !body.contains("onerror=")
+}
+
+priv fn seed_lesson(
+    content_dir: str,
+    lang_code: str,
+    entry: CatalogEntry,
+    body: str,
+) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let slug: str = entry.slug.clone()
+    let title: str = if lang_code == "es" { entry.title_es.clone() } else { entry.title_en.clone() }
+    let summary: str = if lang_code == "es" { entry.summary_es.clone() } else { entry.summary_en.clone() }
+    let text: str = "---\nslug: $slug\nlevel: ${entry.level}\norder: ${entry.order}\nminutes: ${entry.minutes}\ntitle: $title\nsummary: $summary\n---\n$body"
+    let dir: str = std.path.join(content_dir, lang_code)
+    std.sys.write_text(std.path.join(dir, "${slug}.lesson"), text)?
+}
+
+priv fn seed_web() needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("/web/assets")?
+    std.sys.write_text("/web/assets/styles.css", "body { color: #fff; }\n")?
+    std.sys.write_text("/web/assets/app.js", "console.log('ok');\n")?
+    std.sys.write_text("/web/assets/logo.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>\n")?
+    std.sys.write_text("/web/assets/favicon.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>\n")?
+    std.sys.Fs.write("/web/assets/playground.wasm", [0x00u8, 0x61u8, 0x73u8, 0x6du8])?
+    std.sys.write_text("/web/secret.txt", "TOP-SECRET")?
+}
+
+priv fn seed_content(content_dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(std.path.join(content_dir, "es"))?
+    std.sys.Fs.make_dir_all(std.path.join(content_dir, "en"))?
+    let cat: Vec<CatalogEntry> = catalog()
+    for i in 0..cat.len() {
+        let slug: str = cat[i].slug.clone()
+        let body: str = if slug == "overview" {
+            "# Descubre Blood\n\nBienvenido al tutorial. Empieza en [instalación](/{{lang}}/install).\n"
+        } else if slug == "syntax" {
+            "# Sintaxis esencial\n\n## Variables\n\nTexto con `código`.\n\n```blood\nfn main() {}\n```\n\n```bloodrun\nfn suma(a: u64, b: u64) -> u64 {\n    a + b\n}\n\ntest \"suma\" {\n    assert suma(2, 3) == 5\n}\n```\n\n## Cierre\n\nListo.\n"
+        } else {
+            "# ${slug}\n\nContenido de práctica.\n"
+        }
+        seed_lesson(content_dir, "es", cat[i], body)?
+        seed_lesson(content_dir, "en", cat[i], body)?
+    }
+}
+
+priv fn seed_all() needs { std.sys.Fs } fails { std.sys.IoError } {
+    seed_web()?
+    seed_content("/content")?
+}
+
+priv fn get_res(target: str) -> http.TestRes needs { http.App } {
+    http.call_req(http.TestReq.get(target))
+}
+
+priv fn head_res(target: str) -> http.TestRes needs { http.App } {
+    http.call_req(http.TestReq.head(target))
+}
+
+priv fn post_res(target: str) -> http.TestRes needs { http.App } {
+    http.call_req(http.TestReq.post(target))
+}
+
+priv fn put_res(target: str) -> http.TestRes needs { http.App } {
+    http.call_req(http.TestReq.put(target))
+}
+
+test "site: redirects, favicon and healthz" {
+    provide { std.sys.MemFs() } {
+        seed_all()?
+        let cdir: str = "/content"
+        let wdir: str = "/web"
+        provide { Site(move cdir, move wdir) } {
+            let root: http.TestRes = get_res("/")
+            assert root.status == 302u16
+            assert header_val(root, "Location") == "/es/"
+            assert_security_headers(root, "no-store")
+
+            let es_bare: http.TestRes = get_res("/es")
+            assert es_bare.status == 302u16
+            assert header_val(es_bare, "Location") == "/es/"
+            assert_security_headers(es_bare, "no-store")
+
+            let en_bare: http.TestRes = get_res("/en")
+            assert en_bare.status == 302u16
+            assert header_val(en_bare, "Location") == "/en/"
+            assert_security_headers(en_bare, "no-store")
+
+            let hz: http.TestRes = get_res("/healthz")
+            assert hz.status == 200u16
+            assert hz.body_text()? == "ok\n"
+            assert header_val(hz, "Content-Type") == "text/plain; charset=utf-8"
+            assert_security_headers(hz, "no-store")
+
+            let hz_head: http.TestRes = head_res("/healthz")
+            assert hz_head.status == 200u16
+            assert hz_head.body.len() == 0u64
+            assert header_val(hz_head, "Content-Type") == "text/plain; charset=utf-8"
+            assert_security_headers(hz_head, "no-store")
+
+            let fav: http.TestRes = get_res("/favicon.ico")
+            assert fav.status == 302u16
+            assert header_val(fav, "Location") == "/assets/favicon.svg"
+            assert_security_headers(fav, "no-store")
+        }
+    }
+}
+
+test "site: Spanish home page follows the HTML contract" {
+    provide { std.sys.MemFs() } {
+        seed_all()?
+        let cdir: str = "/content"
+        let wdir: str = "/web"
+        provide { Site(move cdir, move wdir) } {
+            let res: http.TestRes = get_res("/es/")
+            assert res.status == 200u16
+            assert header_val(res, "Content-Type") == "text/html; charset=utf-8"
+            assert_security_headers(res, "no-store")
+            let body: str = res.body_text()?
+            assert body.starts_with("<!doctype html>\n<html lang=\"es\" data-lang=\"es\" data-page=\"home\" data-slug=\"overview\">")
+            assert body.contains("<title>Aprende Blood · Bloody Manual</title>")
+            assert body.contains("<meta name=\"description\" content=\"")
+            assert body.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"/assets/favicon.svg\">")
+            assert body.contains("<link rel=\"stylesheet\" href=\"/assets/styles.css\">")
+            assert body.contains("<script src=\"/assets/app.js\" defer></script>")
+            assert body.contains("class=\"skip-link\" href=\"#main\"")
+            assert body.contains("class=\"brand\" href=\"/es/\"")
+            assert body.contains("class=\"lang-switch\"")
+            assert body.contains("href=\"/es/\" lang=\"es\" aria-current=\"true\">ES</a>")
+            assert body.contains("href=\"/en/\" lang=\"en\">EN</a>")
+            assert body.contains("data-nav-toggle")
+            assert body.contains("class=\"sidebar\" id=\"sidebar\"")
+            assert count_occ(body, "class=\"nav-link\"") == 16u64
+            assert count_occ(body, "class=\"nav-level\"") == 4u64
+            assert body.contains("Nivel 0 · Fundamentos")
+            assert body.contains("Nivel 1 · Esenciales")
+            assert body.contains("Nivel 2 · Sistemas")
+            assert body.contains("Nivel 3 · Aplicaciones")
+            assert body.contains("<span class=\"nav-link__index\">00</span>")
+            assert body.contains("<span class=\"nav-link__index\">15</span>")
+            assert body.contains("href=\"/es/overview\" data-slug=\"overview\" aria-current=\"page\"")
+            assert body.contains("data-progress-bar value=\"0\" max=\"16\"")
+            assert body.contains("data-progress-text>0 / 16</span>")
+            assert body.contains("class=\"hero\"")
+            assert body.contains("class=\"hero__eyebrow\"")
+            assert body.contains("class=\"hero__title\"")
+            assert body.contains("class=\"hero__lead\"")
+            assert body.contains("class=\"button button--primary\" href=\"/es/install\"")
+            assert body.contains("class=\"button\" href=\"/es/playground\"")
+            assert body.contains("class=\"curriculum\"")
+            assert body.contains("Ruta de aprendizaje")
+            assert count_occ(body, "class=\"lesson-card\"") == 16u64
+            assert body.contains("class=\"lesson-card__meta\"")
+            assert body.contains("class=\"lesson-card__title\"")
+            assert body.contains("class=\"lesson-card__summary\"")
+            assert body.contains("class=\"prose home-prose\" data-prose")
+            assert body.contains("<h1 id=\"descubre-blood\">Descubre Blood</h1>")
+            assert body.contains("href=\"/es/install\">instalación</a>")
+            assert !body.contains("{{lang}}")
+            assert body.contains("<main class=\"content\" id=\"main\">")
+            assert body.contains("class=\"toc\"")
+            assert body.contains("<ol class=\"toc__list\" data-toc></ol>")
+            assert body.contains("data-label-run=\"Ejecutar\"")
+            assert body.contains("data-label-running=\"Ejecutando…\"")
+            assert body.contains("data-label-reset=\"Restablecer\"")
+            assert body.contains("data-label-copy=\"Copiar\"")
+            assert body.contains("data-label-copied=\"Copiado\"")
+            assert body.contains("data-label-complete=\"Marcar como completada\"")
+            assert body.contains("data-label-completed=\"Completada\"")
+            assert body.contains("data-label-progress=\"Progreso\"")
+            assert body.contains("data-label-timeout=\"Tiempo de ejecución agotado\"")
+            assert body.contains("data-label-loading=\"Cargando playground…\"")
+            assert body.contains("data-label-error=\"No se pudo cargar el playground\"")
+            assert body.contains("data-label-placeholder=\"Pulsa «Ejecutar» para lanzar el código en el sandbox WebAssembly.\"")
+            assert body.contains("data-label-menu=\"Menú\"")
+            assert body.contains("data-label-close=\"Cerrar\"")
+            assert body.contains("href=\"https://blood-lang.org/\" rel=\"noopener noreferrer\" target=\"_blank\"")
+            assert body.contains("href=\"https://github.com/anomalyco/blood\" rel=\"noopener noreferrer\" target=\"_blank\"")
+            assert body.contains("href=\"https://keiberup.dev/\" rel=\"noopener noreferrer\" target=\"_blank\"")
+            assert body.contains("href=\"https://github.com/metalpoch/bloody-manual\" rel=\"noopener noreferrer\" target=\"_blank\"")
+            assert count_occ(body, "rel=\"noopener noreferrer\"") == 4u64
+            assert count_occ(body, "href=\"https://") == 4u64
+            assert_clean_html(body)
+        }
+    }
+}
+
+test "site: English home page is localized" {
+    provide { std.sys.MemFs() } {
+        seed_all()?
+        let cdir: str = "/content"
+        let wdir: str = "/web"
+        provide { Site(move cdir, move wdir) } {
+            let res: http.TestRes = get_res("/en/")
+            assert res.status == 200u16
+            assert_security_headers(res, "no-store")
+            let body: str = res.body_text()?
+            assert body.starts_with("<!doctype html>\n<html lang=\"en\" data-lang=\"en\" data-page=\"home\" data-slug=\"overview\">")
+            assert body.contains("<title>Learn Blood · Bloody Manual</title>")
+            assert body.contains("Learn Blood from scratch")
+            assert body.contains("Learning path")
+            assert body.contains("Level 0 · Foundations")
+            assert body.contains("Level 1 · Essentials")
+            assert body.contains("Level 2 · Systems")
+            assert body.contains("Level 3 · Applications")
+            assert body.contains("href=\"/en/install\">instalación</a>")
+            assert body.contains("href=\"/en/\" lang=\"en\" aria-current=\"true\">EN</a>")
+            assert body.contains("href=\"/es/\" lang=\"es\">ES</a>")
+            assert body.contains("data-label-run=\"Run\"")
+            assert body.contains("data-label-complete=\"Mark as completed\"")
+            assert body.contains("data-label-completed=\"Completed\"")
+            assert body.contains("data-label-placeholder=\"Press “Run” to execute the code in the WebAssembly sandbox.\"")
+            assert body.contains("data-label-menu=\"Menu\"")
+            assert body.contains("data-label-close=\"Close\"")
+            assert body.contains("data-label-loading=\"Loading playground…\"")
+            assert !body.contains("{{lang}}")
+            assert_clean_html(body)
+
+            let head: http.TestRes = head_res("/en/")
+            assert head.status == 200u16
+            assert head.body.len() == 0u64
+            assert header_val(head, "Content-Type") == "text/html; charset=utf-8"
+            assert_security_headers(head, "no-store")
+        }
+    }
+}
+
+test "site: lesson pages have contract hooks, markdown, pager and i18n" {
+    provide { std.sys.MemFs() } {
+        seed_all()?
+        let cdir: str = "/content"
+        let wdir: str = "/web"
+        provide { Site(move cdir, move wdir) } {
+            let res: http.TestRes = get_res("/es/syntax")
+            assert res.status == 200u16
+            assert header_val(res, "Content-Type") == "text/html; charset=utf-8"
+            assert_security_headers(res, "no-store")
+            let body: str = res.body_text()?
+            assert body.starts_with("<!doctype html>\n<html lang=\"es\" data-lang=\"es\" data-page=\"lesson\" data-slug=\"syntax\">")
+            assert body.contains("data-lesson=\"syntax\"")
+            assert body.contains("<title>Sintaxis esencial · Bloody Manual</title>")
+            assert body.contains("class=\"lesson__eyebrow\">Nivel 1 · Esenciales · 15 min</p>")
+            assert body.contains("<h1 class=\"lesson__title\">Sintaxis esencial</h1>")
+            assert body.contains("class=\"lesson__summary\"")
+            assert body.contains("data-complete-toggle aria-pressed=\"false\">Marcar como completada</button>")
+            assert body.contains("class=\"prose\" data-prose")
+            assert body.contains("<h2 id=\"variables\">Variables</h2>")
+            assert body.contains("<h2 id=\"cierre\">Cierre</h2>")
+            assert body.contains("<pre><code class=\"language-blood\">")
+            assert body.contains("<pre><code class=\"language-bloodrun\">")
+            assert body.contains("assert suma(2, 3) == 5")
+            assert body.contains("class=\"pager pager--prev\" href=\"/es/first-program\"")
+            assert body.contains("class=\"pager pager--next\" href=\"/es/types\"")
+            assert body.contains("← Anterior")
+            assert body.contains("Siguiente →")
+            assert body.contains("<ol class=\"toc__list\" data-toc></ol>")
+            assert body.contains("href=\"/es/syntax\" data-slug=\"syntax\" aria-current=\"page\"")
+            assert body.contains("href=\"/es/syntax\" lang=\"es\" aria-current=\"true\">ES</a>")
+            assert body.contains("href=\"/en/syntax\" lang=\"en\">EN</a>")
+            assert body.contains("data-label-run=\"Ejecutar\"")
+            assert !body.contains("{{lang}}")
+            assert_clean_html(body)
+
+            let overview: http.TestRes = get_res("/es/overview")
+            assert overview.status == 200u16
+            let ov_body: str = overview.body_text()?
+            assert ov_body.contains("class=\"pager pager--next\" href=\"/es/install\"")
+            assert !ov_body.contains("pager--prev")
+
+            let last: http.TestRes = get_res("/es/playground")
+            assert last.status == 200u16
+            let last_body: str = last.body_text()?
+            assert last_body.contains("class=\"pager pager--prev\" href=\"/es/asm\"")
+            assert !last_body.contains("pager--next")
+
+            let en: http.TestRes = get_res("/en/syntax")
+            assert en.status == 200u16
+            let en_body: str = en.body_text()?
+            assert en_body.starts_with("<!doctype html>\n<html lang=\"en\" data-lang=\"en\" data-page=\"lesson\" data-slug=\"syntax\">")
+            assert en_body.contains("class=\"lesson__eyebrow\">Level 1 · Essentials · 15 min</p>")
+            assert en_body.contains("data-complete-toggle aria-pressed=\"false\">Mark as completed</button>")
+            assert en_body.contains("class=\"pager pager--prev\" href=\"/en/first-program\"")
+            assert en_body.contains("class=\"pager pager--next\" href=\"/en/types\"")
+            assert en_body.contains("data-label-run=\"Run\"")
+            assert en_body.contains("href=\"/en/syntax\" lang=\"en\" aria-current=\"true\">EN</a>")
+            assert en_body.contains("href=\"/es/syntax\" lang=\"es\">ES</a>")
+            assert !en_body.contains("{{lang}}")
+            assert_clean_html(en_body)
+
+            let head: http.TestRes = head_res("/es/syntax")
+            assert head.status == 200u16
+            assert head.body.len() == 0u64
+            assert_security_headers(head, "no-store")
+        }
+    }
+}
+
+test "site: 404 pages are localized and controlled" {
+    provide { std.sys.MemFs() } {
+        seed_all()?
+        let cdir: str = "/content"
+        let wdir: str = "/web"
+        provide { Site(move cdir, move wdir) } {
+            let es404: http.TestRes = get_res("/es/does-not-exist")
+            assert es404.status == 404u16
+            assert header_val(es404, "Content-Type") == "text/html; charset=utf-8"
+            assert_security_headers(es404, "no-store")
+            let es_body: str = es404.body_text()?
+            assert es_body.contains("data-page=\"notfound\"")
+            assert es_body.contains("<html lang=\"es\"")
+            assert es_body.contains("Página no encontrada")
+            assert es_body.contains("class=\"button button--primary\" href=\"/es/\"")
+            assert count_occ(es_body, "class=\"nav-link\"") == 16u64
+            assert !es_body.contains("aria-current=\"page\"")
+            assert_clean_html(es_body)
+
+            let en404: http.TestRes = get_res("/en/missing-lesson")
+            assert en404.status == 404u16
+            let en_body: str = en404.body_text()?
+            assert en_body.contains("<html lang=\"en\"")
+            assert en_body.contains("Page not found")
+            assert en_body.contains("href=\"/en/\"")
+
+            let fr: http.TestRes = get_res("/fr/nope")
+            assert fr.status == 404u16
+            let fr_body: str = fr.body_text()?
+            assert fr_body.contains("<html lang=\"es\"")
+            assert fr_body.contains("Página no encontrada")
+
+            let unknown: http.TestRes = get_res("/totally/unknown")
+            assert unknown.status == 404u16
+            assert_security_headers(unknown, "no-store")
+            assert unknown.body_text()?.contains("data-page=\"notfound\"")
+        }
+    }
+}
+
+test "site: missing or broken content returns controlled pages" {
+    provide { std.sys.MemFs() } {
+        seed_web()?
+        std.sys.Fs.make_dir_all("/content/es")?
+        seed_lesson("/content", "es", catalog()[0], "# Descubre Blood\n\nBody.\n")?
+        let cdir: str = "/content"
+        let wdir: str = "/web"
+        provide { Site(move cdir, move wdir) } {
+            let missing: http.TestRes = get_res("/es/syntax")
+            assert missing.status == 404u16
+            assert_security_headers(missing, "no-store")
+            assert missing.body_text()?.contains("Página no encontrada")
+
+            std.sys.write_text("/content/es/syntax.lesson", "---\nslug: syntax\n---\nbody\n")?
+            let broken: http.TestRes = get_res("/es/syntax")
+            assert broken.status == 500u16
+            assert header_val(broken, "Content-Type") == "text/html; charset=utf-8"
+            assert_security_headers(broken, "no-store")
+            let broken_body: str = broken.body_text()?
+            assert broken_body.contains("Algo ha fallado")
+            assert broken_body.contains("No se pudo cargar esta página.")
+            assert broken_body.contains("<html lang=\"es\"")
+            assert !broken_body.contains("LessonError")
+            assert !broken_body.contains("/content")
+            assert_clean_html(broken_body)
+
+            let home: http.TestRes = get_res("/es/")
+            assert home.status == 200u16
+        }
+    }
+
+    provide { std.sys.MemFs() } {
+        seed_web()?
+        let cdir: str = "/content"
+        let wdir: str = "/web"
+        provide { Site(move cdir, move wdir) } {
+            let home: http.TestRes = get_res("/es/")
+            assert home.status == 500u16
+            assert_security_headers(home, "no-store")
+            let body: str = home.body_text()?
+            assert body.contains("Algo ha fallado")
+            assert !body.contains("/content")
+        }
+    }
+}
+
+test "site: non-GET methods are rejected with 405" {
+    provide { std.sys.MemFs() } {
+        seed_all()?
+        let cdir: str = "/content"
+        let wdir: str = "/web"
+        provide { Site(move cdir, move wdir) } {
+            let p1: http.TestRes = post_res("/es/syntax")
+            assert p1.status == 405u16
+            assert header_val(p1, "Allow").contains("GET")
+            assert header_val(p1, "Allow").contains("HEAD")
+            assert_security_headers(p1, "no-store")
+
+            let p2: http.TestRes = post_res("/assets/app.js")
+            assert p2.status == 405u16
+            assert_security_headers(p2, "no-store")
+
+            let p3: http.TestRes = post_res("/healthz")
+            assert p3.status == 405u16
+            assert_security_headers(p3, "no-store")
+
+            let p4: http.TestRes = post_res("/")
+            assert p4.status == 405u16
+            assert_security_headers(p4, "no-store")
+
+            let p5: http.TestRes = put_res("/en/")
+            assert p5.status == 405u16
+            assert_security_headers(p5, "no-store")
+
+            let p6: http.TestRes = post_res("/unknown")
+            assert p6.status == 404u16
+            assert p6.body_text()?.contains("data-page=\"notfound\"")
+            assert_security_headers(p6, "no-store")
+        }
+    }
+}
+
+test "site: assets have MIME, cache headers, HEAD support and traversal rejection" {
+    provide { std.sys.MemFs() } {
+        seed_all()?
+        let cdir: str = "/content"
+        let wdir: str = "/web"
+        provide { Site(move cdir, move wdir) } {
+            let css: http.TestRes = get_res("/assets/styles.css")
+            assert css.status == 200u16
+            assert header_val(css, "Content-Type").starts_with("text/css")
+            assert header_val(css, "Cache-Control") == "no-cache"
+            assert header_val(css, "X-Content-Type-Options") == "nosniff"
+            assert_security_headers(css, "no-cache")
+            assert css.body_text()? == "body { color: #fff; }\n"
+
+            let js: http.TestRes = get_res("/assets/app.js")
+            assert js.status == 200u16
+            assert header_val(js, "Content-Type").starts_with("text/javascript")
+            assert js.body_text()? == "console.log('ok');\n"
+            assert_security_headers(js, "no-cache")
+
+            let svg: http.TestRes = get_res("/assets/logo.svg")
+            assert svg.status == 200u16
+            assert header_val(svg, "Content-Type").starts_with("image/svg+xml")
+            assert_security_headers(svg, "no-cache")
+
+            let fav: http.TestRes = get_res("/assets/favicon.svg")
+            assert fav.status == 200u16
+            assert header_val(fav, "Content-Type").starts_with("image/svg+xml")
+
+            let wasm: http.TestRes = get_res("/assets/playground.wasm")
+            assert wasm.status == 200u16
+            assert header_val(wasm, "Content-Type") == "application/wasm"
+            assert wasm.body.len() == 4u64
+            assert wasm.body[0] == 0u8 && wasm.body[1] == 0x61u8 && wasm.body[2] == 0x73u8 && wasm.body[3] == 0x6du8
+            assert_security_headers(wasm, "no-cache")
+
+            let head: http.TestRes = head_res("/assets/app.js")
+            assert head.status == 200u16
+            assert head.body.len() == 0u64
+            assert header_val(head, "Content-Type").starts_with("text/javascript")
+            assert_security_headers(head, "no-cache")
+
+            let missing: http.TestRes = get_res("/assets/nope.css")
+            assert missing.status == 404u16
+            assert header_val(missing, "Content-Type") == "text/html; charset=utf-8"
+            assert_security_headers(missing, "no-store")
+            assert missing.body_text()?.contains("Página no encontrada")
+
+            let t1: http.TestRes = get_res("/assets/../secret.txt")
+            assert t1.status != 200u16
+            assert_security_headers(t1, "no-store")
+            if t1.body.len() > 0u64 {
+                assert !t1.body_text()?.contains("TOP-SECRET")
+            }
+
+            let t2: http.TestRes = get_res("/assets/../../etc/passwd")
+            assert t2.status != 200u16
+            if t2.body.len() > 0u64 {
+                assert !t2.body_text()?.contains("root:")
+            }
+
+            let t3: http.TestRes = get_res("/assets/%2e%2e/secret.txt")
+            assert t3.status != 200u16
+            if t3.body.len() > 0u64 {
+                assert !t3.body_text()?.contains("TOP-SECRET")
+            }
+
+            let t4: http.TestRes = get_res("/assets/..%2fsecret.txt")
+            assert t4.status != 200u16
+            if t4.body.len() > 0u64 {
+                assert !t4.body_text()?.contains("TOP-SECRET")
+            }
+
+            let t5: http.TestRes = get_res("/assets//secret.txt")
+            assert t5.status != 200u16
+            if t5.body.len() > 0u64 {
+                assert !t5.body_text()?.contains("TOP-SECRET")
+            }
+
+            let t6: http.TestRes = get_res("/assets/secret.txt")
+            assert t6.status == 404u16
+            assert !t6.body_text()?.contains("TOP-SECRET")
+        }
+    }
+}

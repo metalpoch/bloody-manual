@@ -7,7 +7,7 @@
     "owner": "Metalpoch",
     "repository": "https://github.com/metalpoch/bloody-manual",
     "license": "MIT",
-    "version": "v0.0.1"
+    "version": "v1.0.0"
   },
   "scope": {
     "problem": "Enseñar a trabajar con el lenguaje de programación Blood y sus buenas prácticas mediante un tutorial web interactivo.",

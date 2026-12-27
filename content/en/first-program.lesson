@@ -1,0 +1,196 @@
+---
+slug: first-program
+level: 0
+order: 2
+minutes: 10
+title: Your first program
+summary: Create a project, understand package.blood, main, provide, tests and build commands.
+---
+
+## Objective
+
+In this lesson you will create a Blood project, read its manifest, write a program that
+prints a line, add a real test, and run, test and build it. You will also understand what
+`namespace`, `pub fn main`, `provide { std.sys.Host }` and `?` are doing in that first
+program.
+
+## Create the project
+
+From a directory where you keep your code:
+
+```sh
+blood new hello
+cd hello
+```
+
+The generated package has this shape:
+
+```text
+hello/
+├── package.blood
+├── main.blood
+└── ...
+```
+
+For this manual and many real projects, move `main.blood` into `src/`:
+
+```text
+hello/
+├── package.blood
+└── src/
+    └── main.blood
+```
+
+Blood discovers all `.blood` files in the package, so both layouts work. The package name
+and namespace are what matter, not the folder depth.
+
+## Read `package.blood`
+
+`package.blood` is the manifest. A minimal version looks like this:
+
+```blood
+Package {
+    name: "hello"
+    version: "0.1.0"
+    entry: "hello.main"
+}
+```
+
+- `name` is the package name (`hello`).
+- `version` is a semantic version for your project.
+- `entry` is the default program that `blood run` and `blood build` use (`hello.main` means
+  the `main` function in namespace `hello`).
+- Later lessons add `deps`, `grants`, `caps` and `ffi`. For now the defaults are enough.
+
+## Write the program
+
+Replace the contents of `src/main.blood` with this program:
+
+```blood
+namespace hello
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        std.sys.Stdio.write_out("Hello, Blood!\n")?
+    }
+}
+```
+
+What each line means:
+
+- `namespace hello` opens the namespace for this file. Blood has no import statements: you
+  call items by their full path such as `std.sys.Stdio.write_out`, or use `@prelude` names
+  such as `Vec` and `Option` directly.
+- `pub fn main()` is the program entry point. `pub` exports it from the namespace and
+  package. `main` returns `()` here, or `u8` when you want an explicit exit status.
+- `fails { std.sys.IoError }` declares that this function can fail with an I/O error. The
+  caller, or the runtime at the top of the program, receives that failure as data.
+- `provide { std.sys.Host } { ... }` supplies the host bundle that includes standard
+  output, files, environment variables and process services. Inside this block, the body
+  can use `std.sys.Stdio`.
+- `std.sys.Stdio.write_out(...)` writes bytes to stdout and returns a failure-capable
+  result. The `?` operator propagates a failure to the caller instead of ignoring it.
+
+There are no semicolons at the end of statements. A newline followed by a block or another
+statement is enough.
+
+## Tests and `dbg`
+
+Add a helper and a test to the same file:
+
+```blood
+pub fn greeting(name: str) -> str {
+    "Hello, $name!"
+}
+
+test "greeting includes the name" {
+    assert greeting("Blood") == "Hello, Blood!"
+    let shown = dbg(greeting("manual"))
+    assert shown == "Hello, manual!"
+}
+```
+
+Notes:
+
+- `fn greeting(name: str) -> str` declares a normal function. Its body is a single tail
+  expression, `"Hello, $name!"`, which becomes the return value.
+- `$name` interpolates the parameter into the string. For bigger expressions use
+  `${expression}`.
+- `test "greeting includes the name" { ... }` is a test case. `blood test` runs every test
+  in the package and reports pass/fail counts.
+- `assert` checks a condition and fails the test with a message. `dbg(expr)` prints the
+  value and returns it, which makes it handy while learning.
+- Tests can use `?` directly: if a failure is raised inside a test, that test fails.
+
+The same idea runs in the browser playground as a `bloodrun` block:
+
+```bloodrun
+fn double(n: u64) -> u64 {
+    n * 2
+}
+
+fn greet(name: str, times: u64) -> str {
+    "Hello, $name! You asked for ${double(times)} greetings."
+}
+
+test "functions and interpolation" {
+    assert double(21) == 42
+    assert greet("Blood", 2) == "Hello, Blood! You asked for 4 greetings."
+    let shown = dbg(double(5))
+    assert shown == 10
+}
+```
+
+## Test, run and build
+
+From the project directory:
+
+```sh
+blood test
+blood run
+blood build hello.main -o hello
+./hello
+```
+
+`blood test` should pass your test and print a summary. `blood run` builds and executes
+`hello.main`, printing:
+
+```text
+Hello, Blood!
+```
+
+The build command writes the `hello` binary, and running it produces the same line. When
+`main` fails and the failure is not caught, Blood prints a failure message and exits with
+status 1.
+
+If you add `hello.greeting` from another file in the same namespace, you can call it by its
+full name `hello.greeting(...)`; inside namespace `hello` the bare name `greeting(...)` also
+works. Items marked `priv` are visible to their file and namespace peers; with neither `pub`
+nor `priv`, items are currently public, but explicit visibility is recommended.
+
+## How `main`, failures and `provide` fit together
+
+A program has a root, `main`. Services that the program uses, such as `std.sys.Stdio` or
+`std.sys.Fs`, are provided at that root. In tests, you can provide test layers instead, for
+example capturing output with `std.sys.Stdio.Capture`. Later lessons go deeper into
+`needs`, `fails` and `provide`; the pattern to remember now is:
+
+```text
+provide { service } { use it with ? }
+```
+
+If you forget `provide { std.sys.Host }` in this first program, the compiler reports a
+service-wiring error and tells you what is missing. That is the compiler helping you keep
+dependencies explicit.
+
+## Practice
+
+1. Change the greeting to include your name and run `blood test` and `blood run` again.
+2. Add a second test that checks the length of `greeting("Blood")`.
+3. Change `main` so it returns `u8`: return `0` after writing the line and make sure
+   `blood build` and `./hello` still work.
+4. In the [playground](/{{lang}}/playground), modify the `bloodrun` block to greet two
+   different names and check the test summary.
+
+When you can edit and run the project comfortably, continue to
+[Essential syntax](/{{lang}}/syntax).

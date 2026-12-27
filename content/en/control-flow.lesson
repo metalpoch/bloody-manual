@@ -1,0 +1,276 @@
+---
+slug: control-flow
+level: 1
+order: 5
+minutes: 12
+title: Control flow
+summary: if/else expressions, exhaustive match, ranges, for loops and stateful loop.
+---
+
+## Objective
+
+You will learn how Blood makes decisions and repeats work: `if`/`else` as expressions,
+exhaustive `match` with guards, the `is` operator and `let ... else`, `for` over ranges and
+collections, `while`, and the stateful `loop (...)` form with `break` and `continue`.
+
+## `if` and `else`
+
+In Blood, `if` is an expression. When both branches produce a value, the `if` has that
+value:
+
+```blood
+let score: u64 = 85
+let grade = if score >= 90 {
+    "A"
+} else if score >= 80 {
+    "B"
+} else {
+    "C"
+}
+```
+
+- Parentheses around the condition are not required.
+- An `if` without `else` produces `()`, so use it as a statement.
+- Blocks may contain multiple statements; the last expression is the block value.
+- There are no semicolons after statements.
+
+## `match`
+
+`match` selects one arm based on patterns. It must cover every possible value, and guards
+add an extra condition:
+
+```blood
+pub fn classify(n: i64) -> str {
+    match n {
+        x if x < 0 => "negative",
+        0 => "zero",
+        1 | 2 | 3 => "small",
+        _ => "large",
+    }
+}
+```
+
+- Patterns can match literals, enum variants, tuples and bindings.
+- `1 | 2 | 3` combines patterns.
+- `_` matches anything without binding it.
+- Guards such as `x if x < 0` can only read values; they cannot mutate, move or fail.
+- `match` arms are separated by commas; a trailing comma is allowed.
+
+For enums, destructure payloads in the pattern:
+
+```blood
+let area = match shape {
+    .Empty => 0.0,
+    .Circle(r) => 3.14159 * r * r,
+    .Rect { w, h } => w * h,
+}
+```
+
+`match move value` consumes the value when binding non-`Copy` payloads; otherwise the
+payload is copied. Use `..` in struct patterns to ignore remaining fields, for example
+`Row { a, .. }`.
+
+## The `is` operator and `let ... else`
+
+`is` tests a single pattern and binds fields:
+
+```blood
+let maybe: Option<u64> = .Some(7)
+if maybe is .Some(v) {
+    let shown = dbg(v)
+    assert shown == 7
+}
+```
+
+You can also destructure with `let ... else`:
+
+```blood
+pub fn require_value(maybe: Option<u64>) -> u64 {
+    let .Some(v) = maybe else { return 0 }
+    v
+}
+```
+
+The `else` block must leave the current scope, usually with `return`, `break` or `continue`.
+`is` takes no tuple patterns; for pairs use `match (a, b) { (.Some(x), .Some(y)) => ... }`.
+
+## `for` loops
+
+Ranges are written with `..` for an exclusive upper bound and `..=` for an inclusive one:
+
+```blood
+let total: u64 = 0
+for i in 1..=5 {
+    total += i
+}
+assert total == 15
+```
+
+`for` also walks arrays, slices, `Vec`s and standard iterators:
+
+```blood
+let nums: [u64; 4] = [4, 8, 15, 16]
+let sum: u64 = 0
+for n in nums {
+    sum += n
+}
+assert sum == 43
+```
+
+Ownership controls how the loop touches the collection:
+
+| Form | Meaning |
+|------|---------|
+| `for x in xs` | Borrows each element (reads it) |
+| `for x in mut xs` | Borrows mutably; `x` can be written in place |
+| `for x in move xs` | Consumes the collection and yields owned elements |
+
+Inside a `for` loop, `continue` jumps to the next iteration and `break` leaves the loop.
+Both are allowed inside nested `if`, `match` and blocks.
+
+## `while` and stateful `loop`
+
+`while cond { ... }` repeats as long as a condition is true:
+
+```blood
+let i: u64 = 0
+while i < 3 {
+    i += 1
+}
+```
+
+For loops with state and a value, use `loop` with named state. Every path must end in
+`continue(...)` (carrying the next state) or `break value`:
+
+```blood
+pub fn sum_to(n: u64) -> u64 {
+    loop (i: u64 = 0, total: u64 = 0) {
+        if i > n {
+            break total
+        }
+        continue(i + 1, total + i)
+    }
+}
+```
+
+The state names are in scope inside the loop body, and `break value` becomes the value of
+the whole `loop` expression. A plain `break` produces `()`.
+
+## Complete example
+
+```blood
+namespace control_demo
+
+pub fn classify(n: i64) -> str {
+    match n {
+        x if x < 0 => "negative",
+        0 => "zero",
+        1 | 2 | 3 => "small",
+        _ => "large",
+    }
+}
+
+pub fn first_above(xs: [u64], limit: u64) -> Option<u64> {
+    for x in xs {
+        if x > limit {
+            return .Some(x)
+        }
+    }
+    .None
+}
+
+pub fn sum_to(n: u64) -> u64 {
+    loop (i: u64 = 0, total: u64 = 0) {
+        if i > n { break total }
+        continue(i + 1, total + i)
+    }
+}
+
+test "control flow" {
+    assert classify(-3) == "negative"
+    assert classify(0) == "zero"
+    assert classify(2) == "small"
+    assert classify(99) == "large"
+
+    let nums: [u64; 5] = [4, 8, 15, 16, 23]
+    assert first_above(nums, 10) == .Some(15)
+    assert first_above(nums, 100) == .None
+
+    let total: u64 = 0
+    for i in 1..=5 {
+        total += i
+    }
+    assert total == 15
+
+    let evens: u64 = 0
+    for i in 0..10 {
+        if i % 2 != 0 { continue }
+        if i > 6 { break }
+        evens += 1
+    }
+    assert evens == 4
+
+    assert sum_to(4) == 10
+
+    let points: u64 = 0
+    for x in move nums {
+        points += x
+    }
+    assert points == 66
+
+    let maybe: Option<u64> = .Some(9)
+    let .Some(v) = maybe else { return }
+    assert v == 9
+}
+```
+
+## Playground example
+
+```bloodrun
+fn classify(n: u64) -> str {
+    if n == 0 {
+        "zero"
+    } else if n % 2 == 0 {
+        "even"
+    } else {
+        "odd"
+    }
+}
+
+fn sum_even_below(limit: u64) -> u64 {
+    let total: u64 = 0
+    for i in 0..limit {
+        if i % 2 != 0 { continue }
+        if total > 20 { break }
+        total += i
+    }
+    total
+}
+
+test "if expressions and for loops" {
+    assert classify(0) == "zero"
+    assert classify(4) == "even"
+    assert classify(7) == "odd"
+    assert sum_even_below(10) == 20
+    assert sum_even_below(12) == 30
+    let countdown: u64 = 0
+    for i in 1..=4 {
+        countdown += i
+    }
+    assert countdown == 10
+}
+```
+
+`while` and the stateful `loop` are not part of the playground subset; validate them with
+`blood test` in a local project.
+
+## Practice
+
+1. Write `count_multiples(limit: u64, d: u64) -> u64` using a `for` range and `if`.
+2. Write `first_divisor(n: u64) -> Option<u64>` that returns the smallest divisor of `n`
+   greater than 1, using `return` inside a loop or `break` with a value.
+3. Rewrite `sum_to` with `while` instead of `loop` and compare the results in a test.
+4. Add a `match` that handles a tuple `(Option<u64>, Option<u64>)` and returns the sum of
+   `Some` values, treating `None` as `0`. Confirm it is exhaustive.
+
+Continue with [Functions, methods and closures](/{{lang}}/functions).

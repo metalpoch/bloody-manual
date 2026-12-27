@@ -1,0 +1,129 @@
+---
+slug: first-program
+level: 0
+order: 2
+minutes: 10
+title: Tu primer programa
+summary: Crea un proyecto Blood, organiza src y namespace, y ejecuta test, run y build.
+---
+**Objetivo:** crear un proyecto Blood completo desde cero, entender `package.blood`, el
+namespace, `pub fn main`, los tests y el flujo `blood test` → `blood run` → `blood build`.
+
+## Crear el proyecto
+
+Empieza con un paquete nuevo. `blood new` crea el manifiesto y un archivo de ejemplo; aquí
+organizaremos el código en `src/main.blood`, que Blood descubre automáticamente dentro del
+paquete.
+
+```sh
+blood new saludo
+cd saludo
+```
+
+El manifiesto `package.blood` declara el nombre, la versión y la entrada por defecto. El
+`entry` usa el formato `<namespace>.main`; debe coincidir con el `namespace` del archivo que
+define `main`.
+
+```blood
+Package {
+    name: "saludo"
+    version: "0.1.0"
+    entry: "saludo.main"
+}
+```
+
+Borra el `main.blood` de ejemplo y crea `src/main.blood` con este contenido:
+
+```blood
+namespace saludo
+
+pub fn saludar(nombre: str) -> str {
+    "Hola, $nombre"
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            let nombre = "Blood"
+            let linea = saludar(nombre)
+            std.sys.Stdio.write_out(linea)?
+            std.sys.Stdio.write_out("\n")?
+            0
+        } catch {
+            std.sys.IoError { .. } => 1,
+        }
+    }
+}
+
+test "saluda" {
+    assert saludar("Blood") == "Hola, Blood"
+}
+```
+
+## Qué hace este programa
+
+- `namespace saludo` abre un espacio de nombres para el archivo; no hay imports y los
+  símbolos de la librería estándar se escriben con su ruta completa (`std.sys.Stdio`).
+- `saludar` es una función pública que recibe un `str` prestado y devuelve un `str` nuevo con
+  interpolación `"Hola, $nombre"`.
+- `main` devuelve un `u8`: `0` significa éxito y `1` error controlado. `provide { std.sys.Host }`
+  entrega las capas del sistema (entre ellas `Stdio`, `Fs`, `Env` y `Process`).
+- `std.sys.Stdio.write_out` escribe bytes UTF-8 y puede fallar con `std.sys.IoError`; el
+  operador `?` propaga ese fallo hasta el `try`/`catch` que devuelve `1`.
+- `test "saluda"` es una prueba real que ejecuta el compilador con `blood test`.
+- No hay punto y coma al final de las sentencias.
+
+## Probar, ejecutar y construir
+
+Ejecuta las pruebas, el programa y una build nativa:
+
+```sh
+blood test
+blood run
+blood build saludo.main -o hola
+./hola
+```
+
+Salida esperada de `blood test` (resumen en verde, 1 prueba):
+
+```text
+ok ... passed=1 failed=0
+```
+
+Salida esperada de `blood run` y `./hola`:
+
+```text
+Hola, Blood
+```
+
+Puedes inspeccionar el manifiesto con `blood check` en cualquier momento; `blood check`
+comprueba tipos, efectos y servicios sin ejecutar el programa.
+
+## Práctica en el playground
+
+Antes de seguir, ejecuta este fragmento en el [playground](/{{lang}}/playground) o guárdalo
+como prueba en tu proyecto. Usa solo el subconjunto didáctico del playground: funciones,
+`let`, `if`, `for`, `assert` y `dbg`.
+
+```bloodrun
+fn doble(n: u64) -> u64 {
+    n * 2
+}
+
+test "primer programa ejecutable" {
+    assert doble(21) == 42
+    dbg(doble(5))
+    assert doble(1) == 2
+}
+```
+
+Salida esperada en el playground:
+
+```text
+dbg: 10
+ok   primer programa ejecutable
+summary: 1 passed, 0 failed
+```
+
+Prueba a cambiar `doble` para que sume `1` en lugar de multiplicar y ajusta las aserciones.
+Cuando tengas tu proyecto ejecutando, continúa con [sintaxis esencial](/{{lang}}/syntax).
