@@ -1,0 +1,318 @@
+namespace bloody_engine
+
+priv fn exec_str(src: str) -> EvalOut {
+    let bytes = std.bytes.of_str(src)
+    execute(bytes)
+}
+
+priv fn has(hay: str, needle: str) -> bool {
+    hay.contains(needle)
+}
+
+test "lexer literals, operators and comments" {
+    let lx = lex(b"fn f(a: u64) -> u64 { 1_000 + 2.5 } // comentario\n")
+    assert lx.ok
+    let ints = 0u64
+    let floats = 0u64
+    for t in lx.tokens {
+        if t.kind == TK_INT { ints += 1 }
+        if t.kind == TK_FLOAT { floats += 1 }
+    }
+    assert ints == 1u64
+    assert floats == 1u64
+}
+
+test "lexer scans interpolation braces and strings" {
+    let lx = lex(b"\"hola $name ${a + \"x\"}\"")
+    assert lx.ok
+    assert lx.tokens.len() == 2u64
+    assert lx.tokens[0].kind == TK_STR
+}
+
+test "lexer reports unterminated string with location" {
+    let lx = lex(b"fn f() {\n    \"abc\n}")
+    assert !lx.ok
+    assert lx.err == "unterminated string literal"
+    assert lx.line == 2u64
+}
+
+test "parser syntax error has line and column" {
+    let r = exec_str(r#"fn f() -> u64 {
+    let x ="#)
+    assert r.code == 1i32
+    assert has(r.text, "line 2")
+    assert has(r.text, "col ")
+}
+
+test "parser rejects removed let mut" {
+    let r = exec_str(r#"test "x" {
+    let mut y = 1
+}
+"#)
+    assert r.code == 1i32
+    assert has(r.text, "error:")
+}
+
+test "precedence and parentheses" {
+    let r = exec_str(r#"test "prec" {
+    assert 1 + 2 * 3 == 7
+    assert (1 + 2) * 3 == 9
+    assert -4 + 10 / 2 == 1
+    assert !false && (2 < 3 || false)
+    assert 5 % 2 == 1
+}
+"#)
+    assert r.code == 0i32
+    assert has(r.text, "ok   prec")
+    assert has(r.text, "summary: 1 passed, 0 failed")
+}
+
+test "content section 6 valid example" {
+    let r = exec_str(r#"fn suma(a: u64, b: u64) -> u64 {
+    a + b
+}
+
+test "suma básica" {
+    assert suma(2, 3) == 5
+    dbg(suma(10, 20))
+    assert "hola".len() == 4
+}
+"#)
+    assert r.code == 0i32
+    assert r.text == "dbg: 30\nok   suma básica\nsummary: 1 passed, 0 failed\n"
+}
+
+test "functions and recursion" {
+    let r = exec_str(r#"pub fn fact(n: u64) -> u64 {
+    if n == 0 { 1 } else { n * fact(n - 1) }
+}
+
+fn fib(n: u64) -> u64 {
+    if n < 2 {
+        return n
+    }
+    fib(n - 1) + fib(n - 2)
+}
+
+test "rec" {
+    assert fact(6) == 720
+    assert fib(10) == 55
+}
+"#)
+    assert r.code == 0i32
+    assert has(r.text, "ok   rec")
+}
+
+test "if as expression and statement" {
+    let r = exec_str(r#"fn pick(b: bool) -> i64 {
+    let v = if b { 10 } else if false { 20 } else { 30 }
+    v
+}
+
+test "if" {
+    assert pick(true) == 10
+    assert pick(false) == 30
+    let n = 0
+    if 2 > 1 {
+        n = 5
+    } else {
+        n = 9
+    }
+    assert n == 5
+}
+"#)
+    assert r.code == 0i32
+    assert has(r.text, "ok   if")
+}
+
+test "for ranges with break and continue" {
+    let r = exec_str(r#"test "loops" {
+    let s = 0
+    for i in 0..5 {
+        if i == 2 { continue }
+        s += i
+    }
+    assert s == 8
+    let x = 0
+    for i in 0..=3 {
+        x += i
+    }
+    assert x == 6
+    let y = 0
+    for i in 0..100 {
+        if i == 4 { break }
+        y += 1
+    }
+    assert y == 4
+}
+"#)
+    assert r.code == 0i32
+    assert has(r.text, "ok   loops")
+}
+
+test "strings, escapes, interpolation and len" {
+    let r = exec_str(r#"fn greet(name: str) -> str {
+    "hola $name! len=${name.len()}"
+}
+
+test "str" {
+    assert greet("blood") == "hola blood! len=5"
+    assert "a\nb\t\"c\\".len() == 7
+    assert "$$" == "$"
+    assert "5$".len() == 2
+    assert "áé".len() == 4
+}
+"#)
+    assert r.code == 0i32
+    assert has(r.text, "ok   str")
+}
+
+test "builtins and dbg capture" {
+    let r = exec_str(r#"test "builtins" {
+    assert std.text.show(42) == "42"
+    assert std.text.show(true) == "true"
+    assert std.text.show(3.5) == "3.5"
+    assert std.num.min(3, 7) == 3
+    assert std.num.max(3, 7) == 7
+    assert std.num.clamp(12, 0, 10) == 10
+    assert std.num.clamp(-2, 0, 10) == 0
+    assert dbg(7) == 7
+}
+"#)
+    assert r.code == 0i32
+    assert r.text == "dbg: 7\nok   builtins\nsummary: 1 passed, 0 failed\n"
+}
+
+test "compound assignment and floats" {
+    let r = exec_str(r#"test "assign" {
+    let x = 5
+    x *= 2
+    x -= 1
+    x /= 3
+    x %= 2
+    assert x == 1
+    let f: f64 = 1.5 + 2.0
+    assert f == 3.5
+    assert -f == -3.5
+}
+"#)
+    assert r.code == 0i32
+    assert has(r.text, "ok   assign")
+}
+
+test "multiple tests and assertion failure detail" {
+    let ok = exec_str(r#"test "a" { assert true }
+test "b" { assert true }
+"#)
+    assert ok.code == 0i32
+    assert has(ok.text, "summary: 2 passed, 0 failed")
+
+    let bad = exec_str(r#"test "a" { assert true }
+test "b" {
+    let x = 1
+    assert x == 2
+}
+test "c" { assert true }
+"#)
+    assert bad.code == 1i32
+    assert has(bad.text, "ok   a")
+    assert has(bad.text, "FAIL b: assertion failed: x == 2")
+    assert has(bad.text, "ok   c")
+    assert has(bad.text, "summary: 2 passed, 1 failed")
+}
+
+test "runtime errors are recoverable and fail the test" {
+    let r = exec_str(r#"test "z" {
+    let a = 1
+    let b = 0
+    assert a / b == 0
+}
+"#)
+    assert r.code == 1i32
+    assert has(r.text, "FAIL z: runtime error: division by zero")
+
+    let undef = exec_str(r#"test "u" { assert nope == 1 }
+"#)
+    assert undef.code == 1i32
+    assert has(undef.text, "runtime error")
+}
+
+test "step budget returns state 2" {
+    let r = exec_str(r#"test "inf" {
+    for i in 0..1000000 {
+        let x = i
+    }
+}
+"#)
+    assert r.code == 2i32
+    assert has(r.text, "step limit")
+}
+
+test "call depth limit returns state 1 without trap" {
+    let r = exec_str(r#"fn down(n: u64) -> u64 {
+    down(n + 1)
+}
+test "deep" {
+    assert down(0) == 0
+}
+"#)
+    assert r.code == 1i32
+    assert has(r.text, "call depth exceeded")
+}
+
+test "integer overflow is a runtime error" {
+    let r = exec_str(r#"test "ov" {
+    let x = 9223372036854775807
+    let y = x + 1
+    assert y > 0
+}
+"#)
+    assert r.code == 1i32
+    assert has(r.text, "integer overflow")
+}
+
+test "output is capped to 64 KiB" {
+    let r = exec_str(r#"test "spam" {
+    for i in 0..12000 {
+        dbg(i)
+    }
+    assert true
+}
+"#)
+    assert r.code == 0i32
+    assert r.text.len() == 65536u64
+    assert std.bytes.is_valid_utf8(std.bytes.of_str(r.text))
+}
+
+test "invalid constructs are rejected with state 1" {
+    let a = exec_str(r#"struct S { x: u64 }
+"#)
+    assert a.code == 1i32
+    let b = exec_str(r#"test "x" {
+    let x = 1;
+}
+"#)
+    assert b.code == 1i32
+    let c = exec_str(r#"fn f( -> u64 { 1 }
+"#)
+    assert c.code == 1i32
+}
+
+test "run ABI writes little-endian length and truncates safely" {
+    let src = std.bytes.of_str(r#"test "abi" { assert true }
+"#)
+    let buf: [u8; 16] = [0u8; 16]
+    let rc = run(src, mut buf)
+    assert rc == 0i32
+    let n = (buf[0].to_u64()) | (buf[1].to_u64() << 8u64) | (buf[2].to_u64() << 16u64) | (buf[3].to_u64() << 24u64)
+    assert n == 12u64
+    let tiny: [u8; 8] = [0u8; 8]
+    let rc2 = run(src, mut tiny)
+    assert rc2 == 0i32
+    let n2 = (tiny[0].to_u64()) | (tiny[1].to_u64() << 8u64) | (tiny[2].to_u64() << 16u64) | (tiny[3].to_u64() << 24u64)
+    assert n2 == 4u64
+    let zero: [u8; 2] = [0u8; 2]
+    let rc3 = run(src, mut zero)
+    assert rc3 == 0i32
+    assert zero[0] == 0u8 && zero[1] == 0u8
+}
