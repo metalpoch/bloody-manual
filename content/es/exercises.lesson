@@ -1,0 +1,362 @@
+---
+slug: exercises
+level: 2
+order: 10
+minutes: 20
+title: Ejercicios prácticos
+summary: Seis ejercicios progresivos con objetivo, código inicial, resultado esperado, pista y solución.
+---
+**Objetivo:** consolidar funciones, control de flujo, cadenas, errores/ownership y un reto
+final escribiendo programas pequeños y verificándolos con `assert` y `blood test`.
+
+Resuelve cada ejercicio en un archivo de un proyecto Blood (por ejemplo `src/main.blood`) y
+ejecuta `blood test`. Los bloques `bloodrun` se pueden pegar además en el
+[playground](/{{lang}}/playground). Para cada ejercicio tienes el objetivo, el enunciado, un
+código inicial, el resultado esperado, una pista y la solución o criterios de verificación.
+
+## Ejercicio 1 — Funciones y recursión
+
+**Objetivo:** escribir una función recursiva con caso base y llamada correcta.
+
+**Enunciado:** implementa `potencia(base: u64, exp: u64) -> u64` que calcule
+`base^exp` sin usar `pow`; asume que el resultado cabe en `u64`.
+
+Código inicial:
+
+```blood
+fn potencia(base: u64, exp: u64) -> u64 {
+    // Completa: caso base exp == 0 y llamada recursiva
+    0
+}
+```
+
+Resultado esperado: `potencia(2, 0) == 1`, `potencia(2, 10) == 1024`,
+`potencia(3, 4) == 81`.
+
+Pista: si `exp == 0` devuelve `1`; en otro caso multiplica `base` por
+`potencia(base, exp - 1)`.
+
+Solución (`bloodrun`):
+
+```bloodrun
+fn potencia(base: u64, exp: u64) -> u64 {
+    if exp == 0 {
+        1
+    } else {
+        base * potencia(base, exp - 1)
+    }
+}
+
+test "ejercicio 1: potencia recursiva" {
+    assert potencia(2, 0) == 1
+    assert potencia(2, 10) == 1024
+    assert potencia(3, 4) == 81
+}
+```
+
+## Ejercicio 2 — Control de flujo con for y break
+
+**Objetivo:** combinar rangos, `continue`, `break` y acumuladores.
+
+**Enunciado:** implementa `suma_pares(n)` que sume los pares de `1..=n`, y
+`primer_multiplo_de_7(n)` que devuelva el primer múltiplo de 7 en `1..=n` o `0` si no existe.
+
+Código inicial:
+
+```blood
+fn suma_pares(n: u64) -> u64 {
+    // Completa: recorre 1..=n y salta los impares con continue
+    0
+}
+
+fn primer_multiplo_de_7(n: u64) -> u64 {
+    // Completa: recorre 1..=n y sal con break al encontrarlo
+    0
+}
+```
+
+Resultado esperado: `suma_pares(10) == 30`, `primer_multiplo_de_7(100) == 7`,
+`primer_multiplo_de_7(5) == 0`.
+
+Pista: en `suma_pares` usa `if i % 2 == 1 { continue }`; en el otro guarda el hallazgo en una
+variable y usa `break`.
+
+Solución (`bloodrun`):
+
+```bloodrun
+fn suma_pares(n: u64) -> u64 {
+    let total: u64 = 0
+    for i in 1..=n {
+        if i % 2 == 1 {
+            continue
+        }
+        total += i
+    }
+    total
+}
+
+fn primer_multiplo_de_7(n: u64) -> u64 {
+    let hallado: u64 = 0
+    for i in 1..=n {
+        if i % 7 == 0 {
+            hallado = i
+            break
+        }
+    }
+    hallado
+}
+
+test "ejercicio 2: control de flujo" {
+    assert suma_pares(10) == 30
+    assert primer_multiplo_de_7(100) == 7
+    assert primer_multiplo_de_7(5) == 0
+}
+```
+
+## Ejercicio 3 — Cadenas e interpolación
+
+**Objetivo:** devolver textos con `if` como expresión e interpolar variables.
+
+**Enunciado:** implementa `etiqueta(n: u64) -> str` que devuelva `"par N"` o `"impar N"`
+según corresponda, y `saludo(nombre: str) -> str` que devuelva `"Hola, nombre"`.
+
+Código inicial:
+
+```blood
+fn etiqueta(n: u64) -> str {
+    // Completa: usa $n dentro de una cadena
+    ""
+}
+
+fn saludo(nombre: str) -> str {
+    // Completa: interpola el nombre
+    ""
+}
+```
+
+Resultado esperado: `etiqueta(4) == "par 4"`, `etiqueta(7) == "impar 7"`,
+`etiqueta(12).len() == 6`, `saludo("Ada").len() == 9`.
+
+Pista: recuerda que no existe `+` para cadenas; usa `"par $n"`, `"impar $n"` y
+`"Hola, $nombre"`. `.len()` cuenta bytes UTF-8.
+
+Solución (`bloodrun`):
+
+```bloodrun
+fn etiqueta(n: u64) -> str {
+    if n % 2 == 0 {
+        "par $n"
+    } else {
+        "impar $n"
+    }
+}
+
+fn saludo(nombre: str) -> str {
+    "Hola, $nombre"
+}
+
+test "ejercicio 3: cadenas e interpolación" {
+    assert etiqueta(4) == "par 4"
+    assert etiqueta(7) == "impar 7"
+    assert etiqueta(12).len() == 6
+    assert saludo("Ada").len() == 9
+}
+```
+
+## Ejercicio 4 — Condiciones, años bisiestos y días del mes
+
+**Objetivo:** combinar condiciones booleanas y ramas anidadas en funciones puras.
+
+**Enunciado:** implementa `es_bisiesto(anio: u64) -> bool` con la regla gregoriana
+(divisible por 4, salvo los siglos que no son múltiplos de 400) y
+`dias_del_mes(mes: u64, anio: u64) -> u64` para los meses `1..=12`.
+
+Código inicial:
+
+```blood
+fn es_bisiesto(anio: u64) -> bool {
+    // Completa: % 4, % 100 y % 400 combinados con && y ||
+    false
+}
+
+fn dias_del_mes(mes: u64, anio: u64) -> u64 {
+    // Completa: febrero depende de es_bisiesto; meses de 30 y de 31
+    0
+}
+```
+
+Resultado esperado: `es_bisiesto(2024)` verdadero, `es_bisiesto(1900)` falso,
+`es_bisiesto(2000)` verdadero, `dias_del_mes(2, 2024) == 29`,
+`dias_del_mes(2, 2023) == 28`, `dias_del_mes(4, 2025) == 30`,
+`dias_del_mes(12, 2025) == 31`.
+
+Pista: para febrero llama a `es_bisiesto(anio)`; los meses con 30 días son 4, 6, 9 y 11.
+
+Solución (`bloodrun`):
+
+```bloodrun
+fn es_bisiesto(anio: u64) -> bool {
+    (anio % 4 == 0 && anio % 100 != 0) || anio % 400 == 0
+}
+
+fn dias_del_mes(mes: u64, anio: u64) -> u64 {
+    if mes == 2 {
+        if es_bisiesto(anio) { 29 } else { 28 }
+    } else if mes == 4 || mes == 6 || mes == 9 || mes == 11 {
+        30
+    } else {
+        31
+    }
+}
+
+test "ejercicio 4: fechas y condiciones" {
+    assert es_bisiesto(2024)
+    assert !es_bisiesto(1900)
+    assert es_bisiesto(2000)
+    assert dias_del_mes(2, 2024) == 29
+    assert dias_del_mes(2, 2023) == 28
+    assert dias_del_mes(4, 2025) == 30
+    assert dias_del_mes(12, 2025) == 31
+}
+```
+
+## Ejercicio 5 — Ownership y errores (conceptual)
+
+**Objetivo:** razonar sobre movimientos de valores y diseñar una función que declara sus
+fallos en lugar de devolver códigos mágicos.
+
+**Enunciado:** observa el código inicial y responde: (a) ¿por qué se rechaza `let mut`?
+(b) ¿por qué la primera llamada a `consumir` debe llevar `move`? (c) ¿por qué la segunda
+llamada usa `c` después de moverlo? Corrige el programa para que `main` compile y devuelva
+`0`. Además, diseña `promedio(total: u64, cantidad: u64) -> u64 fails { ErrorDivision }` que
+lance `ErrorDivision.PorCero` si `cantidad == 0` y use `?` en `dividir`.
+
+Código inicial con errores:
+
+```blood
+struct Caja { valor: u64 }
+
+fn consumir(move c: Caja) -> u64 {
+    c.valor
+}
+
+pub fn main() -> u8 {
+    let mut c = Caja { valor: 3 }
+    let a = consumir(c)
+    let b = consumir(c)
+    a + b
+}
+```
+
+Resultado esperado: el programa corregido compila, `blood test` pasa y `promedio(20, 4)` da
+`5`, mientras que `promedio(10, 0)` falla con `ErrorDivision.PorCero` y se captura con
+`try`/`catch`.
+
+Pista: `let` ya es mutable; un parámetro `move` se consume en la llamada y tras mover `c` no
+puedes reutilizarlo. Puedes clonar antes de mover si necesitas dos valores. Para el promedio,
+declara `fails { ErrorDivision }` y propaga con `?`.
+
+Solución y criterios de verificación (debe compilar y pasar con `blood test`):
+
+```blood
+namespace ejemplo.ej5
+
+@derive(Eq, Show)
+pub struct Caja { pub valor: u64 }
+
+pub fn consumir(move c: Caja) -> u64 {
+    c.valor
+}
+
+pub fn main() -> u8 {
+    let c = Caja { valor: 3 }
+    let a = consumir(move c.clone())
+    let b = consumir(move c)
+    if a + b == 6 { 0 } else { 1 }
+}
+
+@derive(Copy, Eq, Show)
+pub enum ErrorDivision { PorCero }
+
+pub fn dividir(a: u64, b: u64) -> u64 fails { ErrorDivision } {
+    if b == 0 { fail ErrorDivision.PorCero }
+    a / b
+}
+
+pub fn promedio(total: u64, cantidad: u64) -> u64 fails { ErrorDivision } {
+    dividir(total, cantidad)?
+}
+
+test "solucion ejercicio 5" {
+    assert consumir(Caja { valor: 9 }) == 9
+    assert promedio(20, 4)? == 5
+    let fallo = try {
+        let _ = promedio(10, 0)?
+        false
+    } catch {
+        ErrorDivision.PorCero => true
+    }
+    assert fallo
+}
+```
+
+Criterios: sin `let mut`, sin reutilizar un valor movido, la función fallible declara
+`fails { ErrorDivision }`, usa `?` y la prueba cubre el camino correcto y el fallo.
+
+## Ejercicio 6 — Reto: MCD y MCM
+
+**Objetivo:** combinar recursión, condiciones y aritmética en dos funciones relacionadas.
+
+**Enunciado:** implementa `mcd(a, b)` con el algoritmo de Euclides y `mcm(a, b)` usando
+`mcd`; si alguno de los dos números es `0`, `mcm` devuelve `0`. Asume que el resultado cabe
+en `u64`.
+
+Código inicial:
+
+```blood
+fn mcd(a: u64, b: u64) -> u64 {
+    // Completa: si b == 0 devuelve a; si no, recursión con b y a % b
+    0
+}
+
+fn mcm(a: u64, b: u64) -> u64 {
+    // Completa: caso con cero y (a / mcd(a, b)) * b
+    0
+}
+```
+
+Resultado esperado: `mcd(48, 18) == 6`, `mcd(17, 5) == 1`, `mcm(4, 6) == 12`,
+`mcm(0, 6) == 0`.
+
+Pista: en `mcd`, el caso base es `b == 0`; en `mcm`, divide antes de multiplicar para evitar
+desbordamientos innecesarios.
+
+Solución (`bloodrun`):
+
+```bloodrun
+fn mcd(a: u64, b: u64) -> u64 {
+    if b == 0 {
+        a
+    } else {
+        mcd(b, a % b)
+    }
+}
+
+fn mcm(a: u64, b: u64) -> u64 {
+    if a == 0 || b == 0 {
+        0
+    } else {
+        (a / mcd(a, b)) * b
+    }
+}
+
+test "reto: MCD y MCM" {
+    assert mcd(48, 18) == 6
+    assert mcd(17, 5) == 1
+    assert mcm(4, 6) == 12
+    assert mcm(0, 6) == 0
+}
+```
+
+Cuando los seis ejercicios pasen `blood test`, continúa con las
+[aplicaciones reales](/{{lang}}/cli-app).

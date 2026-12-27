@@ -1,0 +1,139 @@
+---
+slug: syntax
+level: 1
+order: 3
+minutes: 15
+title: Sintaxis esencial
+summary: Namespaces, comentarios, let mutable, literales, interpolación, operadores, structs, enums y match.
+---
+**Objetivo:** leer y escribir Blood idiomático: comentarios, namespaces, visibilidad, variables,
+literales, cadenas interpoladas, operadores, `@derive`, structs, enums y pattern matching básico.
+
+## Reglas básicas del archivo
+
+Cada archivo `.blood` pertenece a un paquete y declara un `namespace` con ruta punteada. No hay
+imports: para usar algo de otro namespace escribes su ruta cualificada. Los comentarios son de
+línea (`//` y `///` para documentación); los bloques `/* ... */` no se aceptan. No se usan
+puntos y comas al final de las sentencias.
+
+```blood
+// Cada archivo declara su namespace y no usa imports.
+namespace ejemplo.sintaxis
+
+@derive(Copy, Eq, Show)
+pub enum Estado {
+    Activo,
+    Pausado { desde: u64 },
+}
+
+@derive(Copy, Eq, Show)
+pub struct Tarea {
+    pub id: u64,
+    pub estado: Estado = .Activo,
+}
+
+priv fn etiqueta(e: Estado) -> str {
+    match e {
+        .Activo => "activa",
+        .Pausado { desde } => "pausada desde $desde",
+    }
+}
+
+pub fn resumen(t: Tarea) -> str {
+    let id = t.id // `let` ya es mutable: no existe `let mut`.
+    "tarea $id: ${etiqueta(t.estado)}"
+}
+
+test "resumen de tareas" {
+    let t = Tarea { id: 7 }
+    assert resumen(t) == "tarea 7: activa"
+    let p = Tarea { id: 8, estado: .Pausado { desde: 3 } }
+    assert resumen(p) == "tarea 8: pausada desde 3"
+}
+```
+
+- `pub` exporta un elemento o campo; `priv` lo oculta a otros paquetes (y a otros archivos
+  según el caso). Escribe `pub` explícitamente en lo que forme parte de la API.
+- `let` crea una variable **mutable por defecto**. `let mut` es sintaxis vieja y se rechaza.
+- Los parámetros son préstamos de lectura salvo que lleven `mut` o `move` en la signatura y
+  en el sitio de llamada.
+- Los literales numéricos admiten sufijos (`42u64`, `3.14f64`) y separadores (`1_000`). Los
+  caracteres se escriben entre comillas simples (`'a'`, `'\n'`) y las cadenas con `"..."` o
+  `r"..."` para texto crudo.
+
+## Cadenas e interpolación
+
+Dentro de una cadena, `$nombre` inserta una variable sencilla y `${expresion}` inserta
+cualquier expresión. `$$` produce un carácter `$` literal. No existe el operador `+` para
+concatenar cadenas: usa interpolación o `push` sobre un `str` mutable.
+
+```blood
+let nombre = "Ada"
+let n: u64 = 4
+let mensaje = "Hola $nombre, tienes ${n + 1} mensajes"
+```
+
+## Operadores
+
+Blood usa la precedencia habitual: unarios `- ! ~`, luego `* / %`, después `+ -`, desplazamientos
+`<< >>`, bit a bit `& ^ |`, comparaciones `< <= > >= == !=`, `is`, lógicos `&& ||` y `??`.
+Los enteros comprueban el desbordamiento por defecto; `checked_add` devuelve un fallo y
+`wrapping_add` envuelve explícitamente. `/` trunca hacia cero y `%` toma el signo del operando
+izquierdo.
+
+## Patrones y control básico
+
+`if` y `match` son expresiones. `match` debe ser exhaustivo y admite guardas (`pat if cond`).
+Para un único caso puedes usar `if x is .Some(v) { ... }` o extraer con
+`let .Some(v) = x else { ... }`. Los detalles de bucles y patrones están en
+[control de flujo](/{{lang}}/control-flow).
+
+```blood
+fn es_par(n: u64) -> bool { n % 2 == 0 }
+
+fn clasificar(n: u64) -> str {
+    match n {
+        0 => "cero",
+        x if es_par(x) => "par",
+        _ => "impar",
+    }
+}
+```
+
+## Ejemplo ejecutable
+
+El playground acepta un subconjunto didáctico de Blood; este ejemplo usa variables, cadenas
+interpoladas, operadores, `assert` y `dbg`.
+
+```bloodrun
+namespace ejemplo
+
+test "sintaxis y operadores" {
+    let base: u64 = 10
+    let nombre = "Blood"
+    let mensaje = "Hola $nombre, base ${base + 5}"
+    assert mensaje.len() == 19
+    assert (base * 2 + 3) == 23
+    assert !(base > 20) && base != 0
+    let resto = base % 3
+    dbg(resto)
+    assert resto == 1
+}
+```
+
+Salida esperada:
+
+```text
+dbg: 1
+ok   sintaxis y operadores
+summary: 1 passed, 0 failed
+```
+
+## Práctica
+
+1. Cambia `base` a `11` y ajusta las aserciones del ejemplo ejecutable.
+2. Añade un enum `Prioridad` con variantes `Baja`, `Media` y `Alta { motivo: str }`, y una
+   función que lo convierta en texto con `match` exhaustivo.
+3. Comprueba que no queda ningún `;` en tus archivos y que `blood test` sigue en verde.
+
+Siguiente parada: [tipos, structs y enums](/{{lang}}/types).

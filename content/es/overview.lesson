@@ -1,0 +1,87 @@
+---
+slug: overview
+level: 0
+order: 0
+minutes: 5
+title: Descubre Blood
+summary: Qué es Blood, sus ideas clave y cómo recorrer este manual por niveles.
+---
+**Objetivo:** entender qué problema resuelve Blood, reconocer sus rasgos principales y saber
+cómo avanzar por el manual hasta construir aplicaciones reales.
+
+## Un lenguaje pequeño para aprender sistemas
+
+Blood es un lenguaje de programación compilado, de sintaxis concisa y sin recolector de
+basura, pensado para escribir programas nativos y también módulos WebAssembly. Su modelo de
+propiedad (`ownership`) hace explícito cuándo un valor se presta, se modifica o se mueve, y su
+sistema de efectos declara en cada función qué servicios necesita (`needs`), qué errores puede
+producir (`fails`) y qué implementaciones se inyectan con `provide`.
+
+Blood está en fase **pre-alpha** (la versión de este manual es `0.0.24`). El lenguaje y sus
+APIs cambian con frecuencia; además, su criptografía y TLS **no están auditados** y no deben
+usarse en producción. Este manual enseña la versión fijada para que los ejemplos sean
+reproducibles.
+
+Los rasgos que más verás a lo largo del curso son:
+
+- **Compilación nativa y a WebAssembly** con la misma base de lenguaje y sin dependencias
+  pesadas en tiempo de ejecución.
+- **Ownership sin GC**: préstamos por defecto, `mut`/`move` en la llamada y tipos `linear`
+  para recursos que deben consumirse exactamente una vez.
+- **Efectos explícitos**: `needs { Servicio }`, `fails { Error }` y `provide { Capa }`.
+- **Derivaciones**: `@derive(Copy, Eq, Show, std.Json, cli.Command, ...)` genera
+  implementaciones a partir de la forma del tipo.
+- **Sin imports**: cada archivo declara un `namespace` y se usan rutas cualificadas.
+
+## Tu primer vistazo a un programa Blood
+
+Un programa mínimo declara un namespace, puede usar `pub` para exportar y devuelve un código de
+salida `u8` desde `main`. Fíjate en que `let` ya es mutable: Blood no usa `let mut`.
+
+```blood
+namespace ejemplo
+
+pub fn doble(n: u64) -> u64 {
+    n * 2
+}
+
+pub fn main() -> u8 {
+    let x = doble(21)
+    if x == 42 { 0 } else { 1 }
+}
+```
+
+Para ejecutar Blood de verdad, con su compilador y su librería estándar, empieza por
+[la instalación](/{{lang}}/install). Más adelante puedes ejecutar ejemplos interactivos como
+el de la lección de [sintaxis esencial](/{{lang}}/syntax) directamente en el navegador,
+gracias al [playground](/{{lang}}/playground), un intérprete didáctico aislado en WebAssembly.
+
+## Cómo usar este manual
+
+El contenido está organizado en cuatro niveles progresivos:
+
+| Nivel | Nombre | Qué aprenderás |
+|------:|--------|----------------|
+| 0 | Fundamentos | Qué es Blood, instalación y tu primer programa |
+| 1 | Esenciales | Sintaxis, tipos, control de flujo, funciones, errores y efectos |
+| 2 | Sistemas | Ownership y memoria, librería estándar y ejercicios prácticos |
+| 3 | Aplicaciones | CLI, servidor HTTP, escritorio, ASM/FFI/WASM y playground |
+
+La ruta recomendada es lineal: completa [instalación](/{{lang}}/install) y
+[tu primer programa](/{{lang}}/first-program), sigue con los esenciales del nivel 1, practica
+con los [ejercicios](/{{lang}}/exercises) y termina construyendo aplicaciones reales. Cada
+lección incluye ejemplos, comandos y una sección de práctica; marca tu progreso en el
+navegador mientras avanzas.
+
+## Práctica integrada
+
+Antes de instalar nada, prueba a modificar el ejemplo anterior mentalmente: cambia `21` por
+`10` y comprueba qué devolvería `main`. Después abre la lección de
+[instalación](/{{lang}}/install) y prepara el entorno para ejecutar tus propios programas con
+`blood test` y `blood run`.
+
+¿Quieres explorar el proyecto oficial? Visita [blood-lang.org](https://blood-lang.org/), el
+[repositorio de Blood](https://github.com/anomalyco/blood) o el
+[repositorio de este manual](https://github.com/metalpoch/bloody-manual). Este tutorial es un
+proyecto abierto con licencia MIT y forma parte del ecosistema de
+[Keiber Up](https://keiberup.dev/).

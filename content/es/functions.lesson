@@ -1,0 +1,130 @@
+---
+slug: functions
+level: 1
+order: 6
+minutes: 15
+title: Funciones, métodos y cierres
+summary: Funciones, retorno tail, métodos T.f, cierres, genéricos y primeros needs/fails.
+---
+**Objetivo:** definir y componer funciones en Blood: retorno por expresión final, métodos con
+receptor, cierres que se pasan a colecciones, genéricos y la signatura con `needs`/`fails`.
+
+## Definición y retorno
+
+Una función declara parámetros con tipo y un tipo de retorno opcional (si se omite, devuelve
+`()`). El último expresión del bloque es el valor de retorno; también puedes usar `return`
+antes de tiempo.
+
+```blood
+pub fn doble(n: u64) -> u64 {
+    n * 2
+}
+
+pub fn absoluto(n: i64) -> i64 {
+    if n < 0 { return -n }
+    n
+}
+```
+
+Los parámetros son préstamos de lectura por defecto. Para modificar el argumento escribe
+`mut` en el parámetro y en la llamada; para tomar propiedad, `move` en ambos lados. El receptor
+de un método (`x.metodo()`) pasa automáticamente `mut` si el método lo pide.
+
+## Métodos
+
+Un método es una función cuyo primer parámetro es el tipo: se declara `fn Tipo.metodo(...)`
+y se llama con notación de punto. Puedes llamarlo también de forma cualificada con el nombre
+del tipo.
+
+```blood
+pub struct Contador { pub n: u64 = 0 }
+
+pub fn Contador.incrementar(mut c: Contador, paso: u64) -> u64 {
+    c.n += paso
+    c.n
+}
+
+test "incrementa un contador" {
+    let c = Contador {}
+    assert c.incrementar(2) == 2
+    assert c.incrementar(3) == 5
+}
+```
+
+## Cierres
+
+Un cierre se pasa directamente al lugar donde se usa, con sintaxis de llaves `{ x => ... }`.
+El tipo de una función que recibe un cierre se escribe `A -> B` para un parámetro prestado y
+`(A, B) -> C` para varios; los cierres sin argumentos se escriben `{ => ... }` o con la forma
+`retry() { ... }`. Un cierre puede capturar valores del entorno mientras se pasa directamente;
+si necesitas guardarlo en una variable o campo, solo puede ser `fn(...)` sin capturas, `needs`
+ni `fails` (los cierres son de segunda clase).
+
+```blood
+pub fn dobles_mayores(xs: Vec<u64>, limite: u64) -> Vec<u64> {
+    xs.filter { x => x > limite }.map { x => x * 2 }
+}
+```
+
+## Genéricos y efectos en la firma
+
+Los genéricos se infieren de los argumentos; escribe `<T>` explícitamente solo cuando nada
+más fije el tipo. La signatura completa coloca el retorno antes de los efectos:
+`fn f(x: T) -> U needs { S } fails { E }`.
+
+```blood
+pub fn maximo<T: std.Ord + std.Copy>(move a: T, move b: T) -> T {
+    match a.cmp(b) { .Less => b, _ => a }
+}
+
+pub fn con_fallos(n: u64) -> u64 fails { std.Overflow } {
+    n.checked_add(1)?
+}
+```
+
+`needs { S }` declara servicios que la función requiere (por ejemplo `std.sys.Stdio`) y
+`fails { E }` declara los errores que puede propagar; el `?` propaga el fallo al llamador.
+Los detalles de servicios, `provide` y `catch` están en
+[errores y efectos](/{{lang}}/errors-effects).
+
+## Ejemplo ejecutable: recursión
+
+Blood permite recursión; cada llamada usa la pila del proceso, así que para bucles muy
+profundos prefiere `loop` con `continue(...)`.
+
+```bloodrun
+fn fibonacci(n: u64) -> u64 {
+    if n <= 1 {
+        n
+    } else {
+        fibonacci(n - 1) + fibonacci(n - 2)
+    }
+}
+
+fn es_par(n: u64) -> bool { n % 2 == 0 }
+
+test "recursión y funciones" {
+    assert fibonacci(0) == 0
+    assert fibonacci(10) == 55
+    assert es_par(42) && !es_par(7)
+}
+```
+
+Salida esperada:
+
+```text
+ok   recursión y funciones
+summary: 1 passed, 0 failed
+```
+
+## Práctica
+
+1. Escribe una función recursiva `factorial(n: u64) -> u64` y pruébala con `n = 0, 1, 5, 10`.
+2. Crea un struct `Pila` con un `Vec<u64>` y métodos `apilar` y `desapilar` que muten el
+   receptor; comprueba el orden LIFO con `assert`.
+3. Usa `xs.filter { x => ... }` y `xs.map { x => ... }` para obtener los cuadrados de los
+   números pares de un `Vec<u64>`.
+4. Cambia `con_fallos` para que devuelva `Result<u64, std.Overflow>` o propague el fallo con
+   `?` en otra función que declare `fails { std.Overflow }`.
+
+Continúa con [errores y efectos](/{{lang}}/errors-effects).
