@@ -27,6 +27,10 @@ that views do not outlive their lender.
 Copying is explicit: `.clone()` duplicates an owner. `.to_owned()` turns a view into an
 owned value, and `.to_vec()` copies a slice into a `Vec`.
 
+```video /assets/media/memory-loop.mp4 /assets/media/memory-poster.jpg
+One owner, many readers: Blood frees values after their last use without a tracing GC.
+```
+
 ## Call sites: borrow, `mut` and `move`
 
 Function parameters borrow by default. The caller repeats `mut` or `move`:

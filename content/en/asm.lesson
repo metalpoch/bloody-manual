@@ -7,8 +7,6 @@ title: Blood to the metal: ASM, FFI and WASM
 summary: Inspect generated assembly and LLVM IR, call C and assembly through extern service, and build WebAssembly.
 ---
 
-## Objective
-
 You will see how Blood reaches the machine: inspect generated x86-64 assembly and LLVM IR
 with `blood profile` and `blood build --emit ir`, call C and hand-written assembly through
 `extern service` and the manifest `ffi` section, export Blood functions to C, and compile
@@ -68,7 +66,7 @@ contains the LLVM IR for your package code. The IR is useful for checking whethe
 was inlined, inspecting generated runtime calls, or passing code to LLVM tools. It is an
 intermediate representation produced by the compiler, not a stable API.
 
-## Calling C and assembly with `extern service`
+## Declaring C functions with `extern service`
 
 FFI is declared in two places:
 
@@ -119,6 +117,8 @@ void stats_each(const double *xs, size_t n, void (*visit)(double x, void *ctx), 
     for (size_t i = 0; i < n; i++) visit(xs[i], ctx);
 }
 ```
+
+## Calling C from Blood
 
 `src/main.blood`:
 
@@ -180,7 +180,7 @@ Expected output:
 mean 5.0, with 1 of 3 above it
 ```
 
-Key FFI rules:
+## Key FFI rules
 
 - A slice `[f64]` or `[u8]` maps to a C pointer plus `size_t` length, in that order.
   `mut [T]` is a writable pointer and length.
@@ -195,7 +195,7 @@ Key FFI rules:
 - `symbols` is an allowlist for FFI: every cited C symbol must match a pattern in the
   manifest, or loading refuses the package. A trailing `*` matches many symbols.
 
-### Hand-written assembly through the same FFI
+## Hand-written assembly through the same FFI
 
 Because `c_sources` accepts source files compiled by Clang, you can add an assembly file
 and call it through `extern service`. This x86-64 Linux System V example adds two `u64`
@@ -286,11 +286,9 @@ Check `blood_last_trap_code()` immediately after a call when a trap must be dete
 The `examples/c-host` and `examples/c-library` folders in the Blood repository contain
 complete working projects.
 
-## Compiling to WebAssembly
+## Compiling to WebAssembly with WASI
 
-Blood targets WebAssembly in two useful shapes.
-
-### WASI (`wasm32-wasip1`)
+Blood targets WebAssembly in two useful shapes. With WASI:
 
 ```sh
 blood build app.main --target wasm32-wasip1 -o app.wasm
@@ -301,7 +299,11 @@ execute inline), and SIMD128 enabled by default. It is a good fit for command-li
 sandboxed services that already speak WASI. Imported host functions come from the WASI
 runtime, not from arbitrary JavaScript.
 
-### A zero-import library (`wasm32-unknown-unknown`)
+## A zero-import WebAssembly library
+
+```video /assets/media/wasm-loop.mp4 /assets/media/wasm-poster.jpg
+Zero-import WebAssembly keeps the sandbox isolated: no file system, no network, no host calls.
+```
 
 For a library with no host imports, export functions and build a `cdylib`:
 
@@ -352,7 +354,7 @@ playground engine uses this exact architecture to run Blood inside a Web Worker 
 imports. See [Playground](/{{lang}}/playground) for how that sandbox uses `blood_alloc`,
 `blood_free` and `blood_run`.
 
-## Practical notes
+## Practical notes and practice
 
 - Keep FFI declarations in a dedicated file or module and keep `symbols` narrow (`stats_*`
   rather than `*`).
@@ -363,7 +365,7 @@ imports. See [Playground](/{{lang}}/playground) for how that sandbox uses `blood
 - WebAssembly is the safest way to run untrusted tutorial code because a zero-import
   module has no file system, network or host access at all.
 
-## Practice
+### Practice
 
 1. Add a C function `stats_min(const double *xs, size_t n)` to `stats.c` and expose it
    through `Stats`; write a test and compare with `std.num.min`.

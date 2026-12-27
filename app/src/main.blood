@@ -11,18 +11,27 @@ pub enum CliAction {
 pub enum CliError {
     InvalidPort,
     MissingPortValue,
+    MissingHostValue,
+    InvalidHost,
     UnknownOption,
     UnexpectedArgument,
+}
+
+@derive(Eq, Show, Copy)
+pub enum BindHost {
+    Loopback,
+    Any,
 }
 
 @derive(Copy)
 pub struct ParsedCli {
     pub action: CliAction,
     pub port: Option<u16>,
+    pub host: Option<BindHost>,
 }
 
 pub fn help_text() -> str {
-    "Uso: bloody-manual [--port N] [--help] [--version]\n\nServidor web local del tutorial Bloody Manual.\n\nOpciones:\n  --port N    Puerto local (1..65535); por defecto PORT o 8080\n  --help      Muestra esta ayuda y sale\n  --version   Muestra la versión y sale\n\nVariables de entorno:\n  PORT                       Puerto por defecto si no se pasa --port\n  BLOODY_MANUAL_CONTENT_DIR  Directorio de contenido (por defecto content)\n  BLOODY_MANUAL_WEB_DIR      Directorio web/assets (por defecto web)\n"
+    "Uso: bloody-manual [--port N] [--host HOST] [--help] [--version]\n\nServidor web local del tutorial Bloody Manual.\n\nOpciones:\n  --port N    Puerto local (1..65535); por defecto PORT o 8080\n  --host HOST Dirección de escucha: 127.0.0.1 o 0.0.0.0; por defecto HOST o 127.0.0.1\n  --help      Muestra esta ayuda y sale\n  --version   Muestra la versión y sale\n\nVariables de entorno:\n  PORT                       Puerto por defecto si no se pasa --port\n  HOST                       Dirección por defecto si no se pasa --host\n  BLOODY_MANUAL_CONTENT_DIR  Directorio de contenido (por defecto content)\n  BLOODY_MANUAL_WEB_DIR      Directorio web/assets (por defecto web)\n"
 }
 
 pub fn parse_port(text: str) -> u16 fails { CliError } {
@@ -38,16 +47,50 @@ pub fn parse_port(text: str) -> u16 fails { CliError } {
     n.to_u16()
 }
 
+pub fn parse_host(text: str) -> BindHost fails { CliError } {
+    if text == "127.0.0.1" {
+        BindHost.Loopback
+    } else if text == "0.0.0.0" {
+        BindHost.Any
+    } else {
+        fail CliError.InvalidHost
+    }
+}
+
+pub fn host_label(host: BindHost) -> str {
+    match host {
+        .Loopback => "127.0.0.1",
+        .Any => "0.0.0.0",
+    }
+}
+
+pub fn resolve_host(override_host: Option<BindHost>, env_host: Option<str>) -> BindHost fails { CliError } {
+    match override_host {
+        .Some(host) => host,
+        .None => match env_host {
+            .Some(text) => {
+                if text.len() == 0u64 {
+                    fail CliError.InvalidHost
+                } else {
+                    parse_host(text)?
+                }
+            },
+            .None => BindHost.Loopback,
+        },
+    }
+}
+
 pub fn parse_cli(args: Vec<str>) -> ParsedCli fails { CliError } {
     let action: CliAction = .Run
     let port: Option<u16> = .None
+    let host: Option<BindHost> = .None
     let i: u64 = 0u64
     while i < args.len() {
         let arg: str = args[i].clone()
         if arg == "--help" || arg == "-h" {
-            return ParsedCli { action: .Help, port: .None }
+            return ParsedCli { action: .Help, port: .None, host: .None }
         } else if arg == "--version" {
-            return ParsedCli { action: .Version, port: .None }
+            return ParsedCli { action: .Version, port: .None, host: .None }
         } else if arg == "--port" {
             if i + 1u64 >= args.len() {
                 fail CliError.MissingPortValue
@@ -60,13 +103,25 @@ pub fn parse_cli(args: Vec<str>) -> ParsedCli fails { CliError } {
             let p: u16 = parse_port(value)?
             port = .Some(p)
             i += 1u64
+        } else if arg == "--host" {
+            if i + 1u64 >= args.len() {
+                fail CliError.MissingHostValue
+            }
+            let h: BindHost = parse_host(args[i + 1u64])?
+            host = .Some(h)
+            i += 2u64
+        } else if arg.starts_with("--host=") {
+            let value: str = arg[7u64..arg.len()].clone()
+            let h: BindHost = parse_host(value)?
+            host = .Some(h)
+            i += 1u64
         } else if arg.starts_with("-") {
             fail CliError.UnknownOption
         } else {
             fail CliError.UnexpectedArgument
         }
     }
-    ParsedCli { action, port }
+    ParsedCli { action, port, host }
 }
 
 pub fn resolve_port(override_port: Option<u16>, env_port: Option<str>) -> u16 fails { CliError } {
@@ -99,6 +154,8 @@ pub fn cli_error_message(err: CliError) -> str {
     match err {
         .InvalidPort => "el puerto debe ser un entero entre 1 y 65535",
         .MissingPortValue => "falta el valor para --port",
+        .MissingHostValue => "falta el valor para --host",
+        .InvalidHost => "el host debe ser 127.0.0.1 o 0.0.0.0",
         .UnknownOption => "opción desconocida (usa --help para ver la ayuda)",
         .UnexpectedArgument => "argumento inesperado (usa --help para ver la ayuda)",
     }
@@ -144,6 +201,16 @@ pub fn main() -> u8 needs { std.sys.Host } {
         },
     }
 
+    let env_host: Option<str> = std.sys.Env.var("HOST")
+    let host: BindHost = match (try resolve_host(parsed.host, env_host)) {
+        .Ok(h) => h,
+        .Err(err) => {
+            std.sys.Stdio.eprintln("bloody-manual: ${cli_error_message(err)}")
+            return 1u8
+        },
+    }
+    let bind_host: str = host_label(host)
+
     let cwd: str = try {
         std.sys.Fs.resolve(".")?
     } catch {
@@ -156,7 +223,15 @@ pub fn main() -> u8 needs { std.sys.Host } {
 
     provide { Site(move content_dir, move web_dir) } {
         try {
-            http.serve(port)?
+            if host is BindHost.Any {
+                http.serve_with(
+                    port,
+                    http.ServeOptions { addr: http.ANY_ADDR },
+                    |_ms: u64| -> http.TickAction { http.TickAction.Continue }
+                )?
+            } else {
+                http.serve(port)?
+            }
             0u8
         } catch {
             http.RouteConflict.Duplicate { .. }
@@ -169,7 +244,7 @@ pub fn main() -> u8 needs { std.sys.Host } {
                 1u8
             },
             std.sys.IoError { kind, path } => {
-                std.sys.Stdio.eprintln("bloody-manual: no se pudo arrancar el servidor en 127.0.0.1:${port}: $path ($kind)")
+                std.sys.Stdio.eprintln("bloody-manual: no se pudo arrancar el servidor en ${bind_host}:${port}: $path ($kind)")
                 1u8
             },
         }
@@ -197,6 +272,24 @@ priv fn cli_error_of(args: Vec<str>) -> Option<CliError> {
 priv fn env_port_error_of(text: str) -> Option<CliError> {
     try {
         let _ = resolve_port(.None, .Some(text.clone()))?
+        Option<CliError>.None
+    } catch {
+        e => .Some(e),
+    }
+}
+
+priv fn host_error_of(text: str) -> Option<CliError> {
+    try {
+        let _ = parse_host(text)?
+        Option<CliError>.None
+    } catch {
+        e => .Some(e),
+    }
+}
+
+priv fn env_host_error_of(text: str) -> Option<CliError> {
+    try {
+        let _ = resolve_host(.None, .Some(text.clone()))?
         Option<CliError>.None
     } catch {
         e => .Some(e),
@@ -234,6 +327,14 @@ test "parse_cli handles port, help, version and errors" {
     assert cli_error_of(["--port", "0"]) == .Some(CliError.InvalidPort)
     assert cli_error_of(["--nope"]) == .Some(CliError.UnknownOption)
     assert cli_error_of(["extra"]) == .Some(CliError.UnexpectedArgument)
+
+    assert parse_cli(["--host", "0.0.0.0"])?.host == .Some(BindHost.Any)
+    assert parse_cli(["--host", "127.0.0.1"])?.host == .Some(BindHost.Loopback)
+    assert parse_cli(["--host=0.0.0.0"])?.host == .Some(BindHost.Any)
+    assert parse_cli(["--host=127.0.0.1"])?.host == .Some(BindHost.Loopback)
+    assert cli_error_of(["--host"]) == .Some(CliError.MissingHostValue)
+    assert cli_error_of(["--host", "localhost"]) == .Some(CliError.InvalidHost)
+    assert cli_error_of(["--host", "::1"]) == .Some(CliError.InvalidHost)
 }
 
 test "resolve_port falls back to env and default" {
@@ -245,6 +346,21 @@ test "resolve_port falls back to env and default" {
     assert env_port_error_of("") == .Some(CliError.InvalidPort)
 }
 
+test "parse_host and resolve_host validate allowed bind addresses" {
+    assert parse_host("127.0.0.1")? == BindHost.Loopback
+    assert parse_host("0.0.0.0")? == BindHost.Any
+    assert host_error_of("localhost") == .Some(CliError.InvalidHost)
+    assert host_error_of("") == .Some(CliError.InvalidHost)
+    assert resolve_host(.Some(BindHost.Any), .Some("127.0.0.1"))? == BindHost.Any
+    assert resolve_host(.None, .Some("0.0.0.0"))? == BindHost.Any
+    assert resolve_host(.None, .Some("127.0.0.1"))? == BindHost.Loopback
+    assert resolve_host(.None, .None)? == BindHost.Loopback
+    assert env_host_error_of("localhost") == .Some(CliError.InvalidHost)
+    assert env_host_error_of("") == .Some(CliError.InvalidHost)
+    assert host_label(BindHost.Loopback) == "127.0.0.1"
+    assert host_label(BindHost.Any) == "0.0.0.0"
+}
+
 test "resolve_dir resolves relative paths against cwd" {
     assert resolve_dir("/work", "content") == "/work/content"
     assert resolve_dir("/work", "/var/content") == "/var/content"
@@ -253,9 +369,11 @@ test "resolve_dir resolves relative paths against cwd" {
 
 test "help and version text are present" {
     assert help_text().contains("--port N")
+    assert help_text().contains("--host HOST")
+    assert help_text().contains("HOST")
     assert help_text().contains("--help")
     assert help_text().contains("--version")
     assert help_text().contains("BLOODY_MANUAL_CONTENT_DIR")
-    assert APP_VERSION == "1.0.0"
+    assert APP_VERSION == "2.0.0"
     assert cli_error_message(.InvalidPort).contains("1 y 65535")
 }

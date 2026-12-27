@@ -1,0 +1,208 @@
+/// Bloody Manual — effects loop. NEEDS / FAILS / PROVIDE against technical capability cards.
+/// 6 s seamless loop at 1280x720 @ 30 fps (authored 640x360 pt at 2x). Silent.
+namespace bloodshot.bloody_effects
+
+priv const SLOT_ANTON: u8 = 16u8
+priv const SLOT_MONO: u8 = 17u8
+priv const SLOT_MONO_BOLD: u8 = 18u8
+
+priv const BLOOD: ui.Color = ui.Color.srgb(220u8, 31u8, 58u8, 1.0)
+priv const BONE: ui.Color = ui.Color.srgb(227u8, 225u8, 221u8, 1.0)
+priv const BLOOD_TXT: ui.Color = ui.Color.srgb(255u8, 90u8, 114u8, 1.0)
+priv const CARD: ui.Color = ui.Color.srgb(15u8, 14u8, 18u8, 1.0)
+priv const CARD_EDGE: ui.Color = ui.Color.srgb(58u8, 51u8, 66u8, 1.0)
+priv const PERIOD_S: f32 = 6.0
+priv const LOOP_FRAMES: u64 = 180u64
+priv const TAU: f32 = 6.2831855
+
+priv struct Rig {
+    anton: bloodshot.FaceTable
+    mono: bloodshot.FaceTable
+    mono_bold: bloodshot.FaceTable
+}
+
+priv fn box(
+    mut v: ui.View<bloodshot.PreviewMsg>, key: str, r: ui.Rect, rad: f32, shape: ui.CornerShape,
+    fill: ui.Color, border: ui.Color, bw: f32,
+) {
+    if r.w <= 0.01 || r.h <= 0.01 { return }
+    let eff: f32 = if bw > 0.0 && border.a > 0.001 { bw } else { 0.0 }
+    let g = bloodshot.place(mut v, key, r.x, r.y, r.w, r.h)
+    let st = v.style(ui.Style {
+        radius: ui.nonneg_f32(rad), corners: shape, border_w: eff
+        bg: if fill.a > 0.001 { .Some(fill) } else { .Some(ui.Color.clear()) }
+        border: if eff > 0.0 { .Some(border) } else { .None }
+    })
+    let body = v.open_stack(key, ui.Box { style: st, w: ui.Sizing.Fixed { pt: r.w }, h: ui.Sizing.Fixed { pt: r.h } })
+    v.end(move body)
+    v.end(move g)
+}
+
+priv fn loop_grade(frame: u64) -> bloodshot.gpu.CinemaGrade {
+    let g = bloodshot.gpu.CinemaGrade {
+        bloom_threshold: 0.66, bloom_radius_px: 22.0, bloom_intensity: 0.09
+        halation_intensity: 0.17, ca_px: 0.22, vignette: 0.22, grain: 0.018
+        ambient_rgb: ui.Color.srgb(18u8, 5u8, 8u8, 1.0), ambient_strength: 0.40, ambient_radius: 1.0
+    }
+    bloodshot.gpu.CinemaGrade.with_grain_frame(g, frame, LOOP_FRAMES)
+}
+
+priv fn card(
+    mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, r: Rig,
+    idx: str, k: str, head: str, line1: str, line2: str, y: f32, ph: f32, edge: ui.Color,
+) {
+    let dy = 2.8 * std.f32.sin(ph + y * 0.01)
+    let rect = ui.Rect.new(312.0, y + dy, 294.0, 60.0)
+    box(mut v, "card_${k}", rect, 8.0, ui.CornerShape.Rounded, CARD, edge, 1.2)
+    box(mut v, "card_dot_${k}", ui.Rect.new(302.0, y + dy + 27.0, 8.0, 6.0), 1.0, ui.CornerShape.Sharp, BLOOD, ui.Color.clear(), 0.0)
+    r.mono_bold.draw_text(mut v, mut stage, "card_h_${k}", head, 326.0, y + dy + 10.0, 8.0, BLOOD_TXT, 1.0, 0)
+    r.mono_bold.draw_text(mut v, mut stage, "card_c_${k}", line1, 326.0, y + dy + 24.0, 10.0, BONE, 1.0, 0)
+    r.mono.draw_text(mut v, mut stage, "card_d_${k}", line2, 326.0, y + dy + 41.0, 8.0, bloodshot.with_alpha(BONE, 0.86), 1.0, 0)
+    let _ = idx
+}
+
+impl bloodshot.Painter for Rig {
+    fn draw(r: Rig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t_s = bloodshot.secs(sample.t_ns)
+        let ph = TAU * (t_s / PERIOD_S)
+        let pulse = 0.5 + 0.5 * std.f32.sin(ph + 0.5)
+        v.stack("root", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            let water = bloodshot.gpu.InkWater.new()
+                .with_drop(300.0, 180.0)
+                .looped(PERIOD_S)
+                .boosted(1.35, 1.0)
+                .with_pulse(0, bloodshot.gpu.InkPulse.fired(300.0, 180.0, 0.8, t_s, 0.8))
+            stage.ink_water(stage.canvas, water, t_s)
+
+            let sk = bloodshot.Sketch.new()
+            let grid_ink = ui.canvas.StrokeStyle { width: 1.0, ink: bloodshot.with_alpha(BONE, 0.09) }
+            let red_rule = ui.canvas.StrokeStyle { width: 1.0, ink: bloodshot.with_alpha(BLOOD, 0.55) }
+            let faint_rule = ui.canvas.StrokeStyle { width: 1.0, ink: bloodshot.with_alpha(BONE, 0.14) }
+            for i in 1..8 {
+                let x = 40.0 + i.to_f32() * 75.0
+                bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(x, 0.0), ui.canvas.Pt.new(x, 360.0), grid_ink)
+            }
+            for i in 1..5 {
+                let y = i.to_f32() * 72.0
+                bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(0.0, y), ui.canvas.Pt.new(640.0, y), grid_ink)
+            }
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(26.0, 52.0), ui.canvas.Pt.new(612.0, 52.0), red_rule)
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(26.0, 306.0), ui.canvas.Pt.new(612.0, 306.0), faint_rule)
+            // Spine linking the three cards.
+            bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(284.0, 82.0), ui.canvas.Pt.new(284.0, 274.0), faint_rule)
+            for i in 0..3 {
+                let cy = 102.0 + i.to_f32() * 80.0
+                bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(284.0, cy), ui.canvas.Pt.new(298.0, cy), red_rule)
+            }
+            // Vertical tick scale behind the words.
+            for i in 0..16 {
+                let y = 66.0 + i.to_f32() * 15.4
+                let w = if i % 4 == 0 { 9.0 } else { 4.5 }
+                bloodshot.Sketch.line(mut sk, ui.canvas.Pt.new(26.0, y), ui.canvas.Pt.new(26.0 + w, y), faint_rule)
+            }
+            v.canvas("rules", ui.Size { w: 640.0, h: 360.0 }, { mut c, _ => let _ = bloodshot.paint_sketch(sk, mut c) })
+
+            // Giant three-word statement.
+            let word_pt: f32 = 58.0
+            let s1 = 3.6 * std.f32.sin(ph)
+            let s2 = 4.0 * std.f32.sin(ph + 0.7)
+            let s3 = 3.2 * std.f32.sin(ph + 1.4)
+            r.anton.draw_text(mut v, mut stage, "w_needs", "NEEDS", 44.0 + s1, 64.0, word_pt, BONE, 1.0, 0)
+            r.anton.draw_text(mut v, mut stage, "w_fails", "FAILS", 44.0 + s2, 134.0, word_pt, BLOOD, 1.0, 0)
+            r.anton.draw_text(mut v, mut stage, "w_provide", "PROVIDE", 44.0 + s3, 204.0, word_pt, BONE, 1.0, 0)
+            r.mono_bold.draw_text(mut v, mut stage, "n1", "01", 30.0, 90.0, 8.0, BLOOD_TXT, 0.0, 0)
+            r.mono_bold.draw_text(mut v, mut stage, "n2", "02", 30.0, 160.0, 8.0, BLOOD_TXT, 0.0, 0)
+            r.mono_bold.draw_text(mut v, mut stage, "n3", "03", 30.0, 230.0, 8.0, BLOOD_TXT, 0.0, 0)
+
+            // Rule whose width pulses on the loop clock.
+            box(mut v, "pulse_rule", ui.Rect.new(44.0, 290.0, 68.0 + 66.0 * pulse, 2.0), 0.0, ui.CornerShape.Sharp, BLOOD, ui.Color.clear(), 0.0)
+
+            // Current pulsing down the capability spine.
+            let py = 102.0 + 160.0 * (0.5 + 0.5 * std.f32.sin(ph))
+            box(mut v, "pulse_dot", ui.Rect.new(280.2, py - 3.8, 7.6, 7.6), 3.8, ui.CornerShape.Circle, BLOOD, ui.Color.clear(), 0.0)
+
+            // Halftone strip at the right bottom.
+            for row in 0..2 {
+                for col in 0..22 {
+                    let cx = 318.0 + col.to_f32() * 10.1
+                    let cy = 304.0 + row.to_f32() * 8.0
+                    let wv = 0.5 + 0.5 * std.f32.sin(ph * 2.0 + col.to_f32() * 0.45 + row.to_f32() * 0.8)
+                    let rad = 0.65 + 1.55 * wv
+                    let ink = if col < 8 { bloodshot.with_alpha(BLOOD, 0.86) } else { bloodshot.with_alpha(BONE, 0.28) }
+                    let rr = ui.Rect.new(cx - rad, cy - rad, rad * 2.0, rad * 2.0)
+                    if rad > 0.1 { box(mut v, "ht_${row}_${col}", rr, rad, ui.CornerShape.Circle, ink, ui.Color.clear(), 0.0) }
+                }
+            }
+
+            // Technical capability cards.
+            card(mut v, mut stage, r, "01", "needs", "01 / NEEDS", "needs { std.sys.Fs }", "declared before the call", 72.0, ph, CARD_EDGE)
+            card(mut v, mut stage, r, "02", "fails", "02 / FAILS", "fails { std.sys.IoError }", "? propagates · try/catch handles", 152.0, ph, bloodshot.with_alpha(BLOOD, 0.65))
+            card(mut v, mut stage, r, "03", "provide", "03 / PROVIDE", "provide { std.sys.MemFs }", "the host injects the capability", 232.0, ph, CARD_EDGE)
+
+            // Header and footer.
+            r.mono.draw_text(mut v, mut stage, "eyebrow", "BLOODSHOT / EFFECTS", 26.0, 22.0, 9.0, BONE, 0.0, 0)
+            let meta = "0.0.24 · PRE-ALPHA"
+            let mw = r.mono.advance(meta, 9.0)
+            r.mono.draw_text(mut v, mut stage, "meta", meta, 612.0 - mw, 22.0, 9.0, BONE, 0.0, 0)
+            r.mono.draw_text(mut v, mut stage, "foot_l", "EFFECTS ARE IN THE TYPE", 44.0, 330.0, 8.0, bloodshot.with_alpha(BONE, 0.78), 0.0, 0)
+            let fr = "03 / EFFECTS LOOP"
+            let fw = r.mono_bold.advance(fr, 8.0)
+            r.mono_bold.draw_text(mut v, mut stage, "foot_r", fr, 602.0 - fw, 330.0, 8.0, BLOOD_TXT, 0.0, 0)
+
+            let _ = r.anton.advance("PROVIDE", word_pt)
+            stage.set_cinema_grade(loop_grade(sample.frame))
+        }
+    }
+}
+
+priv fn effects_scene() -> bloodshot.Scene<Rig> needs { std.sys.Env, bloodshot.TextHost } fails { bloodshot.Error } {
+    let dir = std.sys.Env.var("BLOODSHOT_FONT_DIR") ?? ""
+    if dir.len == 0 {
+        fail bloodshot.err(bloodshot.ErrorKind.Host, "BLOODSHOT_FONT_DIR is required (Anton-Regular.ttf, IBMPlexMono-Regular.ttf, IBMPlexMono-SemiBold.ttf)")
+    }
+    let pa = "$dir/Anton-Regular.ttf"
+    let pm = "$dir/IBMPlexMono-Regular.ttf"
+    let pb = "$dir/IBMPlexMono-SemiBold.ttf"
+    let _ = bloodshot.register_font_file(pa, SLOT_ANTON)
+    let _ = bloodshot.register_font_file(pm, SLOT_MONO)
+    let _ = bloodshot.register_font_file(pb, SLOT_MONO_BOLD)
+    let anton = match bloodshot.FaceTable.measure(SLOT_ANTON) {
+        Option.Some(t) => t
+        Option.None => fail bloodshot.err(bloodshot.ErrorKind.Host, "Anton font not registered from $dir")
+    }
+    let mono = match bloodshot.FaceTable.measure(SLOT_MONO) {
+        Option.Some(t) => t
+        Option.None => fail bloodshot.err(bloodshot.ErrorKind.Host, "IBM Plex Mono not registered from $dir")
+    }
+    let mono_bold = match bloodshot.FaceTable.measure(SLOT_MONO_BOLD) {
+        Option.Some(t) => t
+        Option.None => fail bloodshot.err(bloodshot.ErrorKind.Host, "IBM Plex Mono SemiBold not registered from $dir")
+    }
+    let seq = bloodshot.Seq.new()
+    bloodshot.Scene<Rig> {
+        title: "Bloody Effects"
+        duration_ns: bloodshot.ms(6000)
+        rig: Rig { anton, mono, mono_bold }
+        spec: bloodshot.CanvasSpec {
+            width_px: bloodshot.EvenPx(1280u32), height_px: bloodshot.EvenPx(720u32)
+            fps: bloodshot.Fps(30u32), scale: bloodshot.BackingScale.Retina2x
+            shutter_samples: bloodshot.SubSamples(1u8), shutter_deg: bloodshot.ShutterDeg(180u16)
+            ..bloodshot.CanvasSpec.hd1080p60()
+        }
+        fonts: [
+            bloodshot.FontSpec { slot: SLOT_ANTON, spec: pa },
+            bloodshot.FontSpec { slot: SLOT_MONO, spec: pm },
+            bloodshot.FontSpec { slot: SLOT_MONO_BOLD, spec: pb },
+        ]
+        tl: seq.compile_timeline()?
+        audio: []
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { bloodshot.run_cli(effects_scene()?) } catch {
+            e => { std.sys.Stdio.eprintln("Bloody Effects: ${e.detail}"); 1u8 }
+        }
+    }
+}

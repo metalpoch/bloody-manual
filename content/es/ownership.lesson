@@ -17,6 +17,10 @@ por lectura salvo que declares `mut` o `move`; por eso `fn mover(p: Punto)` no c
 para modificarlo escribes `mut` en la signatura y en la llamada. El receptor de un método
 (`x.metodo()`) pasa solo el `mut` que necesita.
 
+```video /assets/media/memory-loop.mp4 /assets/media/memory-poster.jpg
+Cada valor tiene un dueño; las vistas prestan memoria sin ocultar copias.
+```
+
 ```blood
 namespace ejemplo.ownership
 

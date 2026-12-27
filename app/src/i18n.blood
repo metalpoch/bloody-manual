@@ -32,51 +32,97 @@ priv fn parse_lang(value: str) -> Option<Lang> {
 }
 
 pub const DEFAULT_PORT: u16 = 8080u16
-pub const APP_VERSION: str = "1.0.0"
+pub const APP_VERSION: str = "2.0.0"
 
 /// All localized UI strings for one language.
 pub struct UiStrings {
     pub skip_link: str,
     pub brand_aria: str,
-    pub lang_nav: str,
-    pub menu: str,
-    pub close: str,
-    pub sidebar_aria: str,
-    pub progress: str,
-    pub toc_title: str,
-    pub toc_aria: str,
-    pub prev: str,
-    pub next: str,
-    pub pager_aria: str,
-    pub hero_eyebrow: str,
-    pub hero_title: str,
-    pub hero_lead: str,
-    pub hero_cta_primary: str,
-    pub hero_cta_secondary: str,
-    pub curriculum_title: str,
-    pub home_doc_title: str,
-    pub notfound_title: str,
-    pub notfound_message: str,
-    pub notfound_back: str,
-    pub error_title: str,
-    pub error_message: str,
-    pub error_back: str,
+    pub main_nav_aria: str,
+    pub nav_route: str,
+    pub nav_lab: str,
     pub footer_links_aria: str,
     pub footer_repo: str,
+    pub hero_eyebrow: str,
+    pub hero_title_p1: str,
+    pub hero_title_p2: str,
+    pub hero_title_p3: str,
+    pub hero_lead: str,
+    pub hero_cta_start: str,
+    pub hero_cta_lab: str,
+    pub hero_note: str,
+    pub home_doc_title: str,
+    pub manifesto_kicker: str,
+    pub manifesto_title: str,
+    pub manifesto_1_title: str,
+    pub manifesto_1_text: str,
+    pub manifesto_2_title: str,
+    pub manifesto_2_text: str,
+    pub manifesto_3_title: str,
+    pub manifesto_3_text: str,
+    pub band_1_kicker: str,
+    pub band_1_title: str,
+    pub band_1_text: str,
+    pub band_2_kicker: str,
+    pub band_2_title: str,
+    pub band_2_text: str,
+    pub band_3_kicker: str,
+    pub band_3_title: str,
+    pub band_3_text: str,
+    pub path_kicker: str,
+    pub path_title: str,
+    pub path_cta: str,
+    pub closing_kicker: str,
+    pub closing_title_1: str,
+    pub closing_title_2: str,
+    pub closing_text: str,
+    pub closing_cta: str,
+    pub map_kicker: str,
+    pub map_title: str,
+    pub map_lead: str,
+    pub stage_rail_aria: str,
+    pub step_nav_aria: str,
+    pub steps_unit: str,
+    pub exit_route: str,
+    pub lab_kicker: str,
+    pub lab_title_1: str,
+    pub lab_title_2: str,
+    pub lab_rail_aria: str,
+    pub lab_back: str,
+    pub lab_lines_unit: str,
+    pub lab_editor_aria: str,
+    pub error_title: str,
+    pub error_text: str,
     pub label_run: str,
     pub label_running: str,
     pub label_reset: str,
     pub label_copy: str,
     pub label_copied: str,
-    pub label_complete: str,
-    pub label_completed: str,
-    pub label_progress: str,
     pub label_timeout: str,
     pub label_loading: str,
     pub label_error: str,
     pub label_placeholder: str,
     pub label_menu: str,
     pub label_close: str,
+    pub label_prev: str,
+    pub label_next: str,
+    pub label_finish: str,
+    pub label_step: str,
+    pub label_of: str,
+    pub label_open_lab: str,
+    pub label_copy_code: str,
+    pub label_lab_status_ready: str,
+    pub label_lab_status_running: str,
+    pub label_lab_status_ok: str,
+    pub label_lab_status_error: str,
+    pub label_lab_output: str,
+    pub label_lab_editor: str,
+    pub label_lab_presets: str,
+    pub label_lab_file: str,
+    pub label_lab_note: str,
+    pub label_notfound_title: str,
+    pub label_notfound_text: str,
+    pub label_back_home: str,
 }
 
 /// UI strings for `lang`.
@@ -85,88 +131,180 @@ pub fn ui_strings(lang: Lang) -> UiStrings {
         .Es => UiStrings {
             skip_link: "Saltar al contenido",
             brand_aria: "Bloody Manual — inicio",
-            lang_nav: "Idioma / Language",
-            menu: "Menú",
-            close: "Cerrar",
-            sidebar_aria: "Navegación del curso",
-            progress: "Progreso",
-            toc_title: "En esta página",
-            toc_aria: "En esta página",
-            prev: "← Anterior",
-            next: "Siguiente →",
-            pager_aria: "Lecciones",
-            hero_eyebrow: "Tutorial interactivo",
-            hero_title: "Aprende Blood desde cero",
-            hero_lead: "Recorre el lenguaje Blood de forma progresiva: instalación, sintaxis, librería estándar y aplicaciones reales con ejemplos ejecutables en el navegador.",
-            hero_cta_primary: "Empezar por instalación",
-            hero_cta_secondary: "Probar el playground",
-            curriculum_title: "Ruta de aprendizaje",
-            home_doc_title: "Aprende Blood",
-            notfound_title: "Página no encontrada",
-            notfound_message: "No existe la página o lección que buscas. Revisa la ruta o vuelve al inicio del curso.",
-            notfound_back: "Volver al inicio",
-            error_title: "Algo ha fallado",
-            error_message: "No se pudo cargar esta página. Inténtalo de nuevo más tarde.",
-            error_back: "Volver al inicio",
+            main_nav_aria: "Principal",
+            nav_route: "Ruta",
+            nav_lab: "Laboratorio",
             footer_links_aria: "Enlaces",
             footer_repo: "Repositorio",
+            hero_eyebrow: "Tutorial interactivo",
+            hero_title_p1: "Aprende",
+            hero_title_p2: "desde",
+            hero_title_p3: "cero",
+            hero_lead: "Un recorrido cinematográfico por Blood: de las reglas básicas a aplicaciones reales, con laboratorio WebAssembly incluido.",
+            hero_cta_start: "Empezar",
+            hero_cta_lab: "Abrir laboratorio",
+            hero_note: "Blood es pre-alpha · crypto/TLS no auditados",
+            home_doc_title: "Aprende Blood",
+            manifesto_kicker: "Por qué Blood",
+            manifesto_title: "Un lenguaje para entender la máquina.",
+            manifesto_1_title: "Cerca del metal",
+            manifesto_1_text: "Comprendes lo que ejecutas, sin capas que escondan el coste.",
+            manifesto_2_title: "Efectos explícitos",
+            manifesto_2_text: "El sistema te dice qué toca el mundo y qué se queda puro.",
+            manifesto_3_title: "Sandbox real",
+            manifesto_3_text: "Pruebas Blood en el navegador con un WebAssembly aislado.",
+            band_1_kicker: "01 / Etapa",
+            band_1_title: "Domina la sintaxis.",
+            band_1_text: "Tipos, control de flujo, funciones y errores en pasos cortos y directos.",
+            band_2_kicker: "02 / Etapa",
+            band_2_title: "Entiende la memoria.",
+            band_2_text: "Ownership, librería estándar y ejercicios para pensar como el compilador.",
+            band_3_kicker: "03 / Etapa",
+            band_3_title: "Construye de verdad.",
+            band_3_text: "CLI, servidor HTTP, escritorio y hasta WebAssembly sin salir del tutorial.",
+            path_kicker: "Ruta",
+            path_title: "Cuatro niveles.",
+            path_cta: "Ver la ruta completa",
+            closing_kicker: "Laboratorio",
+            closing_title_1: "Tu código.",
+            closing_title_2: "Un sandbox.",
+            closing_text: "Editor dedicado, ejecución aislada en WebAssembly y retos para practicar sin instalar nada.",
+            closing_cta: "Abrir el laboratorio",
+            map_kicker: "Ruta",
+            map_title: "La ruta completa",
+            map_lead: "Dieciséis lecciones en cuatro niveles, cada una dividida en pasos breves.",
+            stage_rail_aria: "Pasos de la lección",
+            step_nav_aria: "Navegación de pasos",
+            steps_unit: "pasos",
+            exit_route: "Volver a la ruta",
+            lab_kicker: "Laboratorio",
+            lab_title_1: "Escribe Blood.",
+            lab_title_2: "Ejecútalo aislado.",
+            lab_rail_aria: "Retos del laboratorio",
+            lab_back: "← Ruta",
+            lab_lines_unit: "líneas",
+            lab_editor_aria: "Editor de código",
+            error_title: "Algo ha fallado",
+            error_text: "No se pudo cargar esta página. Inténtalo de nuevo más tarde.",
             label_run: "Ejecutar",
             label_running: "Ejecutando…",
-            label_reset: "Restablecer",
+            label_reset: "Reiniciar",
             label_copy: "Copiar",
             label_copied: "Copiado",
-            label_complete: "Marcar como completada",
-            label_completed: "Completada",
-            label_progress: "Progreso",
             label_timeout: "Tiempo de ejecución agotado",
-            label_loading: "Cargando playground…",
-            label_error: "No se pudo cargar el playground",
+            label_loading: "Cargando…",
+            label_error: "No se pudo cargar el laboratorio",
             label_placeholder: "Pulsa «Ejecutar» para lanzar el código en el sandbox WebAssembly.",
             label_menu: "Menú",
             label_close: "Cerrar",
+            label_prev: "← Anterior",
+            label_next: "Siguiente →",
+            label_finish: "Completar lección →",
+            label_step: "Paso",
+            label_of: "de",
+            label_open_lab: "Abrir en laboratorio",
+            label_copy_code: "Copiar código",
+            label_lab_status_ready: "Listo",
+            label_lab_status_running: "Ejecutando…",
+            label_lab_status_ok: "Correcto",
+            label_lab_status_error: "Error",
+            label_lab_output: "Salida",
+            label_lab_editor: "Código Blood",
+            label_lab_presets: "Retos",
+            label_lab_file: "ejemplo.blood",
+            label_lab_note: "WebAssembly aislado · 0 imports · 250k pasos",
+            label_notfound_title: "Página no encontrada",
+            label_notfound_text: "No existe la página o lección que buscas. Revisa la ruta o vuelve al inicio.",
+            label_back_home: "Volver al inicio",
         },
         .En => UiStrings {
             skip_link: "Skip to content",
             brand_aria: "Bloody Manual — home",
-            lang_nav: "Idioma / Language",
-            menu: "Menu",
-            close: "Close",
-            sidebar_aria: "Course navigation",
-            progress: "Progress",
-            toc_title: "On this page",
-            toc_aria: "On this page",
-            prev: "← Previous",
-            next: "Next →",
-            pager_aria: "Lessons",
-            hero_eyebrow: "Interactive tutorial",
-            hero_title: "Learn Blood from scratch",
-            hero_lead: "Walk through the Blood language step by step: installation, syntax, standard library and real applications with examples that run in the browser.",
-            hero_cta_primary: "Start with installation",
-            hero_cta_secondary: "Try the playground",
-            curriculum_title: "Learning path",
-            home_doc_title: "Learn Blood",
-            notfound_title: "Page not found",
-            notfound_message: "The page or lesson you are looking for does not exist. Check the route or go back to the course home.",
-            notfound_back: "Back to home",
-            error_title: "Something went wrong",
-            error_message: "Could not load this page. Please try again later.",
-            error_back: "Back to home",
+            main_nav_aria: "Main",
+            nav_route: "Path",
+            nav_lab: "Lab",
             footer_links_aria: "Links",
             footer_repo: "Repository",
+            hero_eyebrow: "Interactive tutorial",
+            hero_title_p1: "Learn",
+            hero_title_p2: "from",
+            hero_title_p3: "scratch",
+            hero_lead: "A cinematic walk through Blood: from the basic rules to real applications, with a WebAssembly lab included.",
+            hero_cta_start: "Start",
+            hero_cta_lab: "Open lab",
+            hero_note: "Blood is pre-alpha · crypto/TLS unaudited",
+            home_doc_title: "Learn Blood",
+            manifesto_kicker: "Why Blood",
+            manifesto_title: "A language to understand the machine.",
+            manifesto_1_title: "Close to the metal",
+            manifesto_1_text: "You understand what runs, with no layers hiding the cost.",
+            manifesto_2_title: "Explicit effects",
+            manifesto_2_text: "The system tells you what touches the world and what stays pure.",
+            manifesto_3_title: "Real sandbox",
+            manifesto_3_text: "Try Blood in the browser with an isolated WebAssembly engine.",
+            band_1_kicker: "01 / Stage",
+            band_1_title: "Master the syntax.",
+            band_1_text: "Types, control flow, functions and errors in short, direct steps.",
+            band_2_kicker: "02 / Stage",
+            band_2_title: "Understand memory.",
+            band_2_text: "Ownership, standard library and exercises to think like the compiler.",
+            band_3_kicker: "03 / Stage",
+            band_3_title: "Build for real.",
+            band_3_text: "CLI, HTTP server, desktop and even WebAssembly without leaving the tutorial.",
+            path_kicker: "Path",
+            path_title: "Four levels.",
+            path_cta: "See the full path",
+            closing_kicker: "Lab",
+            closing_title_1: "Your code.",
+            closing_title_2: "One sandbox.",
+            closing_text: "A dedicated editor, isolated WebAssembly execution and challenges to practice without installing anything.",
+            closing_cta: "Open the lab",
+            map_kicker: "Path",
+            map_title: "The full path",
+            map_lead: "Sixteen lessons across four levels, each split into short steps.",
+            stage_rail_aria: "Lesson steps",
+            step_nav_aria: "Step navigation",
+            steps_unit: "steps",
+            exit_route: "Back to the path",
+            lab_kicker: "Lab",
+            lab_title_1: "Write Blood.",
+            lab_title_2: "Run it isolated.",
+            lab_rail_aria: "Lab challenges",
+            lab_back: "← Path",
+            lab_lines_unit: "lines",
+            lab_editor_aria: "Code editor",
+            error_title: "Something went wrong",
+            error_text: "Could not load this page. Please try again later.",
             label_run: "Run",
             label_running: "Running…",
             label_reset: "Reset",
             label_copy: "Copy",
             label_copied: "Copied",
-            label_complete: "Mark as completed",
-            label_completed: "Completed",
-            label_progress: "Progress",
             label_timeout: "Execution timed out",
-            label_loading: "Loading playground…",
-            label_error: "Could not load the playground",
+            label_loading: "Loading…",
+            label_error: "Could not load the lab",
             label_placeholder: "Press “Run” to execute the code in the WebAssembly sandbox.",
             label_menu: "Menu",
             label_close: "Close",
+            label_prev: "← Previous",
+            label_next: "Next →",
+            label_finish: "Finish lesson →",
+            label_step: "Step",
+            label_of: "of",
+            label_open_lab: "Open in lab",
+            label_copy_code: "Copy code",
+            label_lab_status_ready: "Ready",
+            label_lab_status_running: "Running…",
+            label_lab_status_ok: "OK",
+            label_lab_status_error: "Error",
+            label_lab_output: "Output",
+            label_lab_editor: "Blood code",
+            label_lab_presets: "Challenges",
+            label_lab_file: "example.blood",
+            label_lab_note: "Isolated WebAssembly · 0 imports · 250k steps",
+            label_notfound_title: "Page not found",
+            label_notfound_text: "The page or lesson you are looking for does not exist. Check the route or go back home.",
+            label_back_home: "Back to home",
         },
     }
 }
@@ -189,14 +327,40 @@ pub fn level_name(lang: Lang, level: u64) -> str {
     }
 }
 
-/// "Nivel N · Nombre" / "Level N · Name".
-pub fn level_heading(lang: Lang, level: u64) -> str {
-    let out: str = ""
+/// Short description for level 0..3 used on the map.
+pub fn level_description(lang: Lang, level: u64) -> str {
     match lang {
-        .Es => out.push("Nivel $level · ${level_name(lang, level)}"),
-        .En => out.push("Level $level · ${level_name(lang, level)}"),
+        .Es => match level {
+            0u64 => "Instala Blood, entiende el toolchain y escribe tu primer programa.",
+            1u64 => "La sintaxis, los tipos, el control de flujo y los efectos del día a día.",
+            2u64 => "Ownership, librería estándar y práctica guiada para consolidar.",
+            _ => "CLI, servidor web, escritorio y Blood hasta el metal con WebAssembly.",
+        },
+        .En => match level {
+            0u64 => "Install Blood, understand the toolchain and write your first program.",
+            1u64 => "Everyday syntax, types, control flow and effects.",
+            2u64 => "Ownership, standard library and guided practice to consolidate.",
+            _ => "CLI, web server, desktop and Blood down to the metal with WebAssembly.",
+        },
     }
-    out
+}
+
+/// Number of lessons in a level (used by the landing path preview).
+pub fn level_lesson_count(level: u64) -> u64 {
+    match level {
+        0u64 => 3u64,
+        1u64 => 5u64,
+        2u64 => 3u64,
+        _ => 5u64,
+    }
+}
+
+/// "3 lecciones" / "3 lessons".
+pub fn lessons_count_label(lang: Lang, count: u64) -> str {
+    match lang {
+        .Es => "${count} lecciones",
+        .En => "${count} lessons",
+    }
 }
 
 /// "Nivel N · Nombre · X min" / "Level N · Name · X min".
@@ -207,11 +371,6 @@ pub fn lesson_eyebrow(lang: Lang, level: u64, minutes: u64) -> str {
         .En => out.push("Level $level · ${level_name(lang, level)} · $minutes min"),
     }
     out
-}
-
-/// "Nivel N · Nombre · X min" used on curriculum cards.
-pub fn lesson_card_meta(lang: Lang, level: u64, minutes: u64) -> str {
-    lesson_eyebrow(lang, level, minutes)
 }
 
 test "lang code, parse and other" {
@@ -229,46 +388,60 @@ test "ui strings are localized and complete" {
     let en = ui_strings(Lang.En)
     assert es.label_run == "Ejecutar"
     assert en.label_run == "Run"
-    assert es.label_complete == "Marcar como completada"
-    assert en.label_complete == "Mark as completed"
-    assert es.label_completed == "Completada"
-    assert en.label_completed == "Completed"
-    assert es.label_placeholder == "Pulsa «Ejecutar» para lanzar el código en el sandbox WebAssembly."
-    assert en.label_placeholder == "Press “Run” to execute the code in the WebAssembly sandbox."
+    assert es.label_reset == "Reiniciar"
+    assert en.label_reset == "Reset"
+    assert es.label_open_lab == "Abrir en laboratorio"
+    assert en.label_open_lab == "Open in lab"
+    assert es.label_copy_code == "Copiar código"
+    assert en.label_copy_code == "Copy code"
+    assert es.label_finish == "Completar lección →"
+    assert en.label_finish == "Finish lesson →"
+    assert es.label_step == "Paso"
+    assert en.label_step == "Step"
+    assert es.label_of == "de"
+    assert en.label_of == "of"
+    assert es.label_lab_status_ready == "Listo"
+    assert en.label_lab_status_ready == "Ready"
+    assert es.label_lab_output == "Salida"
+    assert en.label_lab_output == "Output"
+    assert es.label_lab_editor == "Código Blood"
+    assert en.label_lab_editor == "Blood code"
+    assert es.label_lab_presets == "Retos"
+    assert en.label_lab_presets == "Challenges"
+    assert es.label_lab_file == "ejemplo.blood"
+    assert en.label_lab_file == "example.blood"
+    assert es.label_notfound_title == "Página no encontrada"
+    assert en.label_notfound_title == "Page not found"
+    assert es.label_back_home == "Volver al inicio"
+    assert en.label_back_home == "Back to home"
     assert es.skip_link == "Saltar al contenido"
     assert en.skip_link == "Skip to content"
-    assert es.notfound_title == "Página no encontrada"
-    assert en.notfound_title == "Page not found"
-    assert es.curriculum_title == "Ruta de aprendizaje"
-    assert en.curriculum_title == "Learning path"
-    assert es.label_loading != en.label_loading
+    assert es.hero_title_p1 != en.hero_title_p1
+    assert es.hero_lead != en.hero_lead
+    assert es.manifesto_title != en.manifesto_title
+    assert es.band_1_title != en.band_1_title
+    assert es.closing_title_1 != en.closing_title_1
+    assert es.map_title != en.map_title
+    assert es.lab_title_2 != en.lab_title_2
+    assert es.error_title != en.error_title
+    assert es.label_placeholder != en.label_placeholder
+    assert es.label_running != en.label_running
     assert es.label_timeout != en.label_timeout
     assert es.label_error != en.label_error
-    assert es.label_running != en.label_running
-    assert es.label_reset != en.label_reset
-    assert es.label_copy != en.label_copy
-    assert es.label_copied != en.label_copied
-    assert es.label_progress != en.label_progress
+    assert es.label_loading != en.label_loading
     assert es.label_menu != en.label_menu
     assert es.label_close != en.label_close
-    assert es.menu != en.menu
-    assert es.close != en.close
-    assert es.brand_aria != en.brand_aria
-    assert es.sidebar_aria != en.sidebar_aria
-    assert es.toc_title != en.toc_title
-    assert es.prev != en.prev
-    assert es.next != en.next
-    assert es.hero_title != en.hero_title
-    assert es.hero_lead != en.hero_lead
-    assert es.hero_cta_primary != en.hero_cta_primary
-    assert es.hero_cta_secondary != en.hero_cta_secondary
-    assert es.notfound_message != en.notfound_message
-    assert es.error_title != en.error_title
-    assert es.error_message != en.error_message
-    assert es.footer_repo != en.footer_repo
+    assert es.label_prev != en.label_prev
+    assert es.label_next != en.label_next
+    assert es.label_lab_status_running != en.label_lab_status_running
+    assert es.label_lab_status_ok != en.label_lab_status_ok
+    assert es.label_lab_status_error == "Error"
+    assert en.label_lab_status_error == "Error"
+    assert es.label_lab_note != en.label_lab_note
+    assert es.label_notfound_text != en.label_notfound_text
 }
 
-test "level names and labels" {
+test "level names, descriptions and counters" {
     assert level_name(Lang.Es, 0u64) == "Fundamentos"
     assert level_name(Lang.Es, 1u64) == "Esenciales"
     assert level_name(Lang.Es, 2u64) == "Sistemas"
@@ -277,9 +450,14 @@ test "level names and labels" {
     assert level_name(Lang.En, 1u64) == "Essentials"
     assert level_name(Lang.En, 2u64) == "Systems"
     assert level_name(Lang.En, 3u64) == "Applications"
-    assert level_heading(Lang.Es, 1u64) == "Nivel 1 · Esenciales"
-    assert level_heading(Lang.En, 1u64) == "Level 1 · Essentials"
+    assert level_description(Lang.Es, 0u64).contains("Instala")
+    assert level_description(Lang.En, 0u64).contains("Install")
+    assert level_lesson_count(0u64) == 3u64
+    assert level_lesson_count(1u64) == 5u64
+    assert level_lesson_count(2u64) == 3u64
+    assert level_lesson_count(3u64) == 5u64
+    assert lessons_count_label(Lang.Es, 3u64) == "3 lecciones"
+    assert lessons_count_label(Lang.En, 5u64) == "5 lessons"
     assert lesson_eyebrow(Lang.Es, 1u64, 15u64) == "Nivel 1 · Esenciales · 15 min"
     assert lesson_eyebrow(Lang.En, 1u64, 15u64) == "Level 1 · Essentials · 15 min"
-    assert lesson_card_meta(Lang.Es, 0u64, 5u64) == "Nivel 0 · Fundamentos · 5 min"
 }

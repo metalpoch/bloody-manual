@@ -1,6 +1,6 @@
 namespace bloody_manual
 
-priv const TEST_CSP: str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+priv const TEST_CSP: str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 priv fn count_occ(s: str, needle: str) -> u64 {
     s.split(needle).len() - 1u64
@@ -20,6 +20,7 @@ priv fn header_val(res: http.TestRes, name: str) -> str {
 priv fn assert_security_headers(res: http.TestRes, cache: str) {
     assert res.status != 0u16
     assert header_val(res, "Content-Security-Policy") == TEST_CSP
+    assert header_val(res, "Content-Security-Policy").contains("media-src 'self'")
     assert header_val(res, "X-Content-Type-Options") == "nosniff"
     assert header_val(res, "Referrer-Policy") == "no-referrer"
     assert header_val(res, "Permissions-Policy") == "camera=(), microphone=(), geolocation=()"
@@ -32,6 +33,105 @@ priv fn assert_clean_html(body: str) {
     assert !body.contains("javascript:")
     assert !body.contains("<script>")
     assert !body.contains("onerror=")
+}
+
+priv fn assert_no_sidebar_toc(body: str) {
+    assert !body.contains("class=\"sidebar\"")
+    assert !body.contains("data-toc")
+    assert !body.contains("class=\"toc\"")
+}
+
+priv fn assert_all_labels(body: str, lang_code: str) {
+    assert body.contains("data-label-run=")
+    assert body.contains("data-label-running=")
+    assert body.contains("data-label-reset=")
+    assert body.contains("data-label-copy=")
+    assert body.contains("data-label-copied=")
+    assert body.contains("data-label-timeout=")
+    assert body.contains("data-label-loading=")
+    assert body.contains("data-label-error=")
+    assert body.contains("data-label-placeholder=")
+    assert body.contains("data-label-menu=")
+    assert body.contains("data-label-close=")
+    assert body.contains("data-label-prev=")
+    assert body.contains("data-label-next=")
+    assert body.contains("data-label-finish=")
+    assert body.contains("data-label-step=")
+    assert body.contains("data-label-of=")
+    assert body.contains("data-label-open_lab=")
+    assert body.contains("data-label-copy_code=")
+    assert body.contains("data-label-lab_status_ready=")
+    assert body.contains("data-label-lab_status_running=")
+    assert body.contains("data-label-lab_status_ok=")
+    assert body.contains("data-label-lab_status_error=")
+    assert body.contains("data-label-lab_output=")
+    assert body.contains("data-label-lab_editor=")
+    assert body.contains("data-label-lab_presets=")
+    assert body.contains("data-label-lab_file=")
+    assert body.contains("data-label-lab_note=")
+    assert body.contains("data-label-notfound_title=")
+    assert body.contains("data-label-notfound_text=")
+    assert body.contains("data-label-back_home=")
+    if lang_code == "es" {
+        assert body.contains("data-label-run=\"Ejecutar\"")
+        assert body.contains("data-label-reset=\"Reiniciar\"")
+        assert body.contains("data-label-prev=\"← Anterior\"")
+        assert body.contains("data-label-next=\"Siguiente →\"")
+        assert body.contains("data-label-finish=\"Completar lección →\"")
+        assert body.contains("data-label-step=\"Paso\"")
+        assert body.contains("data-label-of=\"de\"")
+        assert body.contains("data-label-open_lab=\"Abrir en laboratorio\"")
+        assert body.contains("data-label-copy_code=\"Copiar código\"")
+        assert body.contains("data-label-lab_status_ready=\"Listo\"")
+        assert body.contains("data-label-lab_output=\"Salida\"")
+        assert body.contains("data-label-lab_editor=\"Código Blood\"")
+        assert body.contains("data-label-lab_presets=\"Retos\"")
+        assert body.contains("data-label-lab_file=\"ejemplo.blood\"")
+        assert body.contains("data-label-lab_note=\"WebAssembly aislado · 0 imports · 250k pasos\"")
+        assert body.contains("data-label-notfound_title=\"Página no encontrada\"")
+        assert body.contains("data-label-back_home=\"Volver al inicio\"")
+    } else {
+        assert body.contains("data-label-run=\"Run\"")
+        assert body.contains("data-label-reset=\"Reset\"")
+        assert body.contains("data-label-prev=\"← Previous\"")
+        assert body.contains("data-label-next=\"Next →\"")
+        assert body.contains("data-label-finish=\"Finish lesson →\"")
+        assert body.contains("data-label-step=\"Step\"")
+        assert body.contains("data-label-of=\"of\"")
+        assert body.contains("data-label-open_lab=\"Open in lab\"")
+        assert body.contains("data-label-copy_code=\"Copy code\"")
+        assert body.contains("data-label-lab_status_ready=\"Ready\"")
+        assert body.contains("data-label-lab_output=\"Output\"")
+        assert body.contains("data-label-lab_editor=\"Blood code\"")
+        assert body.contains("data-label-lab_presets=\"Challenges\"")
+        assert body.contains("data-label-lab_file=\"example.blood\"")
+        assert body.contains("data-label-lab_note=\"Isolated WebAssembly · 0 imports · 250k steps\"")
+        assert body.contains("data-label-notfound_title=\"Page not found\"")
+        assert body.contains("data-label-back_home=\"Back to home\"")
+    }
+}
+
+priv fn assert_topbar_footer(body: str, lang_code: str) {
+    assert body.contains("class=\"topbar\"")
+    assert body.contains("class=\"topbar__nav\"")
+    assert body.contains("class=\"brand\" href=\"/${lang_code}/\"")
+    assert body.contains("class=\"topbar__link\" href=\"/${lang_code}/ruta\"")
+    assert body.contains("class=\"topbar__link\" href=\"/${lang_code}/lab\"")
+    assert body.contains("class=\"lang-switch\"")
+    assert body.contains("class=\"lang-switch__sep\" aria-hidden=\"true\">/</span>")
+    assert body.contains("class=\"site-footer\"")
+    assert body.contains("class=\"site-footer__links\"")
+    assert body.contains("href=\"https://blood-lang.org/\" rel=\"noopener noreferrer\" target=\"_blank\"")
+    assert body.contains("href=\"https://github.com/anomalyco/blood\" rel=\"noopener noreferrer\" target=\"_blank\"")
+    assert body.contains("href=\"https://keiberup.dev/\" rel=\"noopener noreferrer\" target=\"_blank\"")
+    assert body.contains("href=\"https://github.com/metalpoch/bloody-manual\" rel=\"noopener noreferrer\" target=\"_blank\"")
+    assert body.contains("v2.0.0 · MIT")
+    assert count_occ(body, "rel=\"noopener noreferrer\"") == 4u64
+}
+
+priv fn assert_no_topbar_current(body: str, lang_code: str) {
+    assert !body.contains("href=\"/${lang_code}/ruta\" aria-current")
+    assert !body.contains("href=\"/${lang_code}/lab\" aria-current")
 }
 
 priv fn seed_lesson(
@@ -49,12 +149,24 @@ priv fn seed_lesson(
 }
 
 priv fn seed_web() needs { std.sys.Fs } fails { std.sys.IoError } {
-    std.sys.Fs.make_dir_all("/web/assets")?
+    std.sys.Fs.make_dir_all("/web/assets/fonts")?
+    std.sys.Fs.make_dir_all("/web/assets/media")?
     std.sys.write_text("/web/assets/styles.css", "body { color: #fff; }\n")?
     std.sys.write_text("/web/assets/app.js", "console.log('ok');\n")?
     std.sys.write_text("/web/assets/logo.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>\n")?
     std.sys.write_text("/web/assets/favicon.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>\n")?
     std.sys.Fs.write("/web/assets/playground.wasm", [0x00u8, 0x61u8, 0x73u8, 0x6du8])?
+    std.sys.write_text("/web/assets/lab-presets.json", "[{\"id\":\"suma\"}]\n")?
+    std.sys.Fs.write("/web/assets/fonts/Anton-400.woff2", [0x77u8, 0x4fu8, 0x46u8, 0x32u8])?
+    std.sys.Fs.write("/web/assets/fonts/IBMPlexMono-400.woff2", [0x77u8, 0x4fu8, 0x46u8, 0x32u8])?
+    std.sys.Fs.write("/web/assets/media/hero-loop.mp4", [0x00u8, 0x00u8, 0x00u8, 0x18u8])?
+    std.sys.write_text("/web/assets/media/hero-poster.jpg", "JPEGDATA")?
+    std.sys.write_text("/web/assets/media/level-0.jpg", "JPG0")?
+    std.sys.write_text("/web/assets/media/level-1.jpg", "JPG1")?
+    std.sys.write_text("/web/assets/media/level-2.jpg", "JPG2")?
+    std.sys.write_text("/web/assets/media/level-3.jpg", "JPG3")?
+    std.sys.write_text("/web/assets/media/memory-poster.jpg", "JPGM")?
+    std.sys.write_text("/web/assets/media/lab-poster.jpg", "JPGL")?
     std.sys.write_text("/web/secret.txt", "TOP-SECRET")?
 }
 
@@ -65,11 +177,13 @@ priv fn seed_content(content_dir: str) needs { std.sys.Fs } fails { std.sys.IoEr
     for i in 0..cat.len() {
         let slug: str = cat[i].slug.clone()
         let body: str = if slug == "overview" {
-            "# Descubre Blood\n\nBienvenido al tutorial. Empieza en [instalación](/{{lang}}/install).\n"
+            "# Descubre Blood\n\nOVERVIEW_MARKER_SHOULD_NOT_APPEAR\n\n[Instalar](/{{lang}}/install)\n"
         } else if slug == "syntax" {
-            "# Sintaxis esencial\n\n## Variables\n\nTexto con `código`.\n\n```blood\nfn main() {}\n```\n\n```bloodrun\nfn suma(a: u64, b: u64) -> u64 {\n    a + b\n}\n\ntest \"suma\" {\n    assert suma(2, 3) == 5\n}\n```\n\n## Cierre\n\nListo.\n"
+            "# Sintaxis esencial\n\nIntroducción con [enlace](/{{lang}}/lab).\n\n## Variables\n\nTexto inicial.\n\n```blood\nfn main() {}\n```\n\n## Medios\n\n```video /assets/media/memory-loop.mp4 /assets/media/memory-poster.jpg\nUn clip <seguro>\n```\n\n## Cierre\n\n```bloodrun\nfn suma(a: u64, b: u64) -> u64 {\n    a + b\n}\n```\n\nListo.\n"
+        } else if slug == "playground" {
+            "# Playground\n\n## Único paso\n\nTexto final.\n"
         } else {
-            "# ${slug}\n\nContenido de práctica.\n"
+            "# ${slug}\n\n## Paso\n\nContenido de práctica.\n"
         }
         seed_lesson(content_dir, "es", cat[i], body)?
         seed_lesson(content_dir, "en", cat[i], body)?
@@ -138,7 +252,7 @@ test "site: redirects, favicon and healthz" {
     }
 }
 
-test "site: Spanish home page follows the HTML contract" {
+test "site: Spanish landing follows the v2 contract without overview Markdown" {
     provide { std.sys.MemFs() } {
         seed_all()?
         let cdir: str = "/content"
@@ -149,75 +263,63 @@ test "site: Spanish home page follows the HTML contract" {
             assert header_val(res, "Content-Type") == "text/html; charset=utf-8"
             assert_security_headers(res, "no-store")
             let body: str = res.body_text()?
-            assert body.starts_with("<!doctype html>\n<html lang=\"es\" data-lang=\"es\" data-page=\"home\" data-slug=\"overview\">")
+            assert body.starts_with("<!doctype html>\n<html lang=\"es\" data-lang=\"es\" data-page=\"home\" data-slug=\"\">")
             assert body.contains("<title>Aprende Blood · Bloody Manual</title>")
-            assert body.contains("<meta name=\"description\" content=\"")
-            assert body.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"/assets/favicon.svg\">")
-            assert body.contains("<link rel=\"stylesheet\" href=\"/assets/styles.css\">")
-            assert body.contains("<script src=\"/assets/app.js\" defer></script>")
-            assert body.contains("class=\"skip-link\" href=\"#main\"")
-            assert body.contains("class=\"brand\" href=\"/es/\"")
-            assert body.contains("class=\"lang-switch\"")
+            assert_topbar_footer(body, "es")
+            assert_all_labels(body, "es")
             assert body.contains("href=\"/es/\" lang=\"es\" aria-current=\"true\">ES</a>")
-            assert body.contains("href=\"/en/\" lang=\"en\">EN</a>")
-            assert body.contains("data-nav-toggle")
-            assert body.contains("class=\"sidebar\" id=\"sidebar\"")
-            assert count_occ(body, "class=\"nav-link\"") == 16u64
-            assert count_occ(body, "class=\"nav-level\"") == 4u64
-            assert body.contains("Nivel 0 · Fundamentos")
-            assert body.contains("Nivel 1 · Esenciales")
-            assert body.contains("Nivel 2 · Sistemas")
-            assert body.contains("Nivel 3 · Aplicaciones")
-            assert body.contains("<span class=\"nav-link__index\">00</span>")
-            assert body.contains("<span class=\"nav-link__index\">15</span>")
-            assert body.contains("href=\"/es/overview\" data-slug=\"overview\" aria-current=\"page\"")
-            assert body.contains("data-progress-bar value=\"0\" max=\"16\"")
-            assert body.contains("data-progress-text>0 / 16</span>")
+            assert body.contains("href=\"/en/\" lang=\"en\" aria-current=\"false\">EN</a>")
+            assert body.contains("<main class=\"landing\" id=\"main\">")
             assert body.contains("class=\"hero\"")
-            assert body.contains("class=\"hero__eyebrow\"")
-            assert body.contains("class=\"hero__title\"")
+            assert body.contains("class=\"hero__copy\"")
+            assert body.contains("class=\"hero__eyebrow\"><span class=\"marker\">Tutorial interactivo</span> · Blood 0.0.24</p>")
+            assert body.contains("class=\"hero__title display\" id=\"hero-title\"")
+            assert body.contains("<span class=\"hero__blood\">Blood</span>")
+            assert body.contains("<span class=\"marker\">cero</span>")
             assert body.contains("class=\"hero__lead\"")
-            assert body.contains("class=\"button button--primary\" href=\"/es/install\"")
-            assert body.contains("class=\"button\" href=\"/es/playground\"")
-            assert body.contains("class=\"curriculum\"")
-            assert body.contains("Ruta de aprendizaje")
-            assert count_occ(body, "class=\"lesson-card\"") == 16u64
-            assert body.contains("class=\"lesson-card__meta\"")
-            assert body.contains("class=\"lesson-card__title\"")
-            assert body.contains("class=\"lesson-card__summary\"")
-            assert body.contains("class=\"prose home-prose\" data-prose")
-            assert body.contains("<h1 id=\"descubre-blood\">Descubre Blood</h1>")
-            assert body.contains("href=\"/es/install\">instalación</a>")
+            assert body.contains("class=\"hero__actions\"")
+            assert body.contains("class=\"btn btn--blood\" href=\"/es/overview\"")
+            assert body.contains("class=\"btn btn--ghost\" href=\"/es/lab\"")
+            assert body.contains("class=\"hero__note\"")
+            assert body.contains("class=\"hero__art\" aria-hidden=\"true\"")
+            assert body.contains("class=\"hero__video\" autoplay muted loop playsinline preload=\"metadata\" poster=\"/assets/media/hero-poster.jpg\"")
+            assert body.contains("<source src=\"/assets/media/hero-loop.mp4\" type=\"video/mp4\">")
+            assert body.contains("class=\"manifesto\" data-reveal")
+            assert body.contains("class=\"manifesto__list\"")
+            assert count_occ(body, "class=\"manifesto__num\"") == 3u64
+            assert count_occ(body, "class=\"band\"") == 3u64
+            assert body.contains("class=\"band__copy\"")
+            assert body.contains("class=\"band__media\"")
+            assert body.contains("/assets/media/level-1.jpg")
+            assert body.contains("/assets/media/level-2.jpg")
+            assert body.contains("/assets/media/level-3.jpg")
+            assert body.contains("class=\"path-preview\" data-reveal")
+            assert body.contains("Cuatro niveles.")
+            assert count_occ(body, "class=\"level-card\"") == 4u64
+            assert body.contains("<li class=\"level-card\" data-level=\"0\"><a href=\"/es/ruta#nivel-0\">")
+            assert body.contains("<li class=\"level-card\" data-level=\"3\"><a href=\"/es/ruta#nivel-3\">")
+            assert body.contains("/assets/media/level-0.jpg")
+            assert body.contains("class=\"level-card__num\">01</span>")
+            assert body.contains("class=\"level-card__num\">04</span>")
+            assert body.contains("class=\"level-card__name\">Fundamentos</span>")
+            assert body.contains("class=\"level-card__meta\">3 lecciones</span>")
+            assert body.contains("class=\"level-card__meta\">5 lecciones</span>")
+            assert body.contains("class=\"btn btn--ghost\" href=\"/es/ruta\">Ver la ruta completa</a>")
+            assert body.contains("class=\"closing-band\" data-reveal")
+            assert body.contains("Tu código.<br>Un sandbox.")
+            assert body.contains("class=\"btn btn--blood\" href=\"/es/lab\">Abrir el laboratorio</a>")
+            assert !body.contains("OVERVIEW_MARKER_SHOULD_NOT_APPEAR")
             assert !body.contains("{{lang}}")
-            assert body.contains("<main class=\"content\" id=\"main\">")
-            assert body.contains("class=\"toc\"")
-            assert body.contains("<ol class=\"toc__list\" data-toc></ol>")
-            assert body.contains("data-label-run=\"Ejecutar\"")
-            assert body.contains("data-label-running=\"Ejecutando…\"")
-            assert body.contains("data-label-reset=\"Restablecer\"")
-            assert body.contains("data-label-copy=\"Copiar\"")
-            assert body.contains("data-label-copied=\"Copiado\"")
-            assert body.contains("data-label-complete=\"Marcar como completada\"")
-            assert body.contains("data-label-completed=\"Completada\"")
-            assert body.contains("data-label-progress=\"Progreso\"")
-            assert body.contains("data-label-timeout=\"Tiempo de ejecución agotado\"")
-            assert body.contains("data-label-loading=\"Cargando playground…\"")
-            assert body.contains("data-label-error=\"No se pudo cargar el playground\"")
-            assert body.contains("data-label-placeholder=\"Pulsa «Ejecutar» para lanzar el código en el sandbox WebAssembly.\"")
-            assert body.contains("data-label-menu=\"Menú\"")
-            assert body.contains("data-label-close=\"Cerrar\"")
-            assert body.contains("href=\"https://blood-lang.org/\" rel=\"noopener noreferrer\" target=\"_blank\"")
-            assert body.contains("href=\"https://github.com/anomalyco/blood\" rel=\"noopener noreferrer\" target=\"_blank\"")
-            assert body.contains("href=\"https://keiberup.dev/\" rel=\"noopener noreferrer\" target=\"_blank\"")
-            assert body.contains("href=\"https://github.com/metalpoch/bloody-manual\" rel=\"noopener noreferrer\" target=\"_blank\"")
-            assert count_occ(body, "rel=\"noopener noreferrer\"") == 4u64
+            assert_no_topbar_current(body, "es")
+            assert_no_sidebar_toc(body)
+            assert !body.contains("<textarea")
             assert count_occ(body, "href=\"https://") == 4u64
             assert_clean_html(body)
         }
     }
 }
 
-test "site: English home page is localized" {
+test "site: English landing is localized" {
     provide { std.sys.MemFs() } {
         seed_all()?
         let cdir: str = "/content"
@@ -227,25 +329,21 @@ test "site: English home page is localized" {
             assert res.status == 200u16
             assert_security_headers(res, "no-store")
             let body: str = res.body_text()?
-            assert body.starts_with("<!doctype html>\n<html lang=\"en\" data-lang=\"en\" data-page=\"home\" data-slug=\"overview\">")
+            assert body.starts_with("<!doctype html>\n<html lang=\"en\" data-lang=\"en\" data-page=\"home\" data-slug=\"\">")
             assert body.contains("<title>Learn Blood · Bloody Manual</title>")
-            assert body.contains("Learn Blood from scratch")
-            assert body.contains("Learning path")
-            assert body.contains("Level 0 · Foundations")
-            assert body.contains("Level 1 · Essentials")
-            assert body.contains("Level 2 · Systems")
-            assert body.contains("Level 3 · Applications")
-            assert body.contains("href=\"/en/install\">instalación</a>")
+            assert_topbar_footer(body, "en")
+            assert_all_labels(body, "en")
             assert body.contains("href=\"/en/\" lang=\"en\" aria-current=\"true\">EN</a>")
-            assert body.contains("href=\"/es/\" lang=\"es\">ES</a>")
-            assert body.contains("data-label-run=\"Run\"")
-            assert body.contains("data-label-complete=\"Mark as completed\"")
-            assert body.contains("data-label-completed=\"Completed\"")
-            assert body.contains("data-label-placeholder=\"Press “Run” to execute the code in the WebAssembly sandbox.\"")
-            assert body.contains("data-label-menu=\"Menu\"")
-            assert body.contains("data-label-close=\"Close\"")
-            assert body.contains("data-label-loading=\"Loading playground…\"")
-            assert !body.contains("{{lang}}")
+            assert body.contains("href=\"/es/\" lang=\"es\" aria-current=\"false\">ES</a>")
+            assert body.contains("Interactive tutorial")
+            assert body.contains("Learn <span class=\"hero__blood\">Blood</span><br>from <span class=\"marker\">scratch</span>.")
+            assert body.contains("Four levels.")
+            assert body.contains("3 lessons")
+            assert body.contains("5 lessons")
+            assert body.contains("Your code.<br>One sandbox.")
+            assert !body.contains("OVERVIEW_MARKER_SHOULD_NOT_APPEAR")
+            assert_no_topbar_current(body, "en")
+            assert_no_sidebar_toc(body)
             assert_clean_html(body)
 
             let head: http.TestRes = head_res("/en/")
@@ -257,7 +355,126 @@ test "site: English home page is localized" {
     }
 }
 
-test "site: lesson pages have contract hooks, markdown, pager and i18n" {
+test "site: course map lists four levels and sixteen lesson rows" {
+    provide { std.sys.MemFs() } {
+        seed_all()?
+        let cdir: str = "/content"
+        let wdir: str = "/web"
+        provide { Site(move cdir, move wdir) } {
+            let res: http.TestRes = get_res("/es/ruta")
+            assert res.status == 200u16
+            assert header_val(res, "Content-Type") == "text/html; charset=utf-8"
+            assert_security_headers(res, "no-store")
+            let body: str = res.body_text()?
+            assert body.starts_with("<!doctype html>\n<html lang=\"es\" data-lang=\"es\" data-page=\"map\" data-slug=\"\">")
+            assert body.contains("<title>La ruta completa · Bloody Manual</title>")
+            assert_topbar_footer(body, "es")
+            assert_all_labels(body, "es")
+            assert body.contains("href=\"/es/ruta\" lang=\"es\" aria-current=\"true\">ES</a>")
+            assert body.contains("href=\"/en/ruta\" lang=\"en\" aria-current=\"false\">EN</a>")
+            assert body.contains("class=\"topbar__link\" href=\"/es/ruta\" aria-current=\"page\">")
+            assert !body.contains("class=\"topbar__link\" href=\"/es/lab\" aria-current")
+            assert body.contains("<main class=\"map-page\" id=\"main\">")
+            assert body.contains("class=\"page-head\"")
+            assert count_occ(body, "class=\"level-block\"") == 4u64
+            assert body.contains("id=\"nivel-0\" data-level=\"0\"")
+            assert body.contains("id=\"nivel-1\" data-level=\"1\"")
+            assert body.contains("id=\"nivel-2\" data-level=\"2\"")
+            assert body.contains("id=\"nivel-3\" data-level=\"3\"")
+            assert body.contains("class=\"level-block__num display\">01</span>")
+            assert body.contains("class=\"level-block__num display\">04</span>")
+            assert body.contains("<h2 class=\"display\">Fundamentos</h2>")
+            assert body.contains("<h2 class=\"display\">Aplicaciones</h2>")
+            assert body.contains("class=\"level-block__art\"><img src=\"/assets/media/level-0.jpg\"")
+            assert count_occ(body, "class=\"lesson-row\"") == 16u64
+            assert body.contains("class=\"lesson-row\" href=\"/es/overview\" data-slug=\"overview\"")
+            assert body.contains("class=\"lesson-row\" href=\"/es/playground\" data-slug=\"playground\"")
+            assert body.contains("class=\"lesson-row__num\">00</span>")
+            assert body.contains("class=\"lesson-row__num\">15</span>")
+            assert body.contains("class=\"lesson-row__title\">Descubre Blood</span>")
+            assert body.contains("class=\"lesson-row__summary\"")
+            assert body.contains("class=\"lesson-row__meta\">5 min</span>")
+            assert body.contains("class=\"lesson-row__state\" aria-hidden=\"true\"></span>")
+            assert_no_sidebar_toc(body)
+            assert_clean_html(body)
+
+            let en: http.TestRes = get_res("/en/ruta")
+            assert en.status == 200u16
+            let en_body: str = en.body_text()?
+            assert en_body.contains("data-page=\"map\"")
+            assert en_body.contains("<title>The full path · Bloody Manual</title>")
+            assert en_body.contains("href=\"/en/ruta\" lang=\"en\" aria-current=\"true\">EN</a>")
+            assert en_body.contains("href=\"/es/ruta\" lang=\"es\" aria-current=\"false\">ES</a>")
+            assert en_body.contains("class=\"topbar__link\" href=\"/en/ruta\" aria-current=\"page\">")
+            assert !en_body.contains("class=\"topbar__link\" href=\"/en/lab\" aria-current")
+            assert en_body.contains("Foundations")
+            assert en_body.contains("Discover Blood")
+            assert_all_labels(en_body, "en")
+        }
+    }
+}
+
+test "site: lab page has editor, presets, console and localized labels" {
+    provide { std.sys.MemFs() } {
+        seed_all()?
+        let cdir: str = "/content"
+        let wdir: str = "/web"
+        provide { Site(move cdir, move wdir) } {
+            let res: http.TestRes = get_res("/es/lab")
+            assert res.status == 200u16
+            assert header_val(res, "Content-Type") == "text/html; charset=utf-8"
+            assert_security_headers(res, "no-store")
+            let body: str = res.body_text()?
+            assert body.starts_with("<!doctype html>\n<html lang=\"es\" data-lang=\"es\" data-page=\"lab\" data-slug=\"\">")
+            assert body.contains("<title>Laboratorio · Bloody Manual</title>")
+            assert_topbar_footer(body, "es")
+            assert_all_labels(body, "es")
+            assert body.contains("href=\"/es/lab\" lang=\"es\" aria-current=\"true\">ES</a>")
+            assert body.contains("href=\"/en/lab\" lang=\"en\" aria-current=\"false\">EN</a>")
+            assert body.contains("class=\"topbar__link\" href=\"/es/lab\" aria-current=\"page\">")
+            assert !body.contains("class=\"topbar__link\" href=\"/es/ruta\" aria-current")
+            assert body.contains("<main class=\"lab\" id=\"main\" data-lab-lang=\"es\">")
+            assert body.contains("class=\"lab__head\"")
+            assert body.contains("class=\"lab__title display\">Escribe Blood.<br>Ejecútalo aislado.</h1>")
+            assert body.contains("data-lab-copy>Copiar</button>")
+            assert body.contains("data-lab-reset>Reiniciar</button>")
+            assert body.contains("data-lab-run>Ejecutar <span class=\"kbd\">Ctrl↵</span></button>")
+            assert body.contains("class=\"lab__rail\" aria-label=\"Retos del laboratorio\"")
+            assert body.contains("<ul class=\"lab__presets\" data-lab-presets></ul>")
+            assert body.contains("data-lab-status>Listo</span>")
+            assert body.contains("data-lab-note>WebAssembly aislado · 0 imports · 250k pasos</p>")
+            assert body.contains("<figure class=\"lab__poster\" aria-hidden=\"true\"><img src=\"/assets/media/lab-poster.jpg\" alt=\"\" loading=\"lazy\"></figure>")
+            assert body.contains("class=\"lab__back\" href=\"/es/ruta\">← Ruta</a>")
+            assert body.contains("class=\"editor__file\" data-lab-file>ejemplo.blood</span>")
+            assert body.contains("<span data-lab-lines>0</span> líneas")
+            assert body.contains("data-lab-gutter aria-hidden=\"true\">1</pre>")
+            assert body.contains("<code data-lab-highlight></code>")
+            assert body.contains("<textarea class=\"editor__input\" data-lab-editor spellcheck=\"false\" autocapitalize=\"off\" autocomplete=\"off\" autocorrect=\"off\" aria-label=\"Código Blood\"></textarea>")
+            assert body.contains("class=\"console\" aria-label=\"Salida\"")
+            assert body.contains("data-lab-result-state>—</span>")
+            assert body.contains("class=\"console__out\" data-lab-output aria-live=\"polite\"")
+            assert body.contains("data-lab-placeholder>Pulsa «Ejecutar» para lanzar el código en el sandbox WebAssembly.")
+            assert_no_sidebar_toc(body)
+            assert_clean_html(body)
+
+            let en: http.TestRes = get_res("/en/lab")
+            assert en.status == 200u16
+            let en_body: str = en.body_text()?
+            assert en_body.contains("data-page=\"lab\"")
+            assert en_body.contains("data-lab-lang=\"en\"")
+            assert en_body.contains("Write Blood.<br>Run it isolated.")
+            assert en_body.contains("href=\"/en/lab\" lang=\"en\" aria-current=\"true\">EN</a>")
+            assert en_body.contains("href=\"/es/lab\" lang=\"es\" aria-current=\"false\">ES</a>")
+            assert en_body.contains("class=\"topbar__link\" href=\"/en/lab\" aria-current=\"page\">")
+            assert !en_body.contains("class=\"topbar__link\" href=\"/en/ruta\" aria-current")
+            assert en_body.contains("data-lab-file>example.blood</span>")
+            assert en_body.contains("data-lab-status>Ready</span>")
+            assert_all_labels(en_body, "en")
+        }
+    }
+}
+
+test "site: lesson player splits steps, keeps all in DOM and has no inline lab" {
     provide { std.sys.MemFs() } {
         seed_all()?
         let cdir: str = "/content"
@@ -269,55 +486,74 @@ test "site: lesson pages have contract hooks, markdown, pager and i18n" {
             assert_security_headers(res, "no-store")
             let body: str = res.body_text()?
             assert body.starts_with("<!doctype html>\n<html lang=\"es\" data-lang=\"es\" data-page=\"lesson\" data-slug=\"syntax\">")
-            assert body.contains("data-lesson=\"syntax\"")
             assert body.contains("<title>Sintaxis esencial · Bloody Manual</title>")
-            assert body.contains("class=\"lesson__eyebrow\">Nivel 1 · Esenciales · 15 min</p>")
-            assert body.contains("<h1 class=\"lesson__title\">Sintaxis esencial</h1>")
-            assert body.contains("class=\"lesson__summary\"")
-            assert body.contains("data-complete-toggle aria-pressed=\"false\">Marcar como completada</button>")
-            assert body.contains("class=\"prose\" data-prose")
-            assert body.contains("<h2 id=\"variables\">Variables</h2>")
-            assert body.contains("<h2 id=\"cierre\">Cierre</h2>")
-            assert body.contains("<pre><code class=\"language-blood\">")
-            assert body.contains("<pre><code class=\"language-bloodrun\">")
-            assert body.contains("assert suma(2, 3) == 5")
-            assert body.contains("class=\"pager pager--prev\" href=\"/es/first-program\"")
-            assert body.contains("class=\"pager pager--next\" href=\"/es/types\"")
-            assert body.contains("← Anterior")
-            assert body.contains("Siguiente →")
-            assert body.contains("<ol class=\"toc__list\" data-toc></ol>")
-            assert body.contains("href=\"/es/syntax\" data-slug=\"syntax\" aria-current=\"page\"")
+            assert_topbar_footer(body, "es")
+            assert_all_labels(body, "es")
             assert body.contains("href=\"/es/syntax\" lang=\"es\" aria-current=\"true\">ES</a>")
-            assert body.contains("href=\"/en/syntax\" lang=\"en\">EN</a>")
-            assert body.contains("data-label-run=\"Ejecutar\"")
+            assert body.contains("href=\"/en/syntax\" lang=\"en\" aria-current=\"false\">EN</a>")
+            assert body.contains("<main class=\"stage-page\" id=\"main\" data-page=\"lesson\" data-lesson=\"syntax\" data-total-steps=\"3\">")
+            assert body.contains("class=\"stage__rail\" aria-label=\"Pasos de la lección\"")
+            assert body.contains("Paso <span data-step-now>01</span> / <span data-step-total>03</span>")
+            assert count_occ(body, "data-step-goto=") == 3u64
+            assert body.contains("class=\"step-link is-active\" type=\"button\" data-step-goto=\"0\"")
+            assert body.contains("class=\"step-link\" type=\"button\" data-step-goto=\"1\"")
+            assert body.contains("class=\"step-link__title\">Variables</span>")
+            assert body.contains("class=\"step-link__title\">Medios</span>")
+            assert body.contains("class=\"step-link__title\">Cierre</span>")
+            assert body.contains("data-step-progress max=\"3\" value=\"1\">3 pasos</progress>")
+            assert body.contains("class=\"stage__exit\" href=\"/es/ruta\">Volver a la ruta</a>")
+            assert body.contains("class=\"stage__eyebrow\">Nivel 1 · Esenciales · 15 min</p>")
+            assert body.contains("class=\"stage__lesson-title\">Sintaxis esencial</p>")
+            assert body.contains("class=\"steps\" data-steps")
+            assert count_occ(body, "class=\"step\"") == 3u64
+            assert body.contains("data-step=\"0\" data-step-title=\"Variables\" data-active")
+            assert body.contains("data-step=\"1\" data-step-title=\"Medios\" hidden")
+            assert body.contains("data-step=\"2\" data-step-title=\"Cierre\" hidden")
+            assert count_occ(body, "data-active") == 1u64
+            assert body.contains("class=\"step__title display\">Variables</h2>")
+            assert body.contains("href=\"/es/lab\">enlace</a>")
+            assert body.contains("class=\"language-blood\"")
+            assert body.contains("class=\"language-bloodrun\"")
+            assert body.contains("class=\"media media--video\" data-reveal")
+            assert body.contains("poster=\"/assets/media/memory-poster.jpg\"")
+            assert body.contains("src=\"/assets/media/memory-loop.mp4\"")
+            assert body.contains("Un clip &lt;seguro&gt;")
+            assert body.contains("class=\"stage__nav\" aria-label=\"Navegación de pasos\"")
+            assert body.contains("data-step-prev disabled>← Anterior</button>")
+            assert body.contains("data-step-next>Siguiente →</button>")
+            assert body.contains("class=\"btn btn--blood stage__finish\" href=\"/es/types\" data-step-finish hidden>Completar lección →</a>")
             assert !body.contains("{{lang}}")
+            assert_no_sidebar_toc(body)
+            assert !body.contains("<textarea")
+            assert !body.contains("data-lab-editor")
+            assert !body.contains("data-lab-presets")
+            assert !body.contains("data-run")
+            assert !body.contains("playground-worker")
+            assert_no_topbar_current(body, "es")
             assert_clean_html(body)
-
-            let overview: http.TestRes = get_res("/es/overview")
-            assert overview.status == 200u16
-            let ov_body: str = overview.body_text()?
-            assert ov_body.contains("class=\"pager pager--next\" href=\"/es/install\"")
-            assert !ov_body.contains("pager--prev")
 
             let last: http.TestRes = get_res("/es/playground")
             assert last.status == 200u16
             let last_body: str = last.body_text()?
-            assert last_body.contains("class=\"pager pager--prev\" href=\"/es/asm\"")
-            assert !last_body.contains("pager--next")
+            assert last_body.contains("data-total-steps=\"1\"")
+            assert last_body.contains("class=\"btn btn--blood stage__finish\" href=\"/es/ruta\" data-step-finish hidden>")
 
             let en: http.TestRes = get_res("/en/syntax")
             assert en.status == 200u16
             let en_body: str = en.body_text()?
             assert en_body.starts_with("<!doctype html>\n<html lang=\"en\" data-lang=\"en\" data-page=\"lesson\" data-slug=\"syntax\">")
-            assert en_body.contains("class=\"lesson__eyebrow\">Level 1 · Essentials · 15 min</p>")
-            assert en_body.contains("data-complete-toggle aria-pressed=\"false\">Mark as completed</button>")
-            assert en_body.contains("class=\"pager pager--prev\" href=\"/en/first-program\"")
-            assert en_body.contains("class=\"pager pager--next\" href=\"/en/types\"")
-            assert en_body.contains("data-label-run=\"Run\"")
             assert en_body.contains("href=\"/en/syntax\" lang=\"en\" aria-current=\"true\">EN</a>")
-            assert en_body.contains("href=\"/es/syntax\" lang=\"es\">ES</a>")
+            assert en_body.contains("href=\"/es/syntax\" lang=\"es\" aria-current=\"false\">ES</a>")
+            assert en_body.contains("Level 1 · Essentials · 15 min")
+            assert en_body.contains("Step <span data-step-now>01</span> / <span data-step-total>03</span>")
+            assert en_body.contains("aria-label=\"Lesson steps\"")
+            assert en_body.contains("Back to the path")
+            assert en_body.contains("data-step-prev disabled>← Previous</button>")
+            assert en_body.contains("data-step-next>Next →</button>")
+            assert en_body.contains("Finish lesson →</a>")
+            assert_all_labels(en_body, "en")
+            assert_no_topbar_current(en_body, "en")
             assert !en_body.contains("{{lang}}")
-            assert_clean_html(en_body)
 
             let head: http.TestRes = head_res("/es/syntax")
             assert head.status == 200u16
@@ -327,7 +563,7 @@ test "site: lesson pages have contract hooks, markdown, pager and i18n" {
     }
 }
 
-test "site: 404 pages are localized and controlled" {
+test "site: 404 and error pages use the new shell and are localized" {
     provide { std.sys.MemFs() } {
         seed_all()?
         let cdir: str = "/content"
@@ -340,24 +576,30 @@ test "site: 404 pages are localized and controlled" {
             let es_body: str = es404.body_text()?
             assert es_body.contains("data-page=\"notfound\"")
             assert es_body.contains("<html lang=\"es\"")
+            assert es_body.contains("<title>Página no encontrada · Bloody Manual</title>")
+            assert es_body.contains("class=\"notfound\"")
             assert es_body.contains("Página no encontrada")
-            assert es_body.contains("class=\"button button--primary\" href=\"/es/\"")
-            assert count_occ(es_body, "class=\"nav-link\"") == 16u64
-            assert !es_body.contains("aria-current=\"page\"")
+            assert es_body.contains("class=\"btn btn--blood\" href=\"/es/\"")
+            assert es_body.contains("href=\"/es/\" lang=\"es\" aria-current=\"true\">ES</a>")
+            assert es_body.contains("href=\"/en/\" lang=\"en\" aria-current=\"false\">EN</a>")
+            assert_topbar_footer(es_body, "es")
+            assert_all_labels(es_body, "es")
+            assert_no_topbar_current(es_body, "es")
+            assert_no_sidebar_toc(es_body)
             assert_clean_html(es_body)
 
-            let en404: http.TestRes = get_res("/en/missing-lesson")
+            let en404: http.TestRes = get_res("/en/nope")
             assert en404.status == 404u16
             let en_body: str = en404.body_text()?
             assert en_body.contains("<html lang=\"en\"")
             assert en_body.contains("Page not found")
-            assert en_body.contains("href=\"/en/\"")
+            assert en_body.contains("href=\"/en/\" lang=\"en\" aria-current=\"true\">EN</a>")
+            assert en_body.contains("href=\"/es/\" lang=\"es\" aria-current=\"false\">ES</a>")
+            assert en_body.contains("Back to home")
 
             let fr: http.TestRes = get_res("/fr/nope")
             assert fr.status == 404u16
-            let fr_body: str = fr.body_text()?
-            assert fr_body.contains("<html lang=\"es\"")
-            assert fr_body.contains("Página no encontrada")
+            assert fr.body_text()?.contains("<html lang=\"es\"")
 
             let unknown: http.TestRes = get_res("/totally/unknown")
             assert unknown.status == 404u16
@@ -367,7 +609,7 @@ test "site: 404 pages are localized and controlled" {
     }
 }
 
-test "site: missing or broken content returns controlled pages" {
+test "site: missing or broken content returns controlled pages without traces" {
     provide { std.sys.MemFs() } {
         seed_web()?
         std.sys.Fs.make_dir_all("/content/es")?
@@ -375,6 +617,14 @@ test "site: missing or broken content returns controlled pages" {
         let cdir: str = "/content"
         let wdir: str = "/web"
         provide { Site(move cdir, move wdir) } {
+            let landing: http.TestRes = get_res("/es/")
+            assert landing.status == 200u16
+            assert !landing.body_text()?.contains("OVERVIEW_MARKER_SHOULD_NOT_APPEAR")
+
+            let map: http.TestRes = get_res("/es/ruta")
+            assert map.status == 200u16
+            assert count_occ(map.body_text()?, "class=\"lesson-row\"") == 16u64
+
             let missing: http.TestRes = get_res("/es/syntax")
             assert missing.status == 404u16
             assert_security_headers(missing, "no-store")
@@ -388,32 +638,17 @@ test "site: missing or broken content returns controlled pages" {
             let broken_body: str = broken.body_text()?
             assert broken_body.contains("Algo ha fallado")
             assert broken_body.contains("No se pudo cargar esta página.")
-            assert broken_body.contains("<html lang=\"es\"")
+            assert broken_body.contains("data-page=\"notfound\"")
+            assert broken_body.contains("class=\"topbar\"")
             assert !broken_body.contains("LessonError")
             assert !broken_body.contains("/content")
+            assert_no_sidebar_toc(broken_body)
             assert_clean_html(broken_body)
-
-            let home: http.TestRes = get_res("/es/")
-            assert home.status == 200u16
-        }
-    }
-
-    provide { std.sys.MemFs() } {
-        seed_web()?
-        let cdir: str = "/content"
-        let wdir: str = "/web"
-        provide { Site(move cdir, move wdir) } {
-            let home: http.TestRes = get_res("/es/")
-            assert home.status == 500u16
-            assert_security_headers(home, "no-store")
-            let body: str = home.body_text()?
-            assert body.contains("Algo ha fallado")
-            assert !body.contains("/content")
         }
     }
 }
 
-test "site: non-GET methods are rejected with 405" {
+test "site: non-GET methods are rejected with 405 or controlled 404" {
     provide { std.sys.MemFs() } {
         seed_all()?
         let cdir: str = "/content"
@@ -425,31 +660,39 @@ test "site: non-GET methods are rejected with 405" {
             assert header_val(p1, "Allow").contains("HEAD")
             assert_security_headers(p1, "no-store")
 
-            let p2: http.TestRes = post_res("/assets/app.js")
+            let p2: http.TestRes = post_res("/es/lab")
             assert p2.status == 405u16
             assert_security_headers(p2, "no-store")
 
-            let p3: http.TestRes = post_res("/healthz")
+            let p3: http.TestRes = post_res("/assets/app.js")
             assert p3.status == 405u16
             assert_security_headers(p3, "no-store")
 
-            let p4: http.TestRes = post_res("/")
+            let p4: http.TestRes = put_res("/assets/fonts/Anton-400.woff2")
             assert p4.status == 405u16
             assert_security_headers(p4, "no-store")
 
-            let p5: http.TestRes = put_res("/en/")
+            let p5: http.TestRes = post_res("/healthz")
             assert p5.status == 405u16
             assert_security_headers(p5, "no-store")
 
-            let p6: http.TestRes = post_res("/unknown")
-            assert p6.status == 404u16
-            assert p6.body_text()?.contains("data-page=\"notfound\"")
+            let p6: http.TestRes = post_res("/")
+            assert p6.status == 405u16
             assert_security_headers(p6, "no-store")
+
+            let p7: http.TestRes = put_res("/en/")
+            assert p7.status == 405u16
+            assert_security_headers(p7, "no-store")
+
+            let p8: http.TestRes = post_res("/unknown")
+            assert p8.status == 404u16
+            assert p8.body_text()?.contains("data-page=\"notfound\"")
+            assert_security_headers(p8, "no-store")
         }
     }
 }
 
-test "site: assets have MIME, cache headers, HEAD support and traversal rejection" {
+test "site: nested assets have MIME, cache headers, HEAD support and traversal rejection" {
     provide { std.sys.MemFs() } {
         seed_all()?
         let cdir: str = "/content"
@@ -474,10 +717,6 @@ test "site: assets have MIME, cache headers, HEAD support and traversal rejectio
             assert header_val(svg, "Content-Type").starts_with("image/svg+xml")
             assert_security_headers(svg, "no-cache")
 
-            let fav: http.TestRes = get_res("/assets/favicon.svg")
-            assert fav.status == 200u16
-            assert header_val(fav, "Content-Type").starts_with("image/svg+xml")
-
             let wasm: http.TestRes = get_res("/assets/playground.wasm")
             assert wasm.status == 200u16
             assert header_val(wasm, "Content-Type") == "application/wasm"
@@ -485,13 +724,43 @@ test "site: assets have MIME, cache headers, HEAD support and traversal rejectio
             assert wasm.body[0] == 0u8 && wasm.body[1] == 0x61u8 && wasm.body[2] == 0x73u8 && wasm.body[3] == 0x6du8
             assert_security_headers(wasm, "no-cache")
 
-            let head: http.TestRes = head_res("/assets/app.js")
+            let font: http.TestRes = get_res("/assets/fonts/Anton-400.woff2")
+            assert font.status == 200u16
+            assert header_val(font, "Content-Type") == "font/woff2"
+            assert font.body.len() == 4u64
+            assert_security_headers(font, "no-cache")
+
+            let mono: http.TestRes = get_res("/assets/fonts/IBMPlexMono-400.woff2")
+            assert mono.status == 200u16
+            assert header_val(mono, "Content-Type") == "font/woff2"
+
+            let mp4: http.TestRes = get_res("/assets/media/hero-loop.mp4")
+            assert mp4.status == 200u16
+            assert header_val(mp4, "Content-Type").starts_with("video/mp4")
+            assert_security_headers(mp4, "no-cache")
+
+            let jpg: http.TestRes = get_res("/assets/media/level-0.jpg")
+            assert jpg.status == 200u16
+            assert header_val(jpg, "Content-Type").starts_with("image/jpeg")
+            assert jpg.body_text()? == "JPG0"
+
+            let lab_poster: http.TestRes = get_res("/assets/media/lab-poster.jpg")
+            assert lab_poster.status == 200u16
+            assert header_val(lab_poster, "Content-Type").starts_with("image/jpeg")
+            assert lab_poster.body_text()? == "JPGL"
+            assert_security_headers(lab_poster, "no-cache")
+
+            let json: http.TestRes = get_res("/assets/lab-presets.json")
+            assert json.status == 200u16
+            assert header_val(json, "Content-Type").starts_with("application/json")
+
+            let head: http.TestRes = head_res("/assets/media/hero-loop.mp4")
             assert head.status == 200u16
             assert head.body.len() == 0u64
-            assert header_val(head, "Content-Type").starts_with("text/javascript")
+            assert header_val(head, "Content-Type").starts_with("video/mp4")
             assert_security_headers(head, "no-cache")
 
-            let missing: http.TestRes = get_res("/assets/nope.css")
+            let missing: http.TestRes = get_res("/assets/media/nope.jpg")
             assert missing.status == 404u16
             assert header_val(missing, "Content-Type") == "text/html; charset=utf-8"
             assert_security_headers(missing, "no-store")
@@ -504,10 +773,10 @@ test "site: assets have MIME, cache headers, HEAD support and traversal rejectio
                 assert !t1.body_text()?.contains("TOP-SECRET")
             }
 
-            let t2: http.TestRes = get_res("/assets/../../etc/passwd")
+            let t2: http.TestRes = get_res("/assets/media/../../secret.txt")
             assert t2.status != 200u16
             if t2.body.len() > 0u64 {
-                assert !t2.body_text()?.contains("root:")
+                assert !t2.body_text()?.contains("TOP-SECRET")
             }
 
             let t3: http.TestRes = get_res("/assets/%2e%2e/secret.txt")
@@ -531,6 +800,52 @@ test "site: assets have MIME, cache headers, HEAD support and traversal rejectio
             let t6: http.TestRes = get_res("/assets/secret.txt")
             assert t6.status == 404u16
             assert !t6.body_text()?.contains("TOP-SECRET")
+        }
+    }
+}
+
+test "site: nested static assets served from TempDir fixtures" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("bm-v2-assets")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root: str = std.r#test.TempDir.path(td).clone()
+        let web: str = std.path.join(root, "web")
+        let content: str = std.path.join(root, "content")
+        std.sys.Fs.make_dir_all(std.path.join(web, "assets/fonts"))?
+        std.sys.Fs.make_dir_all(std.path.join(web, "assets/media"))?
+        std.sys.Fs.make_dir_all(content)?
+        std.sys.Fs.write(std.path.join(web, "assets/fonts/Anton-400.woff2"), [0x77u8, 0x4fu8, 0x46u8, 0x32u8])?
+        std.sys.Fs.write(std.path.join(web, "assets/media/hero-loop.mp4"), [0x00u8, 0x00u8, 0x00u8, 0x18u8])?
+        std.sys.write_text(std.path.join(web, "assets/media/level-0.jpg"), "JPG0")?
+        std.sys.write_text(std.path.join(web, "assets/media/lab-poster.jpg"), "JPGL")?
+        let cdir: str = content
+        let wdir: str = web
+        provide { Site(move cdir, move wdir) } {
+            let font: http.TestRes = get_res("/assets/fonts/Anton-400.woff2")
+            assert font.status == 200u16
+            assert header_val(font, "Content-Type") == "font/woff2"
+            assert header_val(font, "Cache-Control") == "no-cache"
+            assert_security_headers(font, "no-cache")
+
+            let mp4: http.TestRes = get_res("/assets/media/hero-loop.mp4")
+            assert mp4.status == 200u16
+            assert header_val(mp4, "Content-Type").starts_with("video/mp4")
+            assert_security_headers(mp4, "no-cache")
+
+            let jpg: http.TestRes = get_res("/assets/media/level-0.jpg")
+            assert jpg.status == 200u16
+            assert header_val(jpg, "Content-Type").starts_with("image/jpeg")
+            assert jpg.body_text()? == "JPG0"
+
+            let lab_poster: http.TestRes = get_res("/assets/media/lab-poster.jpg")
+            assert lab_poster.status == 200u16
+            assert header_val(lab_poster, "Content-Type").starts_with("image/jpeg")
+            assert lab_poster.body_text()? == "JPGL"
+            assert_security_headers(lab_poster, "no-cache")
+
+            let missing: http.TestRes = get_res("/assets/media/none.jpg")
+            assert missing.status == 404u16
+            assert_security_headers(missing, "no-store")
         }
     }
 }

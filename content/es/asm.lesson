@@ -34,7 +34,7 @@ la compilas fuera (por ejemplo con Clang) y la expones a Blood como una función
 `extern service` y `Ffi`, o como una librería enlazada. El código de la función externa sigue
 siendo C/ASM normal; Blood solo declara su firma y la llama con el ABI C.
 
-## FFI real con C: Ffi, extern service y c_sources
+## FFI real con C: Ffi y extern service
 
 Un paquete que llama a C declara `ffi: Ffi { symbols: [...] }` con los símbolos permitidos y
 enlaza las fuentes C con `common: Link { c_sources: [...] }`. El bloque `extern service`
@@ -55,6 +55,8 @@ Package {
     }
 }
 ```
+
+## Programa Blood que llama a C
 
 Código Blood en `main.blood` (adaptado del ejemplo oficial de librería C):
 
@@ -104,6 +106,8 @@ test "C lee el slice y llama al callback por cada número" {
 }
 ```
 
+## Fuente C, build y notas de FFI
+
 Fuente C `stats.c`:
 
 ```c
@@ -149,6 +153,10 @@ Notas de FFI seguras:
 ## Compilar a WebAssembly
 
 Blood puede compilar a dos targets WebAssembly:
+
+```video /assets/media/wasm-loop.mp4 /assets/media/wasm-poster.jpg
+Del código Blood al ensamblador y a WebAssembly, sin cajas negras.
+```
 
 ```sh
 # Módulo cdylib para wasm32-unknown-unknown: las raíces son las funciones @export

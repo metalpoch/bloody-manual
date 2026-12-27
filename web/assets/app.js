@@ -1,50 +1,145 @@
-/* bloody-manual — mejora progresiva sin dependencias (JS clásico, defer). */
+/* bloody-manual — v2 mejora progresiva sin dependencias (JS clásico, defer). */
 (function (global) {
   "use strict";
 
-  var STORAGE_KEY = "bloody-manual:progress:v1";
-  var DEFAULT_TOTAL = 16;
-  var FEEDBACK_MS = 1500;
-  var RUN_TIMEOUT_MS = 5000;
+  var PROGRESS_KEY = "bloody-manual:progress:v2";
+  var LAB_DRAFT_KEY = "bloody-manual:lab-draft:v2";
+  var LAB_PRESETS_URL = "/assets/lab-presets.json";
   var WORKER_URL = "/assets/playground-worker.js";
-  var MOBILE_QUERY = "(max-width: 1024px)";
-  var TOC_TITLE_MAX = 72;
-  var TOC_ACTIVE_OFFSET_PX = 24;
-  var TOC_BOTTOM_EPSILON_PX = 2;
+  var RUN_TIMEOUT_MS = 5000;
+  var FEEDBACK_MS = 1500;
+  var DRAFT_DEBOUNCE_MS = 300;
+  var MAX_STEP_NUMBER = 999;
+  var MOBILE_QUERY = "(max-width: 768px)";
+  var REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+  var LABEL_KEYS = [
+    "run",
+    "running",
+    "reset",
+    "copy",
+    "copied",
+    "complete",
+    "completed",
+    "progress",
+    "timeout",
+    "loading",
+    "error",
+    "placeholder",
+    "menu",
+    "close",
+    "prev",
+    "next",
+    "finish",
+    "step",
+    "of",
+    "open_lab",
+    "copy_code",
+    "lab_status_ready",
+    "lab_status_running",
+    "lab_status_ok",
+    "lab_status_error",
+    "lab_output",
+    "lab_editor",
+    "lab_presets",
+    "lab_file",
+    "lab_note",
+    "notfound_title",
+    "notfound_text",
+    "back_home"
+  ];
 
   var FALLBACK_LABELS = {
     run: "Ejecutar",
     running: "Ejecutando…",
-    reset: "Restablecer",
+    reset: "Reiniciar",
     copy: "Copiar",
     copied: "Copiado",
-    complete: "Marcar como completada",
+    complete: "Completar",
     completed: "Completada",
     progress: "Progreso",
     timeout: "Tiempo de ejecución agotado",
-    loading: "Cargando playground…",
-    error: "No se pudo cargar el playground",
+    loading: "Cargando…",
+    error: "No se pudo cargar el laboratorio",
     placeholder: "Pulsa «Ejecutar» para lanzar el código en el sandbox WebAssembly.",
     menu: "Menú",
-    close: "Cerrar"
+    close: "Cerrar",
+    prev: "← Anterior",
+    next: "Siguiente →",
+    finish: "Completar lección →",
+    step: "Paso",
+    of: "de",
+    open_lab: "Abrir en laboratorio",
+    copy_code: "Copiar código",
+    lab_status_ready: "Listo",
+    lab_status_running: "Ejecutando…",
+    lab_status_ok: "OK",
+    lab_status_error: "Error",
+    lab_output: "Salida",
+    lab_editor: "Código Blood",
+    lab_presets: "Retos",
+    lab_file: "ejemplo.blood",
+    lab_note: "WebAssembly aislado · 0 imports · 250k pasos",
+    notfound_title: "Página no encontrada",
+    notfound_text: "La ruta solicitada no existe.",
+    back_home: "Volver al inicio"
   };
 
-  var LABEL_DATASET = {
-    run: "labelRun",
-    running: "labelRunning",
-    reset: "labelReset",
-    copy: "labelCopy",
-    copied: "labelCopied",
-    complete: "labelComplete",
-    completed: "labelCompleted",
-    progress: "labelProgress",
-    timeout: "labelTimeout",
-    loading: "labelLoading",
-    error: "labelError",
-    placeholder: "labelPlaceholder",
-    menu: "labelMenu",
-    close: "labelClose"
+  var BLOOD_KEYWORDS = {
+    fn: true,
+    pub: true,
+    priv: true,
+    let: true,
+    if: true,
+    else: true,
+    for: true,
+    in: true,
+    break: true,
+    continue: true,
+    return: true,
+    test: true,
+    assert: true,
+    namespace: true,
+    struct: true,
+    enum: true,
+    match: true,
+    while: true,
+    loop: true,
+    true: true,
+    false: true,
+    const: true,
+    mut: true,
+    move: true,
+    needs: true,
+    fails: true,
+    provide: true,
+    defer: true,
+    linear: true,
+    where: true,
+    extern: true,
+    pub_use: true
   };
+
+  var BLOOD_TYPES = {
+    u8: true,
+    u16: true,
+    u32: true,
+    u64: true,
+    i8: true,
+    i16: true,
+    i32: true,
+    i64: true,
+    f32: true,
+    f64: true,
+    bool: true,
+    str: true,
+    void: true,
+    usize: true,
+    isize: true
+  };
+
+  var CODE_LAB_LANGS = { blood: true, bloodrun: true };
+  var CODE_SKIP_LANGS = { video: true, still: true };
 
   function cleanText(value) {
     if (value === null || typeof value === "undefined") return "";
@@ -58,149 +153,398 @@
     return text.slice(0, maxLength - 1).replace(/\s+$/, "") + "…";
   }
 
-  function sanitizeProgress(raw) {
-    var data = raw;
-    if (typeof raw === "string") {
-      if (!raw.trim()) return {};
-      try {
-        data = JSON.parse(raw);
-      } catch (_err) {
-        return {};
-      }
-    }
-    if (!data || typeof data !== "object" || Array.isArray(data)) return {};
-    var result = {};
-    var keys = Object.keys(data);
-    for (var i = 0; i < keys.length; i += 1) {
-      var key = keys[i];
-      if (key && key !== "__proto__" && data[key] === true) {
-        result[key] = true;
-      }
-    }
-    return result;
-  }
-
-  function countProgress(progress, slugs) {
-    var entries = progress && typeof progress === "object" ? progress : {};
-    if (Array.isArray(slugs) && slugs.length > 0) {
-      var count = 0;
-      for (var i = 0; i < slugs.length; i += 1) {
-        var slug = slugs[i];
-        if (Object.prototype.hasOwnProperty.call(entries, slug) && entries[slug] === true) {
-          count += 1;
-        }
-      }
-      return count;
-    }
-    var total = 0;
-    var keys = Object.keys(entries);
-    for (var j = 0; j < keys.length; j += 1) {
-      if (entries[keys[j]] === true) total += 1;
-    }
-    return total;
-  }
-
-  function progressTotal(slugs) {
-    return Array.isArray(slugs) && slugs.length > 0 ? slugs.length : DEFAULT_TOTAL;
-  }
-
-  function buildTocModel(items) {
-    var model = [];
-    var seen = {};
-    if (!Array.isArray(items)) return model;
-    for (var i = 0; i < items.length; i += 1) {
-      var item = items[i];
-      if (!item) continue;
-      var level = Number(item.level);
-      if (level !== 2 && level !== 3) continue;
-      var id = cleanText(item.id);
-      if (!id || Object.prototype.hasOwnProperty.call(seen, id)) continue;
-      var text = truncateText(item.text, TOC_TITLE_MAX) || id;
-      seen[id] = true;
-      model.push({ id: id, text: text, level: level });
-    }
-    return model;
+  function formatStepNumber(n) {
+    var value = Math.max(0, Math.floor(Number(n) || 0));
+    var text = String(value);
+    while (text.length < 2) text = "0" + text;
+    return text;
   }
 
   function getLabels(doc) {
     var dataset = doc && doc.body && doc.body.dataset ? doc.body.dataset : {};
     var labels = {};
-    var keys = Object.keys(LABEL_DATASET);
-    for (var i = 0; i < keys.length; i += 1) {
-      var key = keys[i];
-      var value = cleanText(dataset[LABEL_DATASET[key]]);
+    for (var i = 0; i < LABEL_KEYS.length; i += 1) {
+      var key = LABEL_KEYS[i];
+      var prop = "label" + key.charAt(0).toUpperCase() + key.slice(1);
+      var value = cleanText(dataset[prop]);
       labels[key] = value || FALLBACK_LABELS[key];
     }
     return labels;
   }
 
-  function safeStorage() {
+  function getSiteLang(doc) {
+    var htmlLang = doc && doc.documentElement && doc.documentElement.dataset ? doc.documentElement.dataset.lang : "";
+    var bodyLang = doc && doc.body && doc.body.dataset ? doc.body.dataset.lang : "";
+    var lang = cleanText(htmlLang || bodyLang || "es").toLowerCase();
+    return lang.indexOf("en") === 0 ? "en" : "es";
+  }
+
+  function getStorage(win) {
     try {
-      if (typeof global.localStorage === "undefined" || !global.localStorage) return null;
-      return global.localStorage;
+      var host = win || global;
+      if (!host || !host.localStorage) return null;
+      return host.localStorage;
     } catch (_err) {
       return null;
     }
   }
 
+  function emptyProgress() {
+    return { sections: {}, steps: {} };
+  }
+
+  function sanitizeProgress(raw) {
+    var data = raw;
+    if (typeof raw === "string") {
+      if (!raw.trim()) return emptyProgress();
+      try {
+        data = JSON.parse(raw);
+      } catch (_err) {
+        return emptyProgress();
+      }
+    }
+    if (!data || typeof data !== "object" || Array.isArray(data)) return emptyProgress();
+    var out = emptyProgress();
+    if (data.sections && typeof data.sections === "object" && !Array.isArray(data.sections)) {
+      var sectionKeys = Object.keys(data.sections);
+      for (var i = 0; i < sectionKeys.length; i += 1) {
+        var sk = sectionKeys[i];
+        if (sk && sk !== "__proto__" && data.sections[sk] === true) {
+          out.sections[sk] = true;
+        }
+      }
+    }
+    if (data.steps && typeof data.steps === "object" && !Array.isArray(data.steps)) {
+      var stepKeys = Object.keys(data.steps);
+      for (var j = 0; j < stepKeys.length; j += 1) {
+        var tk = stepKeys[j];
+        var tv = data.steps[tk];
+        if (tk && tk !== "__proto__" && typeof tv === "number" && isFinite(tv) && tv >= 0) {
+          out.steps[tk] = Math.min(MAX_STEP_NUMBER, Math.floor(tv));
+        }
+      }
+    }
+    return out;
+  }
+
   function readProgress(storage) {
-    if (!storage) return {};
+    if (!storage) return emptyProgress();
     try {
-      return sanitizeProgress(storage.getItem(STORAGE_KEY));
+      return sanitizeProgress(storage.getItem(PROGRESS_KEY));
     } catch (_err) {
-      return {};
+      return emptyProgress();
     }
   }
 
   function writeProgress(storage, progress) {
     if (!storage) return false;
     try {
-      storage.setItem(STORAGE_KEY, JSON.stringify(sanitizeProgress(progress)));
+      storage.setItem(PROGRESS_KEY, JSON.stringify(sanitizeProgress(progress)));
       return true;
     } catch (_err) {
       return false;
     }
   }
 
-  function fallbackCopy(doc, win, codeElement) {
+  function markSectionComplete(progress, slug) {
+    var next = sanitizeProgress(progress);
+    var cleanSlug = cleanText(slug);
+    if (cleanSlug) next.sections[cleanSlug] = true;
+    return next;
+  }
+
+  function setStepProgress(progress, slug, stepNumber) {
+    var next = sanitizeProgress(progress);
+    var cleanSlug = cleanText(slug);
+    var value = Number(stepNumber);
+    if (cleanSlug && isFinite(value) && value >= 0) {
+      next.steps[cleanSlug] = Math.min(MAX_STEP_NUMBER, Math.floor(value));
+    }
+    return next;
+  }
+
+  function sanitizeLabDraft(raw) {
+    var data = raw;
+    if (typeof raw === "string") {
+      if (!raw.trim()) return null;
+      try {
+        data = JSON.parse(raw);
+      } catch (_err) {
+        return null;
+      }
+    }
+    if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+    if (typeof data.code !== "string") return null;
+    var rawLang = typeof data.lang === "string" ? cleanText(data.lang).toLowerCase() : "";
+    var lang = rawLang === "es" || rawLang === "en" ? rawLang : "";
+    return {
+      code: data.code,
+      title: typeof data.title === "string" ? data.title : "",
+      lang: lang
+    };
+  }
+
+  function readLabDraft(storage) {
+    if (!storage) return null;
+    try {
+      return sanitizeLabDraft(storage.getItem(LAB_DRAFT_KEY));
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  function writeLabDraft(storage, draft) {
+    var clean = sanitizeLabDraft(draft);
+    if (!storage || !clean) return false;
+    try {
+      storage.setItem(LAB_DRAFT_KEY, JSON.stringify(clean));
+      return true;
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  function parsePresets(raw) {
+    var data = raw;
+    if (typeof raw === "string") {
+      if (!raw.trim()) return [];
+      try {
+        data = JSON.parse(raw);
+      } catch (_err) {
+        return [];
+      }
+    }
+    if (!Array.isArray(data)) return [];
+    var result = [];
+    var seen = {};
+    for (var i = 0; i < data.length; i += 1) {
+      var item = data[i];
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      var id = cleanText(item.id);
+      if (!id || seen[id] || typeof item.code !== "string") continue;
+      var titles = item.title && typeof item.title === "object" && !Array.isArray(item.title) ? item.title : {};
+      var levelRaw = Number(item.level);
+      var level = isFinite(levelRaw) ? Math.max(0, Math.min(3, Math.floor(levelRaw))) : 0;
+      seen[id] = true;
+      result.push({
+        id: id,
+        title: {
+          es: cleanText(titles.es) || id,
+          en: cleanText(titles.en) || cleanText(titles.es) || id
+        },
+        level: level,
+        code: item.code
+      });
+    }
+    return result;
+  }
+
+  function localizedPresetTitle(preset, lang) {
+    if (!preset || !preset.title) return "";
+    if (lang === "en") return cleanText(preset.title.en) || cleanText(preset.title.es) || cleanText(preset.id);
+    return cleanText(preset.title.es) || cleanText(preset.title.en) || cleanText(preset.id);
+  }
+
+  function resolveInitialStep(search, hash, total) {
+    var count = Math.max(0, Math.floor(Number(total) || 0));
+    if (count <= 1) return 0;
+    var parsed = null;
+    if (search) {
+      try {
+        var params = new URLSearchParams(String(search));
+        var raw = params.get("paso");
+        if (raw && /^\d+$/.test(raw)) parsed = parseInt(raw, 10);
+      } catch (_err) {
+        parsed = null;
+      }
+    }
+    if (parsed === null && hash) {
+      var match = /^#paso-(\d+)$/i.exec(String(hash));
+      if (match) parsed = parseInt(match[1], 10);
+    }
+    if (parsed === null || !isFinite(parsed)) return 0;
+    return Math.max(0, Math.min(count - 1, parsed - 1));
+  }
+
+  function countLines(text) {
+    var value = text === null || typeof text === "undefined" ? "" : String(text);
+    if (!value.length) return 1;
+    return value.split("\n").length;
+  }
+
+  function buildGutterText(lineCount) {
+    var count = Math.max(1, Math.floor(Number(lineCount) || 1));
+    var lines = [];
+    for (var i = 1; i <= count; i += 1) lines.push(String(i));
+    return lines.join("\n");
+  }
+
+  function tokenizeBlood(source) {
+    var text = source === null || typeof source === "undefined" ? "" : String(source);
+    var tokens = [];
+    var i = 0;
+    var pendingName = null;
+    var numberPattern = /^(?:0[xX][0-9a-fA-F_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?(?:[ui](?:8|16|32|64)|f(?:32|64))?)/;
+
+    function push(type, value) {
+      if (!value) return;
+      tokens.push({ type: type, text: value });
+    }
+
+    while (i < text.length) {
+      var ch = text.charAt(i);
+      if (ch === "/" && text.charAt(i + 1) === "/") {
+        var commentEnd = i + 2;
+        while (commentEnd < text.length && text.charAt(commentEnd) !== "\n") commentEnd += 1;
+        push("comment", text.slice(i, commentEnd));
+        i = commentEnd;
+        continue;
+      }
+      if (ch === "\"") {
+        var stringEnd = i + 1;
+        while (stringEnd < text.length) {
+          var sc = text.charAt(stringEnd);
+          if (sc === "\\") {
+            stringEnd += 2;
+            continue;
+          }
+          if (sc === "\"") {
+            stringEnd += 1;
+            break;
+          }
+          stringEnd += 1;
+        }
+        push("string", text.slice(i, stringEnd));
+        i = stringEnd;
+        continue;
+      }
+      if ((ch >= "0" && ch <= "9") || (ch === "." && text.charAt(i + 1) >= "0" && text.charAt(i + 1) <= "9")) {
+        var numberMatch = numberPattern.exec(text.slice(i));
+        if (numberMatch) {
+          push("number", numberMatch[0]);
+          i += numberMatch[0].length;
+          continue;
+        }
+      }
+      if (/[A-Za-z_]/.test(ch)) {
+        var wordEnd = i + 1;
+        while (wordEnd < text.length && /[A-Za-z0-9_]/.test(text.charAt(wordEnd))) wordEnd += 1;
+        var word = text.slice(i, wordEnd);
+        var look = wordEnd;
+        while (look < text.length && (text.charAt(look) === " " || text.charAt(look) === "\t")) look += 1;
+        var type = "plain";
+        if (pendingName) {
+          type = pendingName;
+          pendingName = null;
+        } else if (BLOOD_KEYWORDS[word]) {
+          type = "keyword";
+          if (word === "fn") pendingName = "function";
+          else if (word === "struct" || word === "enum") pendingName = "type";
+        } else if (BLOOD_TYPES[word]) {
+          type = "type";
+        } else if (text.charAt(look) === "(") {
+          type = "function";
+        }
+        push(type, word);
+        i = wordEnd;
+        continue;
+      }
+      if (/[+\-*\/%=<>!&|^~?:]/.test(ch)) {
+        push("operator", ch);
+        i += 1;
+        continue;
+      }
+      var plainEnd = i + 1;
+      while (plainEnd < text.length) {
+        var nextChar = text.charAt(plainEnd);
+        if (nextChar === "/" && text.charAt(plainEnd + 1) === "/") break;
+        if (nextChar === "\"") break;
+        if (nextChar >= "0" && nextChar <= "9") break;
+        if (/[A-Za-z_]/.test(nextChar)) break;
+        if (/[+\-*\/%=<>!&|^~?:]/.test(nextChar)) break;
+        if (nextChar === "." && text.charAt(plainEnd + 1) >= "0" && text.charAt(plainEnd + 1) <= "9") break;
+        plainEnd += 1;
+      }
+      push("plain", text.slice(i, plainEnd));
+      i = plainEnd;
+    }
+    return tokens;
+  }
+
+  function renderBloodHighlight(doc, target, tokens) {
+    if (!target) return;
+    target.textContent = "";
+    for (var i = 0; i < tokens.length; i += 1) {
+      var token = tokens[i];
+      if (!token || !token.text) continue;
+      if (token.type === "plain") {
+        target.appendChild(doc.createTextNode(token.text));
+      } else {
+        var span = doc.createElement("span");
+        span.className = "tok tok--" + token.type;
+        span.textContent = token.text;
+        target.appendChild(span);
+      }
+    }
+  }
+
+  function fallbackCopy(doc, win, element) {
     try {
       var selection = win.getSelection ? win.getSelection() : null;
       if (!selection || typeof doc.createRange !== "function") return false;
       var range = doc.createRange();
-      range.selectNodeContents(codeElement);
+      range.selectNodeContents(element);
       selection.removeAllRanges();
       selection.addRange(range);
-      if (typeof doc.execCommand === "function") {
-        return Boolean(doc.execCommand("copy"));
-      }
+      if (typeof doc.execCommand === "function") return Boolean(doc.execCommand("copy"));
       return false;
     } catch (_err) {
       return false;
     }
   }
 
-  function copyCodeText(doc, win, text, codeElement) {
+  function copyText(doc, win, text, element) {
     try {
       var clipboard = win.navigator && win.navigator.clipboard;
       if (clipboard && typeof clipboard.writeText === "function") {
         return clipboard.writeText(text).then(
           function () { return true; },
-          function () { return fallbackCopy(doc, win, codeElement); }
+          function () { return fallbackCopy(doc, win, element); }
         );
       }
     } catch (_err) {
-      /* usa el fallback de selección */
+      /* fallback de selección */
     }
-    return Promise.resolve(fallbackCopy(doc, win, codeElement));
+    return Promise.resolve(fallbackCopy(doc, win, element));
   }
 
-  function initMobileNav(doc, win, labels) {
+  function setupButtonFeedback(win, button, idleLabel, activeLabel, activeClass) {
+    var timer = null;
+    function reset() {
+      if (timer) {
+        win.clearTimeout(timer);
+        timer = null;
+      }
+      button.textContent = idleLabel;
+      if (button.classList) button.classList.remove(activeClass);
+    }
+    reset();
+    return {
+      flash: function () {
+        if (timer) win.clearTimeout(timer);
+        button.textContent = activeLabel;
+        if (button.classList) button.classList.add(activeClass);
+        timer = win.setTimeout(reset, FEEDBACK_MS);
+      },
+      reset: reset
+    };
+  }
+
+  function initTopbar(doc, win, labels) {
     var toggle = doc.querySelector("[data-nav-toggle]");
-    if (!toggle) return;
     var body = doc.body;
-    if (!body) return;
-    var sidebarId = toggle.getAttribute("aria-controls") || "sidebar";
-    var sidebar = doc.getElementById(sidebarId) || doc.querySelector(".sidebar");
+    if (!toggle || !body) return;
+    body.classList.add("has-nav-toggle");
     var backdrop = doc.querySelector("[data-nav-backdrop]");
     if (!backdrop) {
       backdrop = doc.createElement("div");
@@ -209,359 +553,510 @@
       backdrop.setAttribute("aria-hidden", "true");
       body.appendChild(backdrop);
     }
-
     var open = false;
-    var lastFocused = null;
-
-    function setOpen(next, options) {
-      var opts = options || {};
+    function setOpen(next, restoreFocus) {
       open = Boolean(next);
       body.classList.toggle("nav-open", open);
       toggle.setAttribute("aria-expanded", open ? "true" : "false");
       toggle.textContent = open ? labels.close : labels.menu;
       backdrop.setAttribute("aria-hidden", open ? "false" : "true");
-      if (open) {
-        lastFocused = doc.activeElement;
-        if (opts.focusFirst && sidebar) {
-          var first = sidebar.querySelector("a[href], button:not([disabled])");
-          if (first && typeof first.focus === "function") {
-            first.focus({ preventScroll: true });
-          }
-        }
-      } else if (opts.restoreFocus && lastFocused && typeof lastFocused.focus === "function") {
-        lastFocused.focus({ preventScroll: true });
+      if (!open && restoreFocus && typeof toggle.focus === "function") {
+        toggle.focus({ preventScroll: true });
       }
     }
-
     toggle.setAttribute("aria-expanded", "false");
     toggle.textContent = labels.menu;
-
     toggle.addEventListener("click", function () {
-      var willOpen = !open;
-      setOpen(willOpen, { focusFirst: willOpen });
+      setOpen(!open, false);
     });
-
     backdrop.addEventListener("click", function () {
-      if (open) setOpen(false, { restoreFocus: true });
+      if (open) setOpen(false, true);
     });
-
-    if (sidebar) {
-      sidebar.addEventListener("click", function (event) {
-        var target = event.target;
-        if (target && typeof target.closest === "function" && target.closest("a[href]")) {
-          setOpen(false);
-        }
-      });
-    }
-
     doc.addEventListener("keydown", function (event) {
       if (event.key === "Escape" && open) {
         event.preventDefault();
-        setOpen(false, { restoreFocus: true });
+        setOpen(false, true);
       }
     });
-
+    var nav = doc.querySelector(".topbar__nav");
+    if (nav) {
+      nav.addEventListener("click", function (event) {
+        var target = event.target;
+        if (open && target && target.closest && target.closest("a[href]")) setOpen(false, false);
+      });
+    }
     if (typeof win.matchMedia === "function") {
       var media = win.matchMedia(MOBILE_QUERY);
       var onChange = function (event) {
-        if (!event.matches && open) setOpen(false);
+        if (event && !event.matches && open) setOpen(false, false);
       };
-      if (media && typeof media.addEventListener === "function") {
-        media.addEventListener("change", onChange);
-      } else if (media && typeof media.addListener === "function") {
-        media.addListener(onChange);
-      }
+      if (media && typeof media.addEventListener === "function") media.addEventListener("change", onChange);
+      else if (media && typeof media.addListener === "function") media.addListener(onChange);
     }
   }
 
-  function initToc(doc, win) {
-    var tocRoot = doc.querySelector("[data-toc]");
-    if (!tocRoot) return;
-    var tocAside = tocRoot.closest ? tocRoot.closest(".toc") : doc.querySelector(".toc");
-    var prose = doc.querySelector("[data-prose]");
-    if (!prose) {
-      if (tocAside) tocAside.hidden = true;
-      tocRoot.textContent = "";
-      return;
-    }
-    var nodes = prose.querySelectorAll("h2[id], h3[id]");
-    var headingItems = [];
-    var nodeById = {};
-    for (var i = 0; i < nodes.length; i += 1) {
-      var node = nodes[i];
-      if (!node.id) continue;
-      headingItems.push({
-        id: node.id,
-        text: node.textContent,
-        level: node.tagName === "H2" ? 2 : 3
-      });
-      if (!Object.prototype.hasOwnProperty.call(nodeById, node.id)) {
-        nodeById[node.id] = node;
+  function setupMedia(doc, win) {
+    var videos = doc.querySelectorAll("video");
+    if (!videos || !videos.length) return;
+    var list = [];
+    for (var i = 0; i < videos.length; i += 1) list.push(videos[i]);
+    if (!list.length) return;
+
+    function apply() {
+      var reduce = false;
+      if (typeof win.matchMedia === "function") {
+        var media = win.matchMedia(REDUCED_MOTION_QUERY);
+        reduce = Boolean(media && media.matches);
       }
-    }
-    var model = buildTocModel(headingItems);
-    if (!model.length) {
-      if (tocAside) tocAside.hidden = true;
-      tocRoot.textContent = "";
-      return;
-    }
-    if (tocAside) tocAside.hidden = false;
-    tocRoot.textContent = "";
-
-    var links = {};
-    var headings = [];
-    for (var j = 0; j < model.length; j += 1) {
-      var item = model[j];
-      var li = doc.createElement("li");
-      li.className = "toc__item";
-      var link = doc.createElement("a");
-      link.className = "toc__link";
-      link.href = "#" + item.id;
-      link.setAttribute("data-level", String(item.level));
-      link.textContent = item.text;
-      li.appendChild(link);
-      tocRoot.appendChild(li);
-      links[item.id] = link;
-      if (nodeById[item.id]) headings.push(nodeById[item.id]);
-    }
-    if (!headings.length) {
-      if (tocAside) tocAside.hidden = true;
-      tocRoot.textContent = "";
-      return;
-    }
-
-    var ticking = false;
-
-    function setActive(id) {
-      var keys = Object.keys(links);
-      for (var k = 0; k < keys.length; k += 1) {
-        var key = keys[k];
-        var link = links[key];
-        var active = key === id;
-        link.classList.toggle("is-active", active);
-        if (active) {
-          link.setAttribute("aria-current", "location");
-        } else {
-          link.removeAttribute("aria-current");
-        }
+      if (doc.documentElement && doc.documentElement.classList) {
+        doc.documentElement.classList.toggle("reduced-motion", reduce);
       }
-    }
-
-    function updateActive() {
-      ticking = false;
-      var header = doc.querySelector(".site-header");
-      var headerHeight = header && header.getBoundingClientRect ? header.getBoundingClientRect().height : 0;
-      var threshold = headerHeight + TOC_ACTIVE_OFFSET_PX;
-      var current = headings[0].id;
-      for (var h = 0; h < headings.length; h += 1) {
-        var rect = headings[h].getBoundingClientRect();
-        if (rect.top <= threshold) {
-          current = headings[h].id;
-        } else {
-          break;
-        }
-      }
-      var docEl = doc.documentElement;
-      var scrollY = (typeof win.scrollY === "number" ? win.scrollY : win.pageYOffset) || 0;
-      var viewport = typeof win.innerHeight === "number" ? win.innerHeight : 0;
-      if (headings.length > 1 && docEl && viewport + scrollY >= docEl.scrollHeight - TOC_BOTTOM_EPSILON_PX) {
-        current = headings[headings.length - 1].id;
-      }
-      setActive(current);
-    }
-
-    function requestUpdate() {
-      if (ticking) return;
-      ticking = true;
-      if (typeof win.requestAnimationFrame === "function") {
-        win.requestAnimationFrame(updateActive);
-      } else {
-        win.setTimeout(updateActive, 16);
-      }
-    }
-
-    if (typeof win.addEventListener === "function") {
-      win.addEventListener("scroll", requestUpdate, { passive: true });
-      win.addEventListener("resize", requestUpdate, { passive: true });
-    }
-    updateActive();
-  }
-
-  function initCopyButtons(doc, win, labels) {
-    var codes = doc.querySelectorAll("pre > code");
-    for (var i = 0; i < codes.length; i += 1) {
-      var code = codes[i];
-      if (!code || !code.parentElement) continue;
-      if (code.classList.contains("language-bloodrun")) continue;
-      if (code.closest && code.closest(".playground")) continue;
-      var pre = code.parentElement;
-      if (pre.parentElement && pre.parentElement.classList && pre.parentElement.classList.contains("codeblock")) continue;
-      if (!pre.parentNode) continue;
-      var wrapper = doc.createElement("div");
-      wrapper.className = "codeblock";
-      pre.parentNode.insertBefore(wrapper, pre);
-      wrapper.appendChild(pre);
-
-      var button = doc.createElement("button");
-      button.type = "button";
-      button.className = "code-copy";
-      button.setAttribute("data-copy-button", "");
-      button.setAttribute("aria-live", "polite");
-      button.textContent = labels.copy;
-
-      (function (btn, sourceCode) {
-        var timer = null;
-        function resetLabel() {
-          if (timer) {
-            win.clearTimeout(timer);
-            timer = null;
+      for (var j = 0; j < list.length; j += 1) {
+        var video = list[j];
+        if (reduce) {
+          if (typeof video.removeAttribute === "function") video.removeAttribute("autoplay");
+          try {
+            if (typeof video.pause === "function") video.pause();
+          } catch (_err) {
+            /* ignora */
           }
-          btn.textContent = labels.copy;
-          btn.classList.remove("is-copied");
-        }
-        btn.addEventListener("click", function () {
-          var text = sourceCode.textContent === null || typeof sourceCode.textContent === "undefined" ? "" : sourceCode.textContent;
-          copyCodeText(doc, win, text, sourceCode).then(function (ok) {
-            if (!ok) return;
-            if (timer) win.clearTimeout(timer);
-            btn.textContent = labels.copied;
-            btn.classList.add("is-copied");
-            timer = win.setTimeout(resetLabel, FEEDBACK_MS);
-          });
-        });
-      })(button, code);
-
-      wrapper.appendChild(button);
-    }
-  }
-
-  function initProgress(doc, win, labels) {
-    var linkNodes = doc.querySelectorAll(".nav-link[data-slug]");
-    var links = [];
-    var slugs = [];
-    var hasSlug = {};
-    for (var i = 0; i < linkNodes.length; i += 1) {
-      var link = linkNodes[i];
-      var slug = cleanText(link.getAttribute("data-slug"));
-      if (!slug) continue;
-      links.push({ node: link, slug: slug });
-      if (!hasSlug[slug]) {
-        hasSlug[slug] = true;
-        slugs.push(slug);
-      }
-    }
-    var total = progressTotal(slugs);
-    var storage = safeStorage();
-    var state = readProgress(storage);
-    var bar = doc.querySelector("[data-progress-bar]");
-    var text = doc.querySelector("[data-progress-text]");
-    var toggle = doc.querySelector("[data-complete-toggle]");
-    var lesson = doc.querySelector("[data-lesson]");
-    var root = doc.documentElement;
-    var activeLink = doc.querySelector('.nav-link[aria-current="page"][data-slug]');
-    var currentSlug = cleanText(root && root.dataset ? root.dataset.slug : "") ||
-      cleanText(lesson && lesson.dataset ? lesson.dataset.lesson : "") ||
-      (activeLink ? cleanText(activeLink.getAttribute("data-slug")) : "");
-
-    function render() {
-      var completed = countProgress(state, slugs);
-      if (bar) {
-        bar.max = String(total);
-        bar.value = String(completed);
-        bar.textContent = completed + " / " + total;
-      }
-      if (text) text.textContent = completed + " / " + total;
-      for (var k = 0; k < links.length; k += 1) {
-        links[k].node.classList.toggle("is-done", state[links[k].slug] === true);
-      }
-      if (toggle && currentSlug) {
-        var done = state[currentSlug] === true;
-        toggle.setAttribute("aria-pressed", done ? "true" : "false");
-        toggle.textContent = done ? labels.completed : labels.complete;
-      }
-    }
-
-    if (toggle && currentSlug) {
-      toggle.addEventListener("click", function () {
-        if (state[currentSlug] === true) {
-          delete state[currentSlug];
+          if (typeof video.setAttribute === "function") video.setAttribute("data-motion", "reduced");
         } else {
-          state[currentSlug] = true;
+          video.muted = true;
+          if (typeof video.setAttribute === "function") {
+            video.setAttribute("autoplay", "");
+            video.setAttribute("muted", "");
+            video.setAttribute("data-motion", "auto");
+          }
+          try {
+            if (typeof video.play === "function") {
+              var played = video.play();
+              if (played && typeof played.catch === "function") played.catch(function () {});
+            }
+          } catch (_err) {
+            /* autoplay bloqueado por el navegador */
+          }
         }
-        state = sanitizeProgress(state);
-        writeProgress(storage, state);
-        render();
-      });
+      }
     }
 
-    if (typeof win.addEventListener === "function") {
-      win.addEventListener("storage", function (event) {
-        if (!event || event.key === null || typeof event.key === "undefined" || event.key === STORAGE_KEY) {
-          state = readProgress(storage);
-          render();
-        }
-      });
+    apply();
+    if (typeof win.matchMedia === "function") {
+      var media = win.matchMedia(REDUCED_MOTION_QUERY);
+      if (media && typeof media.addEventListener === "function") media.addEventListener("change", apply);
+      else if (media && typeof media.addListener === "function") media.addListener(apply);
     }
-
-    render();
   }
 
-  function createPlayground(doc, win, labels, code) {
+  function setupReveal(doc, win) {
+    var nodes = doc.querySelectorAll("[data-reveal]");
+    if (!nodes || !nodes.length) return;
+    var list = [];
+    for (var i = 0; i < nodes.length; i += 1) list.push(nodes[i]);
+    var reduce = false;
+    if (typeof win.matchMedia === "function") {
+      var media = win.matchMedia(REDUCED_MOTION_QUERY);
+      reduce = Boolean(media && media.matches);
+    }
+    if (reduce || typeof win.IntersectionObserver !== "function") {
+      for (var j = 0; j < list.length; j += 1) {
+        if (list[j].classList) list[j].classList.add("is-visible");
+      }
+      return;
+    }
+    var observer = new win.IntersectionObserver(function (entries) {
+      for (var k = 0; k < entries.length; k += 1) {
+        var entry = entries[k];
+        if (entry && entry.isIntersecting) {
+          if (entry.target.classList) entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        }
+      }
+    }, { threshold: 0.12, rootMargin: "0px 0px -6% 0px" });
+    for (var m = 0; m < list.length; m += 1) observer.observe(list[m]);
+  }
+
+  function initStage(doc, win, labels) {
+    var stepNodes = doc.querySelectorAll("[data-steps] .step[data-step]");
+    if (!stepNodes || !stepNodes.length) return null;
+    var steps = [];
+    for (var i = 0; i < stepNodes.length; i += 1) steps.push(stepNodes[i]);
+    steps.sort(function (a, b) {
+      return (Number(a.getAttribute("data-step")) || 0) - (Number(b.getAttribute("data-step")) || 0);
+    });
+    var total = steps.length;
+    var linkNodes = doc.querySelectorAll("[data-step-goto]");
+    var links = [];
+    for (var j = 0; j < linkNodes.length; j += 1) links.push(linkNodes[j]);
+    var prevButton = doc.querySelector("[data-step-prev]");
+    var nextButton = doc.querySelector("[data-step-next]");
+    var finishLink = doc.querySelector("[data-step-finish]");
+    var nowEl = doc.querySelector("[data-step-now]");
+    var totalEl = doc.querySelector("[data-step-total]");
+    var progressEl = doc.querySelector("[data-step-progress]");
+    var root = doc.documentElement;
+    var slug = "";
+    if (root && root.dataset) slug = cleanText(root.dataset.slug);
+    if (!slug) {
+      var lesson = doc.querySelector("[data-lesson]");
+      if (lesson && lesson.dataset) slug = cleanText(lesson.dataset.lesson);
+      else if (lesson && typeof lesson.getAttribute === "function") slug = cleanText(lesson.getAttribute("data-lesson"));
+    }
+    var storage = getStorage(win);
+    var progress = readProgress(storage);
+    var search = win.location ? win.location.search : "";
+    var hash = win.location ? win.location.hash : "";
+    var active = resolveInitialStep(search, hash, total);
+
+    function isEditableTarget(target) {
+      if (!target) return false;
+      var tag = String(target.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return true;
+      if (target.isContentEditable) return true;
+      if (target.closest && target.closest('input, textarea, select, [contenteditable="true"]')) return true;
+      return false;
+    }
+
+    function persistStep() {
+      progress = setStepProgress(progress, slug, active + 1);
+      writeProgress(storage, progress);
+    }
+
+    function persistComplete() {
+      progress = setStepProgress(progress, slug, total);
+      progress = markSectionComplete(progress, slug);
+      writeProgress(storage, progress);
+    }
+
+    function updateUrl() {
+      if (!win.history || typeof win.history.replaceState !== "function" || !win.location || !win.location.href) return;
+      try {
+        var url = new URL(win.location.href);
+        url.searchParams.set("paso", String(active + 1));
+        win.history.replaceState(null, "", url.pathname + url.search + url.hash);
+      } catch (_err) {
+        /* URL no disponible */
+      }
+    }
+
+    function render(save, syncUrl) {
+      for (var s = 0; s < steps.length; s += 1) {
+        var step = steps[s];
+        var isActive = s === active;
+        if (isActive) {
+          step.removeAttribute("hidden");
+          step.setAttribute("data-active", "");
+          if (step.classList) step.classList.add("is-active");
+        } else {
+          step.setAttribute("hidden", "");
+          step.removeAttribute("data-active");
+          if (step.classList) step.classList.remove("is-active");
+        }
+      }
+      for (var l = 0; l < links.length; l += 1) {
+        var link = links[l];
+        var idx = Number(link.getAttribute("data-step-goto"));
+        var activeLink = idx === active;
+        if (link.classList) link.classList.toggle("is-active", activeLink);
+        if (activeLink) link.setAttribute("aria-current", "step");
+        else link.removeAttribute("aria-current");
+      }
+      if (prevButton) prevButton.disabled = active <= 0;
+      if (nextButton) {
+        nextButton.hidden = active >= total - 1;
+        nextButton.disabled = active >= total - 1;
+      }
+      if (finishLink) finishLink.hidden = active < total - 1;
+      if (nowEl) nowEl.textContent = formatStepNumber(active + 1);
+      if (totalEl) totalEl.textContent = formatStepNumber(total);
+      if (progressEl) {
+        progressEl.max = String(total);
+        progressEl.value = String(active + 1);
+        progressEl.textContent = (active + 1) + " / " + total;
+      }
+      if (save) persistStep();
+      if (syncUrl) updateUrl();
+    }
+
+    function goTo(index, opts) {
+      var target = Number(index);
+      if (!isFinite(target)) return;
+      var clamped = Math.max(0, Math.min(total - 1, Math.floor(target)));
+      if (clamped === active && !(opts && opts.force)) return;
+      active = clamped;
+      render(true, true);
+      if (opts && opts.scroll) {
+        var reduced = false;
+        if (typeof win.matchMedia === "function") {
+          var media = win.matchMedia(REDUCED_MOTION_QUERY);
+          reduced = Boolean(media && media.matches);
+        }
+        var head = doc.querySelector(".stage__head");
+        if (head && typeof head.scrollIntoView === "function") {
+          head.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+        }
+      }
+    }
+
+    if (prevButton) {
+      prevButton.addEventListener("click", function () {
+        if (active > 0) goTo(active - 1, { scroll: true });
+      });
+    }
+    if (nextButton) {
+      nextButton.addEventListener("click", function () {
+        if (active < total - 1) goTo(active + 1, { scroll: true });
+      });
+    }
+    for (var n = 0; n < links.length; n += 1) {
+      (function (link) {
+        link.addEventListener("click", function () {
+          goTo(Number(link.getAttribute("data-step-goto")), { scroll: true });
+        });
+      })(links[n]);
+    }
+    if (finishLink) {
+      finishLink.addEventListener("click", function () {
+        persistComplete();
+      });
+    }
+    doc.addEventListener("keydown", function (event) {
+      if (!event || event.defaultPrevented) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      if (isEditableTarget(event.target)) return;
+      if (event.key === "ArrowLeft" && active > 0) {
+        event.preventDefault();
+        goTo(active - 1, { scroll: true });
+      } else if (event.key === "ArrowRight" && active < total - 1) {
+        event.preventDefault();
+        goTo(active + 1, { scroll: true });
+      }
+    });
+
+    render(false, false);
+    return {
+      getIndex: function () { return active; },
+      getTotal: function () { return total; },
+      goTo: goTo,
+      steps: steps
+    };
+  }
+
+  function initMap(doc, win, labels) {
+    var rows = doc.querySelectorAll(".lesson-row[data-slug]");
+    if (!rows || !rows.length) return;
+    var storage = getStorage(win);
+    var progress = readProgress(storage);
+    for (var i = 0; i < rows.length; i += 1) {
+      var row = rows[i];
+      var slug = cleanText(row.getAttribute("data-slug"));
+      if (!slug) continue;
+      if (row.classList) row.classList.toggle("is-done", progress.sections[slug] === true);
+    }
+    void labels;
+  }
+
+  function getLessonTitle(doc) {
+    var titleEl = doc.querySelector(".stage__lesson-title");
+    var title = titleEl ? cleanText(titleEl.textContent) : "";
+    if (title) return title;
+    var h1 = doc.querySelector(".stage__head h1");
+    if (h1 && h1.textContent) {
+      title = cleanText(h1.textContent);
+      if (title) return title;
+    }
+    return cleanText(doc.title) || "ejemplo";
+  }
+
+  function enhanceCodeBlock(doc, win, labels, code) {
     if (!code || !code.parentElement) return null;
     var pre = code.parentElement;
-    if (!pre.parentNode || (pre.closest && pre.closest(".playground"))) return null;
-    var initialSource = code.textContent === null || typeof code.textContent === "undefined" ? "" : code.textContent;
+    if (!pre.parentNode) return null;
+    if (pre.closest && pre.closest(".codeblock")) return null;
+    if (pre.closest && pre.closest(".editor")) return null;
+    if (code.closest && code.closest(".editor")) return null;
+    var className = String(code.className || "");
+    var match = /(?:^|\s)language-([A-Za-z0-9_-]+)/.exec(className);
+    if (!match) return null;
+    var lang = match[1].toLowerCase();
+    if (CODE_SKIP_LANGS[lang]) return null;
+    var source = code.textContent === null || typeof code.textContent === "undefined" ? "" : code.textContent;
 
-    var root = doc.createElement("div");
-    root.className = "playground";
-    root.setAttribute("data-playground", "");
+    var wrapper = doc.createElement("div");
+    wrapper.className = "codeblock";
+    pre.parentNode.insertBefore(wrapper, pre);
 
-    var bar = doc.createElement("div");
-    bar.className = "playground__bar";
-    var title = doc.createElement("span");
-    title.className = "playground__title";
-    title.textContent = "Blood";
-    var controls = doc.createElement("div");
-    controls.className = "playground__controls";
-    var runButton = doc.createElement("button");
-    runButton.type = "button";
-    runButton.className = "button button--primary playground__button";
-    runButton.setAttribute("data-run", "");
-    runButton.textContent = labels.run;
-    var resetButton = doc.createElement("button");
-    resetButton.type = "button";
-    resetButton.className = "button playground__button";
-    resetButton.setAttribute("data-reset", "");
-    resetButton.textContent = labels.reset;
-    controls.appendChild(runButton);
-    controls.appendChild(resetButton);
-    bar.appendChild(title);
-    bar.appendChild(controls);
+    var head = doc.createElement("div");
+    head.className = "codeblock__head";
+    var langLabel = doc.createElement("span");
+    langLabel.className = "codeblock__lang";
+    langLabel.textContent = lang;
+    var actions = doc.createElement("div");
+    actions.className = "codeblock__actions";
 
-    var editor = doc.createElement("textarea");
-    editor.className = "playground__editor";
-    editor.value = initialSource;
-    editor.spellcheck = false;
-    editor.setAttribute("spellcheck", "false");
-    editor.setAttribute("autocapitalize", "off");
-    editor.setAttribute("autocomplete", "off");
+    var copyButton = doc.createElement("button");
+    copyButton.type = "button";
+    copyButton.className = "codeblock__btn codeblock__copy";
+    copyButton.setAttribute("data-code-copy", "");
+    copyButton.setAttribute("aria-label", labels.copy_code);
+    copyButton.setAttribute("aria-live", "polite");
+    copyButton.textContent = labels.copy;
+    var feedback = setupButtonFeedback(win, copyButton, labels.copy, labels.copied, "is-copied");
+    copyButton.addEventListener("click", function () {
+      copyText(doc, win, source, code).then(function (ok) {
+        if (ok) feedback.flash();
+      });
+    });
+    actions.appendChild(copyButton);
+
+    var labLink = null;
+    if (CODE_LAB_LANGS[lang]) {
+      var siteLang = getSiteLang(doc);
+      labLink = doc.createElement("a");
+      labLink.className = "codeblock__btn codeblock__btn--lab";
+      labLink.href = "/" + siteLang + "/lab";
+      labLink.setAttribute("data-code-open-lab", "");
+      labLink.textContent = labels.open_lab;
+      labLink.addEventListener("click", function () {
+        var draft = {
+          code: source,
+          title: getLessonTitle(doc),
+          lang: siteLang
+        };
+        writeLabDraft(getStorage(win), draft);
+      });
+      actions.appendChild(labLink);
+    }
+
+    head.appendChild(langLabel);
+    head.appendChild(actions);
+    wrapper.appendChild(head);
+    wrapper.appendChild(pre);
+    return { wrapper: wrapper, code: code, copyButton: copyButton, labLink: labLink };
+  }
+
+  function initCodeBlocks(doc, win, labels) {
+    var codes = doc.querySelectorAll("pre > code");
+    if (!codes || !codes.length) return [];
+    var results = [];
+    for (var i = 0; i < codes.length; i += 1) {
+      var controller = enhanceCodeBlock(doc, win, labels, codes[i]);
+      if (controller) results.push(controller);
+    }
+    return results;
+  }
+
+  function initLab(doc, win, labels) {
+    var root = doc.querySelector(".lab");
+    var editor = doc.querySelector("[data-lab-editor]");
+    if (!root || !editor) return null;
+    var storage = getStorage(win);
+    var siteLang = getSiteLang(doc);
+    var presetsList = doc.querySelector("[data-lab-presets]");
+    var output = doc.querySelector("[data-lab-output]");
+    var statusEl = doc.querySelector("[data-lab-status]");
+    var resultStateEl = doc.querySelector("[data-lab-result-state]");
+    var fileEl = doc.querySelector("[data-lab-file]");
+    var linesEl = doc.querySelector("[data-lab-lines]");
+    var gutterEl = doc.querySelector("[data-lab-gutter]");
+    var highlightEl = doc.querySelector("[data-lab-highlight]");
+    var copyButton = doc.querySelector("[data-lab-copy]");
+    var resetButton = doc.querySelector("[data-lab-reset]");
+    var runButton = doc.querySelector("[data-lab-run]");
+    var editorWrap = highlightEl && highlightEl.closest ? highlightEl.closest(".editor__wrap") : doc.querySelector(".editor__wrap");
+
+    if (editorWrap && editorWrap.classList) editorWrap.classList.add("is-enhanced");
     editor.setAttribute("wrap", "off");
-    editor.setAttribute("aria-label", "Blood");
+    editor.spellcheck = false;
 
-    var output = doc.createElement("pre");
-    output.className = "playground__output";
-    output.setAttribute("data-output", "");
-    output.setAttribute("aria-live", "polite");
-    output.textContent = labels.placeholder;
-
-    root.appendChild(bar);
-    root.appendChild(editor);
-    root.appendChild(output);
-    pre.parentNode.replaceChild(root, pre);
-
+    var presets = [];
+    var presetsById = {};
+    var activePresetId = null;
+    var baseCode = "";
+    var currentTitle = "";
     var worker = null;
     var nextId = 0;
     var pending = null;
+    var saveTimer = null;
+    var copyFeedback = null;
+
+    function setRunButtonEnabled(enabled) {
+      if (!runButton) return;
+      runButton.disabled = !enabled;
+      if (enabled) runButton.removeAttribute("aria-busy");
+      else runButton.setAttribute("aria-busy", "true");
+    }
+
+    function setStatus(kind) {
+      if (root.classList) {
+        root.classList.remove("is-running", "is-ok", "is-error");
+        if (kind === "running") root.classList.add("is-running");
+        else if (kind === "ok") root.classList.add("is-ok");
+        else if (kind === "error") root.classList.add("is-error");
+      }
+      var statusKey = kind === "running" ? "lab_status_running" : kind === "ok" ? "lab_status_ok" : kind === "error" ? "lab_status_error" : "lab_status_ready";
+      if (statusEl) statusEl.textContent = labels[statusKey];
+      if (resultStateEl) resultStateEl.textContent = kind === "running" ? labels.lab_status_running : kind === "ok" ? labels.lab_status_ok : kind === "error" ? labels.lab_status_error : "—";
+    }
+
+    function showPlaceholder() {
+      if (!output) return;
+      output.textContent = "";
+      var span = doc.createElement("span");
+      span.className = "console__hint";
+      span.setAttribute("data-lab-placeholder", "");
+      span.textContent = labels.placeholder;
+      output.appendChild(span);
+    }
+
+    function updateEditorView() {
+      var value = editor.value === null || typeof editor.value === "undefined" ? "" : String(editor.value);
+      if (highlightEl) renderBloodHighlight(doc, highlightEl, tokenizeBlood(value));
+      var lineCount = countLines(value);
+      if (gutterEl) gutterEl.textContent = buildGutterText(lineCount);
+      if (linesEl) linesEl.textContent = String(lineCount);
+    }
+
+    function syncScroll() {
+      if (highlightEl) {
+        highlightEl.scrollTop = editor.scrollTop;
+        highlightEl.scrollLeft = editor.scrollLeft;
+      }
+      if (gutterEl) gutterEl.scrollTop = editor.scrollTop;
+    }
+
+    function updateFileLabel() {
+      if (fileEl) fileEl.textContent = currentTitle || labels.lab_file;
+    }
+
+    function currentDraft() {
+      return {
+        code: editor.value === null || typeof editor.value === "undefined" ? "" : String(editor.value),
+        title: currentTitle || labels.lab_file,
+        lang: siteLang
+      };
+    }
+
+    function persistDraft() {
+      writeLabDraft(storage, currentDraft());
+    }
+
+    function scheduleDraft() {
+      if (saveTimer) win.clearTimeout(saveTimer);
+      saveTimer = win.setTimeout(function () {
+        saveTimer = null;
+        persistDraft();
+      }, DRAFT_DEBOUNCE_MS);
+    }
+
+    function setEditorCode(code) {
+      editor.value = code;
+      updateEditorView();
+      editor.scrollTop = 0;
+      editor.scrollLeft = 0;
+      syncScroll();
+    }
 
     function cleanupWorker() {
       if (worker) {
@@ -574,30 +1069,33 @@
       }
     }
 
-    function setBusy(busy) {
-      runButton.disabled = busy;
-      runButton.textContent = busy ? labels.running : labels.run;
-    }
-
-    function finish() {
+    function clearPending() {
       if (pending && pending.timer) win.clearTimeout(pending.timer);
       pending = null;
-      root.classList.remove("is-running");
-      setBusy(false);
     }
 
-    function showError(message) {
-      root.classList.remove("is-ok", "is-running");
-      root.classList.add("is-error");
-      output.textContent = message || labels.error;
-      finish();
+    function resetExecutionState() {
+      clearPending();
+      if (root.classList && root.classList.contains("is-running")) cleanupWorker();
+      setRunButtonEnabled(true);
+      setStatus("ready");
     }
 
     function showResult(data) {
-      root.classList.remove("is-running", "is-ok", "is-error");
-      root.classList.add(data && data.ok ? "is-ok" : "is-error");
-      output.textContent = data && data.output !== null && typeof data.output !== "undefined" ? String(data.output) : "";
-      finish();
+      clearPending();
+      setRunButtonEnabled(true);
+      var ok = Boolean(data && data.ok);
+      setStatus(ok ? "ok" : "error");
+      if (output) {
+        output.textContent = data && data.output !== null && typeof data.output !== "undefined" ? String(data.output) : "";
+      }
+    }
+
+    function showError(message) {
+      clearPending();
+      setRunButtonEnabled(true);
+      setStatus("error");
+      if (output) output.textContent = message || labels.error;
     }
 
     function ensureWorker() {
@@ -609,26 +1107,18 @@
       created.onmessage = function (event) {
         var data = event ? event.data : null;
         if (!pending || !data || typeof data !== "object" || data.id !== pending.id) return;
-        if (data.type === "result") {
-          showResult(data);
-        } else if (data.type === "error") {
-          showError(cleanText(data.message) || labels.error);
-        } else {
-          showError(labels.error);
-        }
+        if (data.type === "result") showResult(data);
+        else if (data.type === "error") showError(cleanText(data.message) || labels.error);
+        else showError(labels.error);
       };
       created.onerror = function (event) {
         if (event && typeof event.preventDefault === "function") event.preventDefault();
         cleanupWorker();
-        if (pending) {
-          showError(labels.error);
-        }
+        if (pending) showError(labels.error);
       };
       created.onmessageerror = function () {
         cleanupWorker();
-        if (pending) {
-          showError(labels.error);
-        }
+        if (pending) showError(labels.error);
       };
       worker = created;
       return worker;
@@ -652,17 +1142,13 @@
       var timer = win.setTimeout(function () {
         if (!pending || pending.id !== id) return;
         cleanupWorker();
-        root.classList.remove("is-running", "is-ok");
-        root.classList.add("is-error");
-        output.textContent = labels.timeout;
-        pending = null;
-        setBusy(false);
+        if (output) output.textContent = labels.timeout;
+        showError(labels.timeout);
       }, RUN_TIMEOUT_MS);
       pending = { id: id, timer: timer };
-      root.classList.remove("is-ok", "is-error");
-      root.classList.add("is-running");
-      output.textContent = labels.loading;
-      setBusy(true);
+      setStatus("running");
+      setRunButtonEnabled(false);
+      if (output) output.textContent = labels.loading;
       try {
         instance.postMessage({ id: id, type: "run", source: editor.value });
       } catch (_err) {
@@ -671,21 +1157,109 @@
       }
     }
 
-    function reset() {
-      if (pending) {
-        if (pending.timer) win.clearTimeout(pending.timer);
-        pending = null;
-        cleanupWorker();
-        root.classList.remove("is-running");
-        setBusy(false);
-      }
-      editor.value = initialSource;
-      output.textContent = labels.placeholder;
-      root.classList.remove("is-ok", "is-error", "is-running");
+    function resetLab() {
+      clearPending();
+      cleanupWorker();
+      setRunButtonEnabled(true);
+      setStatus("ready");
+      setEditorCode(baseCode);
+      showPlaceholder();
+      updateFileLabel();
+      persistDraft();
     }
 
-    runButton.addEventListener("click", run);
-    resetButton.addEventListener("click", reset);
+    function updatePresetStates() {
+      if (!presetsList) return;
+      var buttons = presetsList.querySelectorAll("button.lab-preset[data-preset-id]");
+      for (var i = 0; i < buttons.length; i += 1) {
+        var selected = buttons[i].getAttribute("data-preset-id") === activePresetId;
+        if (buttons[i].classList) buttons[i].classList.toggle("is-active", selected);
+        buttons[i].setAttribute("aria-pressed", selected ? "true" : "false");
+      }
+    }
+
+    function renderPresets() {
+      if (!presetsList) return;
+      presetsList.textContent = "";
+      for (var i = 0; i < presets.length; i += 1) {
+        (function (preset) {
+          var li = doc.createElement("li");
+          var button = doc.createElement("button");
+          button.type = "button";
+          button.className = "lab-preset";
+          button.setAttribute("data-preset-id", preset.id);
+          if (preset.id === activePresetId) button.classList.add("is-active");
+          button.setAttribute("aria-pressed", preset.id === activePresetId ? "true" : "false");
+          button.textContent = localizedPresetTitle(preset, siteLang);
+          button.addEventListener("click", function () {
+            activatePreset(preset);
+          });
+          li.appendChild(button);
+          presetsList.appendChild(li);
+        })(presets[i]);
+      }
+    }
+
+    function activatePreset(preset) {
+      if (!preset) return;
+      activePresetId = preset.id;
+      baseCode = preset.code;
+      currentTitle = localizedPresetTitle(preset, siteLang);
+      clearPending();
+      cleanupWorker();
+      setRunButtonEnabled(true);
+      setStatus("ready");
+      setEditorCode(preset.code);
+      updateFileLabel();
+      updatePresetStates();
+      showPlaceholder();
+      persistDraft();
+    }
+
+    function applyDraftOrFirst(draft) {
+      if (draft && draft.lang === siteLang) {
+        baseCode = draft.code;
+        currentTitle = draft.title || labels.lab_file;
+        activePresetId = null;
+        setEditorCode(draft.code);
+        updateFileLabel();
+        updatePresetStates();
+        showPlaceholder();
+        setStatus("ready");
+        return;
+      }
+      if (presets.length > 0) {
+        activatePreset(presets[0]);
+        return;
+      }
+      baseCode = editor.value || "";
+      currentTitle = labels.lab_file;
+      updateEditorView();
+      updateFileLabel();
+      showPlaceholder();
+      setStatus("ready");
+    }
+
+    if (copyButton) {
+      copyFeedback = setupButtonFeedback(win, copyButton, labels.copy, labels.copied, "is-copied");
+      copyButton.addEventListener("click", function () {
+        copyText(doc, win, editor.value, editor).then(function (ok) {
+          if (ok) copyFeedback.flash();
+        });
+      });
+    }
+    if (resetButton) {
+      resetButton.textContent = labels.reset;
+      resetButton.addEventListener("click", resetLab);
+    }
+    if (runButton) {
+      runButton.addEventListener("click", run);
+    }
+    editor.addEventListener("input", function () {
+      updateEditorView();
+      scheduleDraft();
+    });
+    editor.addEventListener("scroll", syncScroll);
     editor.addEventListener("keydown", function (event) {
       if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
@@ -693,39 +1267,64 @@
       }
     });
 
+    var draft = readLabDraft(storage);
+    updateEditorView();
+    updateFileLabel();
+    if (!output || !output.textContent) showPlaceholder();
+    setStatus("ready");
+
+    if (presetsList && typeof win.fetch === "function") {
+      Promise.resolve()
+        .then(function () {
+          return win.fetch(LAB_PRESETS_URL);
+        })
+        .then(function (response) {
+          if (!response || !response.ok) throw new Error("presets");
+          return response.json();
+        })
+        .then(function (raw) {
+          presets = parsePresets(raw);
+          presetsById = {};
+          for (var p = 0; p < presets.length; p += 1) presetsById[presets[p].id] = presets[p];
+          renderPresets();
+          applyDraftOrFirst(readLabDraft(storage) || draft);
+        })
+        .catch(function () {
+          presets = [];
+          renderPresets();
+          applyDraftOrFirst(readLabDraft(storage) || draft);
+        });
+    } else {
+      applyDraftOrFirst(draft);
+    }
+
     return {
       root: root,
       editor: editor,
       output: output,
-      runButton: runButton,
-      resetButton: resetButton,
+      getPresets: function () { return presets.slice(); },
       run: run,
-      reset: reset
+      reset: resetLab
     };
-  }
-
-  function initPlaygrounds(doc, win, labels) {
-    var blocks = doc.querySelectorAll("pre > code.language-bloodrun");
-    var controllers = [];
-    for (var i = 0; i < blocks.length; i += 1) {
-      var controller = createPlayground(doc, win, labels, blocks[i]);
-      if (controller) controllers.push(controller);
-    }
-    return controllers;
   }
 
   function init() {
     var doc = global.document;
     if (!doc) return;
     var labels = getLabels(doc);
-    initMobileNav(doc, global, labels);
-    initPlaygrounds(doc, global, labels);
-    initToc(doc, global);
-    initCopyButtons(doc, global, labels);
-    initProgress(doc, global, labels);
+    initTopbar(doc, global, labels);
+    setupMedia(doc, global);
+    setupReveal(doc, global);
+    initStage(doc, global, labels);
+    initMap(doc, global, labels);
+    initCodeBlocks(doc, global, labels);
+    initLab(doc, global, labels);
   }
 
   if (typeof global.document !== "undefined") {
+    if (global.document.documentElement && global.document.documentElement.classList) {
+      global.document.documentElement.classList.add("js");
+    }
     if (global.document.readyState === "loading") {
       global.document.addEventListener("DOMContentLoaded", init, { once: true });
     } else {
@@ -734,22 +1333,43 @@
   }
 
   var api = {
-    STORAGE_KEY: STORAGE_KEY,
-    DEFAULT_TOTAL: DEFAULT_TOTAL,
-    FEEDBACK_MS: FEEDBACK_MS,
+    PROGRESS_KEY: PROGRESS_KEY,
+    LAB_DRAFT_KEY: LAB_DRAFT_KEY,
+    LAB_PRESETS_URL: LAB_PRESETS_URL,
+    WORKER_URL: WORKER_URL,
     RUN_TIMEOUT_MS: RUN_TIMEOUT_MS,
+    FEEDBACK_MS: FEEDBACK_MS,
+    DRAFT_DEBOUNCE_MS: DRAFT_DEBOUNCE_MS,
     FALLBACK_LABELS: FALLBACK_LABELS,
     cleanText: cleanText,
     truncateText: truncateText,
-    sanitizeProgress: sanitizeProgress,
-    countProgress: countProgress,
-    progressTotal: progressTotal,
-    buildTocModel: buildTocModel,
+    formatStepNumber: formatStepNumber,
     getLabels: getLabels,
+    getSiteLang: getSiteLang,
+    sanitizeProgress: sanitizeProgress,
     readProgress: readProgress,
     writeProgress: writeProgress,
-    createPlayground: createPlayground,
-    initPlaygrounds: initPlaygrounds,
+    markSectionComplete: markSectionComplete,
+    setStepProgress: setStepProgress,
+    sanitizeLabDraft: sanitizeLabDraft,
+    readLabDraft: readLabDraft,
+    writeLabDraft: writeLabDraft,
+    parsePresets: parsePresets,
+    localizedPresetTitle: localizedPresetTitle,
+    resolveInitialStep: resolveInitialStep,
+    countLines: countLines,
+    buildGutterText: buildGutterText,
+    tokenizeBlood: tokenizeBlood,
+    renderBloodHighlight: renderBloodHighlight,
+    setupButtonFeedback: setupButtonFeedback,
+    initStage: initStage,
+    initMap: initMap,
+    enhanceCodeBlock: enhanceCodeBlock,
+    initCodeBlocks: initCodeBlocks,
+    initLab: initLab,
+    setupReveal: setupReveal,
+    setupMedia: setupMedia,
+    initTopbar: initTopbar,
     init: init
   };
 

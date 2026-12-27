@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-label="Bloody Manual">
-  <rect x="1" y="1" width="30" height="30" rx="8" fill="#100e13" stroke="#2a2631" stroke-width="1.5"/>
-  <path d="M16 4.5s-8 9.2-8 15.2C8 24.7 11.6 28.5 16 28.5s8-3.8 8-8.8c0-6-8-15.2-8-15.2z" fill="#dc1f3a"/>
-  <path d="M12.3 19.8h7.4M12.3 23.2h4.8" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+  <rect x="1" y="1" width="30" height="30" fill="#050505" stroke="#262626" stroke-width="1.5"/>
+  <path d="M16 4C16 4 7.5 14.4 7.5 20.5C7.5 25.5 11.3 29 16 29C20.7 29 24.5 25.5 24.5 20.5C24.5 14.4 16 4 16 4Z" fill="#dc1f3a"/>
+  <path d="M16 12C16 12 11.8 18.8 11.8 21.3C11.8 23.6 13.7 25.2 16 25.2C18.3 25.2 20.2 23.6 20.2 21.3C20.2 18.8 16 12 16 12Z" fill="#7d1020"/>
+  <path d="M12.8 20.2H19.2M12.8 23.2H16.8" stroke="#e3e1dd" stroke-width="1.8" stroke-linecap="square"/>
 </svg>
